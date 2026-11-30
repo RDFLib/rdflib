@@ -75,6 +75,14 @@ N-Triples, N-Quads, RDF/XML, TriX, HexT, Patch and SPARQL results change.
   it by value. To migrate such a store, export its data with RDFLib 8 and load
   it into a new store.
 
+## Doubles in Turtle, N3 and TriG
+
+The Turtle, N3 and TriG serializers write an `xsd:double` in its shorthand
+form with all the digits it takes to read the same double back. RDFLib 7
+rounded it to seven significant digits, so `Literal(11.23456789)` was written
+as `1.123457e+01` and read back as a different number; it is now written as
+`1.123456789e+01`. The form is otherwise the same, such as `1.5e+00` for 1.5.
+
 ## Literals always have a datatype
 
 Every RDF 1.1 literal has a datatype ([RDF 1.1 Concepts and Abstract Syntax,

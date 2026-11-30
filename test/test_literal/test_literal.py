@@ -799,6 +799,32 @@ def test_no_dangling_point() -> None:
     assert out in ["8.8e-01", "0.88"], out
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (1.0, "1e+00"),
+        (1.91, "1.91e+00"),
+        (-300.0, "-3e+02"),
+        (0.0243, "2.43e-02"),
+        (-0.0, "-0e+00"),
+        (0.123456789, "1.23456789e-01"),
+        (11.23456789, "1.123456789e+01"),
+        (4268.22752e11, "4.26822752e+14"),
+        (0.1 + 0.2, "3.0000000000000004e-01"),
+        (1.7976931348623157e308, "1.7976931348623157e+308"),
+        (5e-324, "5e-324"),
+    ],
+)
+def test_plain_double_keeps_its_value(value: float, expected: str) -> None:
+    """
+    The shorthand form of a double has all the digits it takes to read the
+    same double back, https://github.com/RDFLib/rdflib/issues/1852
+    """
+    out = Literal(value)._literal_n3(use_plain=True)
+    assert out == expected
+    assert float(out) == value
+
+
 def test_true_boolean() -> None:
     test_value = Literal("tRue", datatype=_XSD_BOOLEAN)
     assert test_value.value
