@@ -52,7 +52,7 @@ class NTSerializer(Serializer):
         """
         if base is not None:
             warnings.warn("NTSerializer does not support base.")
-        if encoding != "utf-8":
+        if encoding is not None and encoding.lower() != self.encoding.lower():
             warnings.warn(
                 "NTSerializer always uses UTF-8 encoding. "
                 f"Given encoding was: {encoding}"
