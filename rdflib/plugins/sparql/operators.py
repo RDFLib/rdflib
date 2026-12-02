@@ -171,9 +171,11 @@ def Builtin_COALESCE(expr: Expr, ctx):
     """
     http://www.w3.org/TR/sparql11-query/#func-coalesce
     """
-    for x in expr.get("arg", variables=True):
-        if x is not None and not isinstance(x, (SPARQLError, Variable)):
-            return x
+    args = expr.get("arg", variables=True)
+    if args != RDF.nil:
+        for x in args:
+            if x is not None and not isinstance(x, (SPARQLError, Variable)):
+                return x
     raise SPARQLError("COALESCE got no arguments that did not evaluate to an error")
 
 
@@ -289,15 +291,16 @@ def Builtin_CONCAT(expr: Expr, ctx) -> Literal:
     """
 
     # dt/lang passed on only if they all match
+    args = [] if expr.arg == RDF.nil else expr.arg
 
-    datatypes = {x.datatype for x in expr.arg if isinstance(x, Literal)}
-    languages = {x.language for x in expr.arg if isinstance(x, Literal)}
+    datatypes = {x.datatype for x in args if isinstance(x, Literal)}
+    languages = {x.language for x in args if isinstance(x, Literal)}
     dt = datatypes.pop() if len(datatypes) == 1 else None
     lang = languages.pop() if len(languages) == 1 else None
     if lang is None and dt == RDF.langString:
         # The arguments have different languages, so the result has none.
         dt = None
-    return Literal("".join(string(x) for x in expr.arg), datatype=dt, lang=lang)
+    return Literal("".join(string(x) for x in args), datatype=dt, lang=lang)
 
 
 def _compatibleStrings(a: Literal, b: Literal) -> None:
