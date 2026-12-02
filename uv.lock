@@ -95,9 +95,9 @@ wheels = [
 
 [[package]]
 name = "berkeleydb"
-version = "18.1.19"
+version = "18.1.20"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/21/7f/af68773e5fa05e0bb3c8517a7ab7c1ea11bcc1edcea1ec3c40ed04cb4d7a/berkeleydb-18.1.19.tar.gz", hash = "sha256:9f37e1f21ea7299009fa244ebd11aa021c13ac3f5f26de701a2ec5cdd884e5d2", size = 198589, upload-time = "2026-11-18T00:00:22.403Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/85/ea/7bfa7d82e55f17199422dee79b772d4a4bb69655412a9161ae8fe86b7a57/berkeleydb-18.1.20.tar.gz", hash = "sha256:4ab16feac93fdf9351b895489d9a0a524512021b702224514705e7665dee8ac4", size = 200942, upload-time = "2026-11-27T17:56:47.179Z" }
 
 [[package]]
 name = "build"
