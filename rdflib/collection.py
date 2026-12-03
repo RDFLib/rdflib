@@ -18,7 +18,8 @@ class Collection:
     To create an RDF list from existing terms, pass them as the third argument.
 
     ```python
-    >>> from rdflib import Graph, Literal
+    >>> from rdflib import BNode, Graph, Literal
+    >>> from rdflib.collection import Collection
     >>> graph = Graph()
     >>> head = BNode()
     >>> collection = Collection(graph, head, [Literal("first"), Literal("second")])
