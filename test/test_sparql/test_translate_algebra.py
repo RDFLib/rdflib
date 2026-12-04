@@ -657,6 +657,18 @@ _RESULTS_DATA = """
         ),
         pytest.param(
             """
+            SELECT (COALESCE() AS ?err) (CONCAT() AS ?str) WHERE {}
+            """,
+            id="coalesce_and_concat_empty",
+        ),
+        pytest.param(
+            """
+            SELECT ?s WHERE { ?s :p ?o } VALUES () { () }
+            """,
+            id="trailing_values_empty_row",
+        ),
+        pytest.param(
+            """
             SELECT ?x ?a ?b WHERE {
               ?x :p ?v BIND(?v IN () AS ?a) BIND(?v NOT IN () AS ?b)
             }
@@ -714,6 +726,19 @@ def test_translation_returns_same_results(query: str) -> None:
     expected = _rows(graph.query(query))
     assert _rows(graph.query(query_from_algebra)) == expected
     assert expected
+
+
+def test_translation_empty_values_returns_no_rows() -> None:
+    """Translating a trailing VALUES () { } preserves its empty solution set."""
+    query = "PREFIX : <http://example.org/> SELECT ?s WHERE { ?s :p ?o } VALUES () { }"
+    graph = Graph().parse(format="turtle", data=_RESULTS_DATA)
+
+    query_from_algebra = translateAlgebra(
+        algebra.translateQuery(parser.parseQuery(query))
+    )
+
+    assert not _rows(graph.query(query))
+    assert not _rows(graph.query(query_from_algebra))
 
 
 def test_group_by_stays_on_its_subquery_after_service() -> None:
