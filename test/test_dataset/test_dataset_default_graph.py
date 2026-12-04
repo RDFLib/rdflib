@@ -51,7 +51,7 @@ def test_load_default_and_named(
         assert DATASET_DEFAULT_GRAPH_ID == next(
             (context.identifier for context in container.contexts()), None
         )
-        assert container.default_context == next(container.contexts(), None)
+        assert container.default_graph == next(container.contexts(), None)
     else:
         assert isinstance(container.default_context.identifier, BNode)
 
@@ -118,7 +118,7 @@ def test_load_default_only(
         assert DATASET_DEFAULT_GRAPH_ID == next(
             (context.identifier for context in container.contexts()), None
         )
-        assert container.default_context == next(container.contexts(), None)
+        assert container.default_graph == next(container.contexts(), None)
     else:
         assert isinstance(container.default_context.identifier, BNode)
 
