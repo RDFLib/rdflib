@@ -138,3 +138,20 @@ type. JSON-LD compaction, as in pyld, chooses the same.
 In SPARQL, `STRLANG` accepts an `xsd:string` literal. The W3C tests
 `strlang03-rdf11`, `distinct-2` and `distinct-9`, which were updated for
 RDF 1.1, pass.
+
+## Dataset.identifier removed
+
+`Dataset.identifier`, deprecated since RDFLib 7.3.0, is removed and raises
+`AttributeError`. A `Dataset` has no name, so there is no replacement. To name
+a graph in the dataset, use that graph's `identifier`, for example
+`dataset.default_graph.identifier`. `Graph.identifier` is unchanged.
+
+For the same reason, a `Dataset` can't be used where a graph of the dataset is
+expected, and doing so raises `ValueError`. This covers a `Dataset` given as the
+graph of a quad or as a context to `add()`, `addN()`, `remove()`, `triples()`,
+`triples_choices()`, `quads()` and `in` on a `Dataset` or `ConjunctiveGraph`, to
+`quads()` and `in` on a `ReadOnlyGraphAggregate`, to `Graph.addN()`, to
+`get_context()` and `remove_context()`, and to `Dataset.graph()`, `add_graph()`
+or `remove_graph()`.
+Use one of the dataset's graphs instead, such as `dataset.default_graph` or
+`dataset.graph(identifier)`.

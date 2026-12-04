@@ -632,6 +632,7 @@ class Graph(Node):
             (s, p, o, c)
             for s, p, o, c in quads
             if isinstance(c, Graph)
+            and _assert_not_dataset(c)
             and c.identifier is self.identifier
             and _assertnode(s, p, o)
         )
@@ -795,15 +796,20 @@ class Graph(Node):
             return True
         return False
 
+    def _identity(self) -> _ContextIdentifierType:
+        # The identifier a graph is compared, hashed and serialised by.
+        # Dataset overrides this because it has no public identifier.
+        return self.identifier
+
     def __hash__(self) -> int:
-        return hash(self.identifier)
+        return hash(self._identity())
 
     def __cmp__(self, other) -> int:
         if other is None:
             return -1
         elif isinstance(other, Graph):
-            return (self.identifier > other.identifier) - (
-                self.identifier < other.identifier
+            return (self._identity() > other._identity()) - (
+                self._identity() < other._identity()
             )
         else:
             # Note if None is considered equivalent to owl:Nothing
@@ -812,18 +818,18 @@ class Graph(Node):
             return 1
 
     def __eq__(self, other) -> bool:
-        return isinstance(other, Graph) and self.identifier == other.identifier
+        return isinstance(other, Graph) and self._identity() == other._identity()
 
     def __lt__(self, other) -> bool:
         return (other is None) or (
-            isinstance(other, Graph) and self.identifier < other.identifier
+            isinstance(other, Graph) and self._identity() < other._identity()
         )
 
     def __le__(self, other: Graph) -> bool:
         return self < other or self == other
 
     def __gt__(self, other) -> bool:
-        return (isinstance(other, Graph) and self.identifier > other.identifier) or (
+        return (isinstance(other, Graph) and self._identity() > other._identity()) or (
             other is not None
         )
 
@@ -1794,7 +1800,7 @@ class Graph(Node):
 
     def n3(self, namespace_manager: NamespaceManager | None = None) -> str:
         """Return an n3 identifier for the Graph"""
-        return "[%s]" % self.identifier.n3(namespace_manager=namespace_manager)
+        return "[%s]" % self._identity().n3(namespace_manager=namespace_manager)
 
     def __reduce__(self) -> tuple[type[Graph], tuple[Store, _ContextIdentifierType]]:
         return (
@@ -2272,8 +2278,9 @@ class ConjunctiveGraph(Graph):
     ) -> Graph | None:
         if c is None:
             return None
-        if isinstance(c, (Dataset, ConjunctiveGraph)):
-            # Preserve the old behaviour for datasets.
+        _assert_not_dataset(c)
+        if isinstance(c, ConjunctiveGraph):
+            # Preserve the old behaviour for conjunctive graphs.
             return c
         if isinstance(c, Graph):
             # Resolve to a graph backed by this dataset store.
@@ -2338,6 +2345,7 @@ class ConjunctiveGraph(Graph):
         """
 
         s, p, o, c = self._spoc(triple_or_quad)
+        _assert_not_dataset(context)
         context = self._graph(context or c)
 
         if self.default_union:
@@ -2434,6 +2442,7 @@ class ConjunctiveGraph(Graph):
 
         identifier must be a URIRef or BNode.
         """
+        _assert_not_dataset(identifier)
         return Graph(
             store=self.store,
             identifier=identifier,
@@ -2443,6 +2452,7 @@ class ConjunctiveGraph(Graph):
 
     def remove_context(self, context: _ContextType) -> None:
         """Removes the given context from the graph"""
+        _assert_not_dataset(context)
         self.store.remove((None, None, None), context)
 
     def context_id(self, uri: str, context_id: str | None = None) -> URIRef:
@@ -2735,14 +2745,18 @@ class Dataset(ConjunctiveGraph):
     def default_graph(self, value):
         self._default_context = value
 
+    # Dataset.identifier was removed in RDFLib 8: a Dataset has no name.
+    # Dataset inherits from Graph, so this property raises AttributeError to
+    # keep Graph.identifier from showing through.
     @property
-    def identifier(self):
-        warnings.warn(
-            "Dataset.identifier is deprecated and will be removed in future versions.",
-            DeprecationWarning,
-            stacklevel=2,
+    def identifier(self) -> NoReturn:
+        raise AttributeError(
+            "Dataset.identifier was removed in RDFLib 8, a Dataset has no name."
         )
-        return super(Dataset, self).identifier
+
+    def _identity(self) -> _ContextIdentifierType:
+        # A Dataset is still compared and hashed by its internal identifier.
+        return self._Graph__identifier  # type: ignore[attr-defined]
 
     def __str__(self) -> str:
         pattern = "[a rdflib:Dataset;rdflib:storage [a rdflib:Store;rdfs:label '%s']]"
@@ -2764,15 +2778,12 @@ class Dataset(ConjunctiveGraph):
     def __reduce__(self) -> tuple[type[Dataset], tuple[Store, bool]]:  # type: ignore[override]
         return (type(self), (self.store, self.default_union))
 
-    def __getstate__(self) -> tuple[Store, _ContextIdentifierType, _ContextType, bool]:
-        return self.store, self.identifier, self.default_graph, self.default_union
+    def __getstate__(self) -> tuple[Store, _ContextType, bool]:
+        return self.store, self.default_graph, self.default_union
 
-    def __setstate__(
-        self, state: tuple[Store, _ContextIdentifierType, _ContextType, bool]
-    ) -> None:
+    def __setstate__(self, state: tuple[Store, _ContextType, bool]) -> None:
         # type error: Property "store" defined in "Graph" is read-only
-        # type error: Property "identifier" defined in "Graph" is read-only
-        self.store, self.identifier, self.default_graph, self.default_union = state  # type: ignore[misc]
+        self.store, self.default_graph, self.default_union = state  # type: ignore[misc]
 
     def __iadd__(self: _DatasetT, other: Iterable[_QuadType]) -> _DatasetT:  # type: ignore[override, misc]
         """Add all quads in Dataset other to Dataset.
@@ -2876,6 +2887,7 @@ class Dataset(ConjunctiveGraph):
     ) -> _DatasetT:
         if not isinstance(g, Graph):
             g = self.get_context(g)
+        _assert_not_dataset(g)
 
         self.store.remove_graph(g)
         if g is None or g == self.default_graph:
@@ -3217,8 +3229,9 @@ class ReadOnlyGraphAggregate(ConjunctiveGraph):
         if len(triple_or_quad) == 4:
             # type error: tuple index out of range
             context = triple_or_quad[3]  # type: ignore [misc, unused-ignore]
+            _assert_not_dataset(context)
         for graph in self._graphs:
-            if context is None or graph.identifier == context.identifier:
+            if context is None or graph == context:
                 if triple_or_quad[:3] in graph:
                     return True
         return False
@@ -3241,6 +3254,7 @@ class ReadOnlyGraphAggregate(ConjunctiveGraph):
             s, p, o = triple_or_quad  # type: ignore[misc, unused-ignore]
 
         if c is not None:
+            _assert_not_dataset(c)
             for graph in [g for g in self._graphs if g == c]:
                 for s1, p1, o1 in graph.triples((s, p, o)):
                     yield s1, p1, o1, graph
@@ -3334,6 +3348,18 @@ class ReadOnlyGraphAggregate(ConjunctiveGraph):
 
     def __reduce__(self) -> NoReturn:
         raise UnSupportedAggregateOperation()
+
+
+def _assert_not_dataset(graph: object) -> te.Literal[True]:
+    """Raise ValueError if ``graph`` is a Dataset, which has no name and so
+    can't be the graph of a quad."""
+    if isinstance(graph, Dataset):
+        raise ValueError(
+            "A Dataset has no name, so it can't be used as the graph of a quad. "
+            "Use a graph from the Dataset instead, such as Dataset.default_graph "
+            "or Dataset.graph(identifier)."
+        )
+    return True
 
 
 @overload
