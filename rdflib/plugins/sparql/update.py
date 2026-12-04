@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from rdflib.graph import Graph
+from rdflib.graph import Dataset, Graph
 from rdflib.plugins.sparql.evaluate import evalBGP, evalPart
 from rdflib.plugins.sparql.evalutils import _fillTemplate, _join
 from rdflib.plugins.sparql.parserutils import CompValue
@@ -33,9 +33,17 @@ def _resolve_triples(
     ]
 
 
+def _defaultGraph(ctx: QueryContext) -> Graph | None:
+    # With a union default graph, ctx.graph is the Dataset itself, which has no
+    # name. DEFAULT in an update operation means the Dataset's default graph.
+    if isinstance(ctx.graph, Dataset):
+        return ctx.graph.default_graph
+    return ctx.graph
+
+
 def _graphOrDefault(ctx: QueryContext, g: str) -> Graph | None:
     if g == "DEFAULT":
-        return ctx.graph
+        return _defaultGraph(ctx)
     else:
         return ctx.dataset.get_context(_resolve_term(ctx, g))
 
@@ -46,16 +54,17 @@ def _graphAll(ctx: QueryContext, g: str) -> Sequence[Graph]:
     """
     if g == "DEFAULT":
         # type error: List item 0 has incompatible type "Optional[Graph]"; expected "Graph"
-        return [ctx.graph]  # type: ignore[list-item]
+        return [_defaultGraph(ctx)]  # type: ignore[list-item]
     elif g == "NAMED":
+        default = _defaultGraph(ctx)
         return [
             # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
             c
-            for c in ctx.dataset.contexts()
-            if c.identifier != ctx.graph.identifier  # type: ignore[union-attr]
+            for c in ctx.dataset.graphs()
+            if c.identifier != default.identifier  # type: ignore[union-attr]
         ]
     elif g == "ALL":
-        return list(ctx.dataset.contexts())
+        return list(ctx.dataset.graphs())
     else:
         return [ctx.dataset.get_context(_resolve_term(ctx, g))]
 

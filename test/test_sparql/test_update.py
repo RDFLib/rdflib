@@ -248,3 +248,46 @@ def test_inserts_in_named_graph():
     for graph in ds.graphs():
         expected_graph = expected_ds.graph(graph.identifier)
         assert isomorphic(graph, expected_graph)
+
+
+_DS_S, _DS_P = URIRef("urn:s"), URIRef("urn:p")
+_DS_O, _DS_D = URIRef("urn:o"), URIRef("urn:d")
+_DS_G, _DS_H = URIRef("urn:g"), URIRef("urn:h")
+_DS_DEFAULT = DATASET_DEFAULT_GRAPH_ID
+
+
+@pytest.mark.parametrize(
+    ("update", "expected"),
+    [
+        ("CLEAR NAMED", {(_DS_D, _DS_DEFAULT)}),
+        ("DROP NAMED", {(_DS_D, _DS_DEFAULT)}),
+        ("CLEAR DEFAULT", {(_DS_O, _DS_G)}),
+        ("CLEAR ALL", set()),
+        ("COPY <urn:g> TO DEFAULT", {(_DS_O, _DS_G), (_DS_O, _DS_DEFAULT)}),
+        (
+            "COPY DEFAULT TO <urn:h>",
+            {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G), (_DS_D, _DS_H)},
+        ),
+        (
+            "ADD <urn:g> TO DEFAULT",
+            {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G), (_DS_O, _DS_DEFAULT)},
+        ),
+        (
+            "ADD DEFAULT TO <urn:h>",
+            {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G), (_DS_D, _DS_H)},
+        ),
+        ("MOVE <urn:g> TO DEFAULT", {(_DS_O, _DS_DEFAULT)}),
+        ("MOVE DEFAULT TO <urn:h>", {(_DS_O, _DS_G), (_DS_D, _DS_H)}),
+        ("COPY DEFAULT TO DEFAULT", {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G)}),
+    ],
+)
+def test_dataset_graph_management(update: str, expected: set) -> None:
+    """DEFAULT in a graph management operation on a Dataset is its default
+    graph, and NAMED leaves the default graph alone."""
+    dataset = Dataset()
+    dataset.graph(_DS_G).add((_DS_S, _DS_P, _DS_O))
+    dataset.add((_DS_S, _DS_P, _DS_D))
+
+    dataset.update(update)
+
+    assert {(o, g) for _, _, o, g in dataset.quads()} == expected
