@@ -279,6 +279,13 @@ _DS_DEFAULT = DATASET_DEFAULT_GRAPH_ID
         ("MOVE <urn:g> TO DEFAULT", {(_DS_O, _DS_DEFAULT)}),
         ("MOVE DEFAULT TO <urn:h>", {(_DS_O, _DS_G), (_DS_D, _DS_H)}),
         ("COPY DEFAULT TO DEFAULT", {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G)}),
+        ("MOVE DEFAULT TO DEFAULT", {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G)}),
+        (
+            "MOVE <urn:x-rdflib:default> TO DEFAULT",
+            {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G)},
+        ),
+        ("DROP DEFAULT", {(_DS_O, _DS_G)}),
+        ("DROP ALL", set()),
     ],
 )
 def test_dataset_graph_management(update: str, expected: set) -> None:
