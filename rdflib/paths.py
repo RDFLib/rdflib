@@ -175,7 +175,6 @@ No vars specified:
 
 from __future__ import annotations
 
-import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator, Iterator
 from functools import total_ordering
@@ -523,24 +522,6 @@ def path_sequence(self: URIRef | Path, other: URIRef | Path):
     if not isinstance(other, (URIRef, Path)):
         raise Exception("Only URIRefs or Paths can be in paths!")
     return SequencePath(self, other)
-
-
-def evalPath(  # noqa: N802
-    graph: Graph,
-    t: tuple[
-        Optional[_SubjectType],
-        Union[None, Path, _PredicateType],
-        Optional[_ObjectType],
-    ],
-) -> Iterator[tuple[_SubjectType, _ObjectType]]:
-    warnings.warn(
-        DeprecationWarning(
-            "rdflib.path.evalPath() is deprecated, use the (snake-cased) eval_path(). "
-            "The mixed-case evalPath() function name is incompatible with PEP8 "
-            "recommendations and will be replaced by eval_path() in rdflib 7.0.0."
-        )
-    )
-    return eval_path(graph, t)
 
 
 def eval_path(
