@@ -796,15 +796,20 @@ class Graph(Node):
             return True
         return False
 
+    def _identity(self) -> _ContextIdentifierType:
+        # The identifier a graph is compared, hashed and serialised by.
+        # Dataset overrides this because it has no public identifier.
+        return self.identifier
+
     def __hash__(self) -> int:
-        return hash(self.__identifier)
+        return hash(self._identity())
 
     def __cmp__(self, other) -> int:
         if other is None:
             return -1
         elif isinstance(other, Graph):
-            return (self.__identifier > other.__identifier) - (
-                self.__identifier < other.__identifier
+            return (self._identity() > other._identity()) - (
+                self._identity() < other._identity()
             )
         else:
             # Note if None is considered equivalent to owl:Nothing
@@ -813,20 +818,20 @@ class Graph(Node):
             return 1
 
     def __eq__(self, other) -> bool:
-        return isinstance(other, Graph) and self.__identifier == other.__identifier
+        return isinstance(other, Graph) and self._identity() == other._identity()
 
     def __lt__(self, other) -> bool:
         return (other is None) or (
-            isinstance(other, Graph) and self.__identifier < other.__identifier
+            isinstance(other, Graph) and self._identity() < other._identity()
         )
 
     def __le__(self, other: Graph) -> bool:
         return self < other or self == other
 
     def __gt__(self, other) -> bool:
-        return (
-            isinstance(other, Graph) and self.__identifier > other.__identifier
-        ) or (other is not None)
+        return (isinstance(other, Graph) and self._identity() > other._identity()) or (
+            other is not None
+        )
 
     def __ge__(self, other: Graph) -> bool:
         return self > other or self == other
@@ -1795,7 +1800,7 @@ class Graph(Node):
 
     def n3(self, namespace_manager: NamespaceManager | None = None) -> str:
         """Return an n3 identifier for the Graph"""
-        return "[%s]" % self.__identifier.n3(namespace_manager=namespace_manager)
+        return "[%s]" % self._identity().n3(namespace_manager=namespace_manager)
 
     def __reduce__(self) -> tuple[type[Graph], tuple[Store, _ContextIdentifierType]]:
         return (
@@ -2748,6 +2753,10 @@ class Dataset(ConjunctiveGraph):
         raise AttributeError(
             "Dataset.identifier was removed in RDFLib 8, a Dataset has no name."
         )
+
+    def _identity(self) -> _ContextIdentifierType:
+        # A Dataset is still compared and hashed by its internal identifier.
+        return self._Graph__identifier  # type: ignore[attr-defined]
 
     def __str__(self) -> str:
         pattern = "[a rdflib:Dataset;rdflib:storage [a rdflib:Store;rdfs:label '%s']]"

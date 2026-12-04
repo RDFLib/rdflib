@@ -466,3 +466,26 @@ def test_transitive(make_graph: GraphFactory):
     assert set(g.transitive_subjects(parent, mom)) == {mom, person}
     # transitive children (inverse of parents) of person
     assert set(g.transitive_subjects(parent, person)) == {person}
+
+
+class _PublishedGraph(Graph):
+    @property
+    def identifier(self) -> URIRef:
+        return URIRef("urn:published")
+
+
+def test_subclass_identifier_override_is_used_for_identity() -> None:
+    """A Graph subclass that overrides identifier compares, hashes and
+    serialises by that identifier."""
+    graph = _PublishedGraph(identifier=URIRef("urn:internal"))
+    same = Graph(identifier=URIRef("urn:published"))
+    lower = Graph(identifier=URIRef("urn:a"))
+    higher = Graph(identifier=URIRef("urn:z"))
+
+    assert graph == same
+    assert same == graph
+    assert hash(graph) == hash(same)
+    assert len({graph, same}) == 1
+    assert lower < graph < higher
+    assert higher > graph > lower
+    assert graph.n3() == "[<urn:published>]"

@@ -587,3 +587,21 @@ def test_not_deprecated():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         Dataset()
+
+
+def test_dataset_compares_with_graph() -> None:
+    """Comparing, ordering and hashing a Dataset together with graphs works."""
+    dataset = Dataset()
+    graph = Graph(identifier=URIRef("urn:g"))
+
+    assert (dataset == graph) is False
+    assert (graph == dataset) is False
+    for left, right in ((dataset, graph), (graph, dataset)):
+        assert isinstance(left < right, bool)
+        assert isinstance(left > right, bool)
+        assert isinstance(left <= right, bool)
+        assert isinstance(left >= right, bool)
+    assert sorted([graph, dataset, dataset.default_graph]) is not None
+    assert len({dataset, graph, dataset.default_graph}) == 3
+    assert {dataset: 1, graph: 2}[dataset] == 1
+    assert dataset.n3().startswith("[_:")
