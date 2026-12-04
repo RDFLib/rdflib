@@ -2340,6 +2340,7 @@ class ConjunctiveGraph(Graph):
         """
 
         s, p, o, c = self._spoc(triple_or_quad)
+        _assert_not_dataset(context)
         context = self._graph(context or c)
 
         if self.default_union:
@@ -2436,6 +2437,7 @@ class ConjunctiveGraph(Graph):
 
         identifier must be a URIRef or BNode.
         """
+        _assert_not_dataset(identifier)
         return Graph(
             store=self.store,
             identifier=identifier,
@@ -2445,6 +2447,7 @@ class ConjunctiveGraph(Graph):
 
     def remove_context(self, context: _ContextType) -> None:
         """Removes the given context from the graph"""
+        _assert_not_dataset(context)
         self.store.remove((None, None, None), context)
 
     def context_id(self, uri: str, context_id: str | None = None) -> URIRef:
@@ -3217,6 +3220,7 @@ class ReadOnlyGraphAggregate(ConjunctiveGraph):
         if len(triple_or_quad) == 4:
             # type error: tuple index out of range
             context = triple_or_quad[3]  # type: ignore [misc, unused-ignore]
+            _assert_not_dataset(context)
         for graph in self._graphs:
             if context is None or graph == context:
                 if triple_or_quad[:3] in graph:
@@ -3241,6 +3245,7 @@ class ReadOnlyGraphAggregate(ConjunctiveGraph):
             s, p, o = triple_or_quad  # type: ignore[misc, unused-ignore]
 
         if c is not None:
+            _assert_not_dataset(c)
             for graph in [g for g in self._graphs if g == c]:
                 for s1, p1, o1 in graph.triples((s, p, o)):
                     yield s1, p1, o1, graph

@@ -149,7 +149,8 @@ a graph in the dataset, use that graph's `identifier`, for example
 For the same reason, a `Dataset` can't be used where a graph of the dataset is
 expected, and doing so raises `ValueError`. This covers a `Dataset` given as the
 graph of a quad or as a context to `add()`, `addN()`, `remove()`, `triples()`,
-`quads()` and `in` on a `Dataset` or `ConjunctiveGraph`, to `Graph.addN()`, and
-to `Dataset.graph()`, `add_graph()` or `remove_graph()`. Use one of the
-dataset's graphs instead, such as `dataset.default_graph` or
+`triples_choices()`, `quads()` and `in` on a `Dataset`, `ConjunctiveGraph` or
+`ReadOnlyGraphAggregate`, to `Graph.addN()`, to `get_context()` and
+`remove_context()`, and to `Dataset.graph()`, `add_graph()` or `remove_graph()`.
+Use one of the dataset's graphs instead, such as `dataset.default_graph` or
 `dataset.graph(identifier)`.

@@ -9,7 +9,14 @@ from typing import Tuple
 import pytest
 
 from rdflib import BNode, Namespace, Node, URIRef, plugin
-from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, Dataset, Graph, QuotedGraph
+from rdflib.graph import (
+    DATASET_DEFAULT_GRAPH_ID,
+    ConjunctiveGraph,
+    Dataset,
+    Graph,
+    QuotedGraph,
+    ReadOnlyGraphAggregate,
+)
 from rdflib.store import Store
 from test.data import CHEESE, CONTEXT1, CONTEXT2, LIKES, PIZZA, TAREK
 
@@ -265,21 +272,66 @@ def test_dataset_as_quad_graph_raises(context_kind: str) -> None:
     assert len(dataset) == 0
 
 
-def test_dataset_as_lookup_graph_raises() -> None:
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(lambda d, x: (TAREK, LIKES, PIZZA, x) in d, id="in"),
+        pytest.param(lambda d, x: list(d.quads((None, None, None, x))), id="quads"),
+        pytest.param(
+            lambda d, x: list(d.triples((None, None, None), context=x)), id="triples"
+        ),
+        pytest.param(
+            lambda d, x: list(d.triples_choices(([TAREK], LIKES, None), context=x)),
+            id="triples_choices",
+        ),
+        pytest.param(lambda d, x: d.graph(x), id="graph"),
+        pytest.param(lambda d, x: d.add_graph(x), id="add_graph"),
+        pytest.param(lambda d, x: d.remove_graph(x), id="remove_graph"),
+        pytest.param(lambda d, x: d.get_context(x), id="get_context"),
+        pytest.param(lambda d, x: d.remove_context(x), id="remove_context"),
+        pytest.param(
+            lambda d, x: Graph().addN([(TAREK, LIKES, PIZZA, x)]), id="Graph.addN"
+        ),
+    ],
+)
+@pytest.mark.parametrize("other", [False, True], ids=["self", "other"])
+def test_dataset_as_lookup_graph_raises(operation, other: bool) -> None:
     dataset = Dataset()
     dataset.add((TAREK, LIKES, PIZZA))
+    dataset.graph(CONTEXT1).add((TAREK, LIKES, CHEESE))
+    graphs = {g.identifier for g in dataset.graphs()}
+    target = Dataset() if other else dataset
 
     with pytest.raises(ValueError, match="A Dataset has no name"):
-        (TAREK, LIKES, PIZZA, dataset) in dataset
+        operation(dataset, target)
+
+    assert {g.identifier for g in dataset.graphs()} == graphs
+    assert len(dataset) == 2
+
+
+def test_conjunctive_graph_rejects_dataset_graph() -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        cg = ConjunctiveGraph()
+    dataset = Dataset()
+
     with pytest.raises(ValueError, match="A Dataset has no name"):
-        list(dataset.quads((None, None, None, dataset)))
+        cg.add((TAREK, LIKES, PIZZA, dataset))
     with pytest.raises(ValueError, match="A Dataset has no name"):
-        dataset.graph(dataset)
+        cg.addN([(TAREK, LIKES, PIZZA, dataset)])
+    assert len(cg) == 0
+
+
+def test_graph_aggregate_rejects_dataset_graph() -> None:
+    graph = Graph()
+    graph.add((TAREK, LIKES, PIZZA))
+    aggregate = ReadOnlyGraphAggregate([graph])
+
     with pytest.raises(ValueError, match="A Dataset has no name"):
-        dataset.remove_graph(dataset)
+        (TAREK, LIKES, PIZZA, Dataset()) in aggregate
     with pytest.raises(ValueError, match="A Dataset has no name"):
-        Graph().addN([(TAREK, LIKES, PIZZA, dataset)])
-    assert len(dataset) == 1
+        list(aggregate.quads((None, None, None, Dataset())))
+    assert (TAREK, LIKES, PIZZA, graph) in aggregate
 
 
 def test_identifier_removed() -> None:
