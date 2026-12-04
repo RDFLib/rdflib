@@ -230,7 +230,7 @@ def evalGraph(
     graph: Union[str, Path, None, Graph] = ctx[part.term]
     prev_graph = ctx.graph
     if graph is None:
-        for graph in ctx.dataset.contexts():
+        for graph in ctx.dataset.graphs():
             # in SPARQL the default graph is NOT a named graph
             if graph == ctx.dataset.default_context:
                 continue

@@ -179,10 +179,10 @@ class ContextTestCase(unittest.TestCase):
         def cid(c):
             return c.identifier
 
-        self.assertTrue(self.c1 in map(cid, self.graph.contexts()))
-        self.assertTrue(self.c2 in map(cid, self.graph.contexts()))
+        self.assertTrue(self.c1 in map(cid, self.graph.graphs()))
+        self.assertTrue(self.c2 in map(cid, self.graph.graphs()))
 
-        context_list = list(map(cid, list(self.graph.contexts(triple))))
+        context_list = list(map(cid, list(self.graph.graphs(triple))))
         self.assertTrue(self.c1 in context_list, (self.c1, context_list))
         self.assertTrue(self.c2 in context_list, (self.c2, context_list))
 
@@ -194,7 +194,7 @@ class ContextTestCase(unittest.TestCase):
         self.assertEqual(len(self.graph.get_context(c1)), 1)
 
         self.graph.remove_context(self.graph.get_context(c1))
-        self.assertTrue(self.c1 not in self.graph.contexts())
+        self.assertTrue(self.c1 not in self.graph.graphs())
 
     def test_remove_any(self):
         any = None

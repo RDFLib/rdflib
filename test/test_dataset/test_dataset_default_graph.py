@@ -47,11 +47,11 @@ def test_load_default_and_named(
     if container_type is Dataset:
         # An empty dataset has 1 default graph and no named graphs, so 1 graph in
         # total.
-        assert 1 == sum(1 for _ in container.contexts())
+        assert 1 == sum(1 for _ in container.graphs())
         assert DATASET_DEFAULT_GRAPH_ID == next(
-            (context.identifier for context in container.contexts()), None
+            (context.identifier for context in container.graphs()), None
         )
-        assert container.default_context == next(container.contexts(), None)
+        assert container.default_context == next(container.graphs(), None)
     else:
         assert isinstance(container.default_context.identifier, BNode)
 
@@ -114,11 +114,11 @@ def test_load_default_only(
     if container_type is Dataset:
         # An empty dataset has 1 default graph and no named graphs, so 1 graph in
         # total.
-        assert 1 == sum(1 for _ in container.contexts())
+        assert 1 == sum(1 for _ in container.graphs())
         assert DATASET_DEFAULT_GRAPH_ID == next(
-            (context.identifier for context in container.contexts()), None
+            (context.identifier for context in container.graphs()), None
         )
-        assert container.default_context == next(container.contexts(), None)
+        assert container.default_context == next(container.graphs(), None)
     else:
         assert isinstance(container.default_context.identifier, BNode)
 

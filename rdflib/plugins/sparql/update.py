@@ -51,11 +51,11 @@ def _graphAll(ctx: QueryContext, g: str) -> Sequence[Graph]:
         return [
             # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
             c
-            for c in ctx.dataset.contexts()
+            for c in ctx.dataset.graphs()
             if c.identifier != ctx.graph.identifier  # type: ignore[union-attr]
         ]
     elif g == "ALL":
-        return list(ctx.dataset.contexts())
+        return list(ctx.dataset.graphs())
     else:
         return [ctx.dataset.get_context(_resolve_term(ctx, g))]
 

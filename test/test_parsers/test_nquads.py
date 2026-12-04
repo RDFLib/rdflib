@@ -68,8 +68,8 @@ class TestNQuadsParser:
         g2.parse(data=s, format="nquads")
 
         assert len(g) == len(g2)
-        assert sorted(x.identifier for x in g.contexts()) == sorted(
-            x.identifier for x in g2.contexts()
+        assert sorted(x.identifier for x in g.graphs()) == sorted(
+            x.identifier for x in g2.graphs()
         )
 
 
@@ -132,7 +132,7 @@ class TestBnodeContext:
         g.parse(self.data, format="nquads")
         self.data.seek(0)
         h.parse(self.data, format="nquads")
-        assert set(h.contexts()) != set(g.contexts())
+        assert set(h.graphs()) != set(g.graphs())
 
     def test_parse_shared_bnode_contexts_named_graphs(self):
         bnode_ctx = dict()
@@ -149,4 +149,4 @@ class TestBnodeContext:
             format="nquads",
             bnode_context=bnode_ctx,
         )
-        assert set(h.contexts()) == set(g.contexts())
+        assert set(h.graphs()) == set(g.graphs())
