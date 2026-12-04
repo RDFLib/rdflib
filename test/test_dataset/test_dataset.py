@@ -247,7 +247,7 @@ def test_len_counts_asserted_memberships(
 
 
 @pytest.mark.parametrize("context_kind", ["self", "shared-store", "separate-store"])
-def test_len_counts_dataset_context(context_kind: str) -> None:
+def test_dataset_as_quad_graph_raises(context_kind: str) -> None:
     dataset = Dataset()
     if context_kind == "self":
         context = dataset
@@ -255,11 +255,50 @@ def test_len_counts_dataset_context(context_kind: str) -> None:
         context = Dataset(store=dataset.store)
     else:
         context = Dataset()
-    dataset.add((TAREK, LIKES, PIZZA, context))
-    dataset.graph(URIRef("urn:other")).add((TAREK, LIKES, PIZZA))
 
-    assert len(dataset) == 2
-    assert sum(1 for _ in dataset.quads()) == 2
+    with pytest.raises(ValueError, match="A Dataset has no name"):
+        dataset.add((TAREK, LIKES, PIZZA, context))
+    with pytest.raises(ValueError, match="A Dataset has no name"):
+        dataset.addN([(TAREK, LIKES, PIZZA, context)])
+    with pytest.raises(ValueError, match="A Dataset has no name"):
+        dataset.remove((TAREK, LIKES, PIZZA, context))
+    assert len(dataset) == 0
+
+
+def test_dataset_as_lookup_graph_raises() -> None:
+    dataset = Dataset()
+    dataset.add((TAREK, LIKES, PIZZA))
+
+    with pytest.raises(ValueError, match="A Dataset has no name"):
+        (TAREK, LIKES, PIZZA, dataset) in dataset
+    with pytest.raises(ValueError, match="A Dataset has no name"):
+        list(dataset.quads((None, None, None, dataset)))
+    with pytest.raises(ValueError, match="A Dataset has no name"):
+        dataset.graph(dataset)
+    with pytest.raises(ValueError, match="A Dataset has no name"):
+        dataset.remove_graph(dataset)
+    with pytest.raises(ValueError, match="A Dataset has no name"):
+        Graph().addN([(TAREK, LIKES, PIZZA, dataset)])
+    assert len(dataset) == 1
+
+
+def test_identifier_removed() -> None:
+    dataset = Dataset()
+    with pytest.raises(
+        AttributeError, match="Dataset.identifier was removed .* has no name"
+    ):
+        dataset.identifier
+    assert not hasattr(dataset, "identifier")
+
+
+def test_dataset_still_hashes_and_compares() -> None:
+    dataset = Dataset()
+    other = Dataset(store=dataset.store)
+    assert dataset == dataset
+    assert dataset != other
+    assert dataset != Graph()
+    assert Graph() != dataset
+    assert len({dataset, other}) == 2
 
 
 def test_dataset_default_context_public_access_warns() -> None:

@@ -30,15 +30,6 @@ def test_dataset_default_context_property():
         ds.default_context = ds.graph()
 
 
-def test_dataset_identifier_property():
-    ds = Dataset()
-    with pytest.warns(
-        DeprecationWarning,
-        match="Dataset.identifier is deprecated and will be removed in future versions.",
-    ):
-        ds.identifier
-
-
 @pytest.mark.parametrize(
     ("serializer_cls", "warning_message"),
     [

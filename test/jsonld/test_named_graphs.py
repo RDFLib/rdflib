@@ -53,7 +53,7 @@ def test_dataset():
     assert len(ds.default_context) == 2
     print(
         "default graph (%s) contains %s triples (expected 2)"
-        % (ds.identifier, len(ds.default_context))
+        % (ds.default_graph.identifier, len(ds.default_context))
     )
     contexts = dict((ctx.identifier, ctx) for ctx in ds.contexts())
     assert len(contexts) == 2
