@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from rdflib.graph import Graph
+from rdflib.graph import Dataset, Graph
 from rdflib.plugins.sparql.evaluate import evalBGP, evalPart
 from rdflib.plugins.sparql.evalutils import _fillTemplate, _join
 from rdflib.plugins.sparql.parserutils import CompValue
@@ -33,11 +33,39 @@ def _resolve_triples(
     ]
 
 
+def _defaultGraph(ctx: QueryContext) -> Graph | None:
+    # With a union default graph, ctx.graph is the Dataset itself, which has no
+    # name. DEFAULT in an update operation means the Dataset's default graph.
+    if isinstance(ctx.graph, Dataset):
+        return ctx.graph.default_graph
+    return ctx.graph
+
+
 def _graphOrDefault(ctx: QueryContext, g: str) -> Graph | None:
     if g == "DEFAULT":
-        return ctx.graph
+        return _defaultGraph(ctx)
     else:
         return ctx.dataset.get_context(_resolve_term(ctx, g))
+
+
+def _removeGraph(ctx: QueryContext, g: Graph) -> None:
+    # Dataset.remove_graph keeps the default graph registered, emptied.
+    if isinstance(ctx.dataset, Dataset):
+        ctx.dataset.remove_graph(g)
+    else:
+        ctx.dataset.store.remove_graph(g)
+
+
+def _createTarget(ctx: QueryContext, src: Graph, dst: Graph) -> None:
+    # COPY, MOVE and ADD create a missing target graph, but do nothing when the
+    # source graph doesn't exist. A Dataset is always backed by a graph-aware
+    # store.
+    if (
+        isinstance(ctx.dataset, Dataset)
+        and ctx.dataset.get_graph(src.identifier) is not None
+        and ctx.dataset.get_graph(dst.identifier) is None
+    ):
+        ctx.dataset.store.add_graph(dst)
 
 
 def _graphAll(ctx: QueryContext, g: str) -> Sequence[Graph]:
@@ -46,16 +74,17 @@ def _graphAll(ctx: QueryContext, g: str) -> Sequence[Graph]:
     """
     if g == "DEFAULT":
         # type error: List item 0 has incompatible type "Optional[Graph]"; expected "Graph"
-        return [ctx.graph]  # type: ignore[list-item]
+        return [_defaultGraph(ctx)]  # type: ignore[list-item]
     elif g == "NAMED":
+        default = _defaultGraph(ctx)
         return [
             # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
             c
-            for c in ctx.dataset.contexts()
-            if c.identifier != ctx.graph.identifier  # type: ignore[union-attr]
+            for c in ctx.dataset.graphs()
+            if c.identifier != default.identifier  # type: ignore[union-attr]
         ]
     elif g == "ALL":
-        return list(ctx.dataset.contexts())
+        return list(ctx.dataset.graphs())
     else:
         return [ctx.dataset.get_context(_resolve_term(ctx, g))]
 
@@ -98,7 +127,7 @@ def evalDrop(ctx: QueryContext, u: CompValue) -> None:
     """
     if ctx.dataset.store.graph_aware:
         for g in _graphAll(ctx, u.graphiri):
-            ctx.dataset.store.remove_graph(g)
+            _removeGraph(ctx, g)
     else:
         evalClear(ctx, u)
 
@@ -242,6 +271,8 @@ def evalAdd(ctx: QueryContext, u: CompValue) -> None:
     if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
         return
 
+    # type error: Argument 2 has incompatible type "Optional[Graph]"; expected "Graph"
+    _createTarget(ctx, srcg, dstg)  # type: ignore[arg-type]
     # type error: Unsupported left operand type for + ("None")
     dstg += srcg  # type: ignore[operator]
 
@@ -268,12 +299,14 @@ def evalMove(ctx: QueryContext, u: CompValue) -> None:
     # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
     dstg.remove((None, None, None))  # type: ignore[union-attr]
 
+    # type error: Argument 2 has incompatible type "Optional[Graph]"; expected "Graph"
+    _createTarget(ctx, srcg, dstg)  # type: ignore[arg-type]
     # type error: Unsupported left operand type for + ("None")
     dstg += srcg  # type: ignore[operator]
 
     if ctx.dataset.store.graph_aware:
-        # type error: Argument 1 to "remove_graph" of "Store" has incompatible type "Optional[Graph]"; expected "Graph"
-        ctx.dataset.store.remove_graph(srcg)  # type: ignore[arg-type]
+        # type error: Argument 1 has incompatible type "Optional[Graph]"; expected "Graph"
+        _removeGraph(ctx, srcg)  # type: ignore[arg-type]
     else:
         # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
         srcg.remove((None, None, None))  # type: ignore[union-attr]
@@ -300,6 +333,8 @@ def evalCopy(ctx: QueryContext, u: CompValue) -> None:
     # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
     dstg.remove((None, None, None))  # type: ignore[union-attr]
 
+    # type error: Argument 2 has incompatible type "Optional[Graph]"; expected "Graph"
+    _createTarget(ctx, srcg, dstg)  # type: ignore[arg-type]
     # type error: Unsupported left operand type for + ("None")
     dstg += srcg  # type: ignore[operator]
 
