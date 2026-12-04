@@ -357,3 +357,36 @@ def test_dataset_graph_management_empty_source(
     assert len(target) == 0
     assert _DS_H in {g.identifier for g in dataset.store.contexts()}
     assert _DS_DEFAULT in {g.identifier for g in dataset.store.contexts()}
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        "DELETE DATA { <urn:s> <urn:p> <urn:o> }",
+        "DELETE WHERE { <urn:s> <urn:p> ?o }",
+        "DELETE { <urn:s> <urn:p> ?o } WHERE { <urn:s> <urn:p> ?o }",
+    ],
+)
+@pytest.mark.parametrize("default_union", [False, True])
+@pytest.mark.parametrize("sparql_default_graph_union", [True, False])
+def test_dataset_delete_from_default_graph(
+    update: str,
+    default_union: bool,
+    sparql_default_graph_union: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A DELETE without GRAPH on a Dataset deletes from its default graph
+    only, and leaves the same triple in a named graph.
+
+    The ``DELETE ... WHERE`` and ``SPARQL_DEFAULT_GRAPH_UNION=False`` cases
+    already passed before the fix and guard the other forms."""
+    monkeypatch.setattr(
+        "rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION", sparql_default_graph_union
+    )
+    dataset = Dataset(default_union=default_union)
+    dataset.graph(_DS_G).add((_DS_S, _DS_P, _DS_O))
+    dataset.add((_DS_S, _DS_P, _DS_O))
+
+    dataset.update(update)
+
+    assert {(o, g) for _, _, o, g in dataset.quads()} == {(_DS_O, _DS_G)}

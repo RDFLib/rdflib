@@ -154,7 +154,7 @@ def evalDeleteData(ctx: QueryContext, u: CompValue) -> None:
     http://www.w3.org/TR/sparql11-update/#deleteData
     """
     # remove triples
-    g = ctx.graph
+    g = _defaultGraph(ctx)
     # type error: Unsupported left operand type for - ("None")
     # type error: Unsupported operand types for - ("Graph" and "list[tuple[Identifier, Identifier, Identifier]]")
     g -= _resolve_triples(ctx, u.triples)  # type: ignore[operator]
@@ -180,7 +180,7 @@ def evalDeleteWhere(ctx: QueryContext, u: CompValue) -> None:
 
     # type error: Incompatible types in assignment (expression has type "FrozenBindings", variable has type "QueryContext")
     for c in res:  # type: ignore[assignment]
-        g = ctx.graph
+        g = _defaultGraph(ctx)
         g -= _fillTemplate(u.triples, c)  # type: ignore[operator]
 
         for g in u.quads:
