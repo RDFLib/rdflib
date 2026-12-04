@@ -590,7 +590,8 @@ def test_not_deprecated():
 
 
 def test_dataset_compares_with_graph() -> None:
-    """Comparing, ordering and hashing a Dataset together with graphs works."""
+    """Comparing, ordering and hashing a Dataset together with graphs doesn't
+    raise. Graph ordering across identifier types isn't consistent, as on main."""
     dataset = Dataset()
     graph = Graph(identifier=URIRef("urn:g"))
 
