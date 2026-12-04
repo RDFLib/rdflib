@@ -350,7 +350,7 @@ class GraphHelper:
     ) -> None:
         def get_contexts(cgraph: ConjunctiveGraph) -> dict[URIRef, Graph]:
             result = {}
-            for context in cgraph.contexts():
+            for context in cgraph.graphs():
                 if isinstance(context.identifier, BNode):
                     if exclude_bnodes:
                         continue
@@ -380,7 +380,7 @@ class GraphHelper:
     def non_default_graph_names(
         cls, container: ConjunctiveGraph
     ) -> set[IdentifiedNode]:
-        return set(context.identifier for context in container.contexts()) - {
+        return set(context.identifier for context in container.graphs()) - {
             container.default_context.identifier
         }
 
