@@ -308,6 +308,11 @@ def test_dataset_graph_management(update: str, expected: set) -> None:
         ("DROP ALL", {_DS_DEFAULT}),
         ("DROP NAMED", {_DS_DEFAULT}),
         ("DROP GRAPH <urn:g>", {_DS_DEFAULT}),
+        ("DROP GRAPH <urn:x-rdflib:default>", {_DS_DEFAULT, _DS_G}),
+        ("MOVE <urn:x-rdflib:default> TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("COPY SILENT <urn:x> TO <urn:h>", {_DS_DEFAULT, _DS_G}),
+        ("ADD <urn:x> TO <urn:h>", {_DS_DEFAULT, _DS_G}),
+        ("MOVE SILENT <urn:x> TO <urn:h>", {_DS_DEFAULT, _DS_G}),
         ("MOVE DEFAULT TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
         ("MOVE <urn:g> TO DEFAULT", {_DS_DEFAULT}),
         ("MOVE <urn:g> TO <urn:h>", {_DS_DEFAULT, _DS_H}),
@@ -321,7 +326,7 @@ def test_dataset_graph_management_registration(
     monkeypatch: pytest.MonkeyPatch, union: bool, update: str, expected: set
 ) -> None:
     """DROP and MOVE keep the default graph of a Dataset, and COPY, MOVE and
-    ADD create a missing target graph."""
+    ADD create a missing target graph only when the source graph exists."""
     monkeypatch.setattr("rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION", union)
     dataset = Dataset()
     dataset.graph(_DS_G).add((_DS_S, _DS_P, _DS_O))
