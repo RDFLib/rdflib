@@ -230,7 +230,7 @@ def make_non_union_conjunctive_graph(store: Store) -> ConjunctiveGraph:
         (Graph, lambda graph: graph.identifier),
         (ConjunctiveGraph, "__UNION__"),
         (make_non_union_conjunctive_graph, URIRef("urn:chosen-default")),
-        (Dataset, lambda graph: graph.default_context.identifier),
+        (Dataset, lambda graph: graph.default_graph.identifier),
         (lambda store: Dataset(store=store, default_union=True), "__UNION__"),
     ],
 )
@@ -289,7 +289,7 @@ def test_query_query_graph(
         (Graph, lambda graph: graph.identifier),
         (ConjunctiveGraph, "__UNION__"),
         (make_non_union_conjunctive_graph, URIRef("urn:chosen-default")),
-        (Dataset, lambda graph: graph.default_context.identifier),
+        (Dataset, lambda graph: graph.default_graph.identifier),
         (lambda store: Dataset(store=store, default_union=True), "__UNION__"),
     ],
 )

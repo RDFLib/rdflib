@@ -125,7 +125,7 @@ def test_small_file_multigraph():
     d.parse(
         Path(__file__).parent.parent / "data/test_parser_hext_multigraph.ndjson",
         format="hext",
-        publicID=d.default_context.identifier,
+        publicID=d.default_graph.identifier,
     )
 
     """There are 22 lines in the file test_parser_hext_multigraph.ndjson. When loaded
@@ -145,7 +145,7 @@ def test_small_file_multigraph_cg():
     d.parse(
         Path(__file__).parent.parent / "data/test_parser_hext_multigraph.ndjson",
         format="hext",
-        publicID=d.default_context.identifier,
+        publicID=d.default_graph.identifier,
     )
 
     """There are 22 lines in the file test_parser_hext_multigraph.ndjson. When loaded
@@ -196,7 +196,7 @@ def test_roundtrip():
                 cg2.parse(
                     data=cg.serialize(format="hext"),
                     format="hext",
-                    publicID=cg2.default_context.identifier,
+                    publicID=cg2.default_graph.identifier,
                 )
                 if cg2.context_aware:
                     for context in cg2.contexts():
