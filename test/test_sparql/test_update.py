@@ -298,3 +298,57 @@ def test_dataset_graph_management(update: str, expected: set) -> None:
     dataset.update(update)
 
     assert {(o, g) for _, _, o, g in dataset.quads()} == expected
+
+
+@pytest.mark.parametrize("union", [True, False], ids=["union", "no-union"])
+@pytest.mark.parametrize(
+    ("update", "expected"),
+    [
+        ("DROP DEFAULT", {_DS_DEFAULT, _DS_G}),
+        ("DROP ALL", {_DS_DEFAULT}),
+        ("DROP NAMED", {_DS_DEFAULT}),
+        ("DROP GRAPH <urn:g>", {_DS_DEFAULT}),
+        ("MOVE DEFAULT TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("MOVE <urn:g> TO DEFAULT", {_DS_DEFAULT}),
+        ("MOVE <urn:g> TO <urn:h>", {_DS_DEFAULT, _DS_H}),
+        ("COPY DEFAULT TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("COPY <urn:g> TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("ADD DEFAULT TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("ADD <urn:g> TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+    ],
+)
+def test_dataset_graph_management_registration(
+    monkeypatch: pytest.MonkeyPatch, union: bool, update: str, expected: set
+) -> None:
+    """DROP and MOVE keep the default graph of a Dataset, and COPY, MOVE and
+    ADD create a missing target graph."""
+    monkeypatch.setattr("rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION", union)
+    dataset = Dataset()
+    dataset.graph(_DS_G).add((_DS_S, _DS_P, _DS_O))
+    dataset.add((_DS_S, _DS_P, _DS_D))
+
+    dataset.update(update)
+
+    assert {g.identifier for g in dataset.store.contexts()} == expected
+    assert {g.identifier for g in dataset.graphs()} == expected
+
+
+@pytest.mark.parametrize("union", [True, False], ids=["union", "no-union"])
+@pytest.mark.parametrize("operation", ["COPY", "ADD", "MOVE"])
+@pytest.mark.parametrize("source", ["DEFAULT", "<urn:g>"])
+def test_dataset_graph_management_empty_source(
+    monkeypatch: pytest.MonkeyPatch, union: bool, operation: str, source: str
+) -> None:
+    """COPY, MOVE and ADD from an empty source create the target graph."""
+    monkeypatch.setattr("rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION", union)
+    dataset = Dataset()
+    if source != "DEFAULT":
+        dataset.graph(_DS_G)
+
+    dataset.update(f"{operation} {source} TO <urn:h>")
+
+    target = dataset.get_graph(_DS_H)
+    assert target is not None
+    assert len(target) == 0
+    assert _DS_H in {g.identifier for g in dataset.store.contexts()}
+    assert _DS_DEFAULT in {g.identifier for g in dataset.store.contexts()}
