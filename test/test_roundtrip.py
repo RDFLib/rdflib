@@ -157,6 +157,9 @@ XFAILS = {
     ): pytest.mark.xfail(raises=BadSyntax, reason="no support for single quotes"),
 }
 
+# Formats whose serialization is binary
+BINARY_FORMATS = {"jelly"}
+
 # This is for files which can only be represented properly in one format
 CONSTRAINED_FORMAT_MAP = {
     "example-lots_of_graphs.n3": {"n3"}  # only n3 can serialize QuotedGraph
@@ -201,7 +204,12 @@ def roundtrip(
     else:
         g1.parse(source, format=infmt)
 
-    s = g1.serialize(format=testfmt)
+    s: str | bytes
+    if testfmt in BINARY_FORMATS:
+        # Graph.serialize returns str unless an encoding is given
+        s = g1.serialize(format=testfmt, encoding="utf-8")
+    else:
+        s = g1.serialize(format=testfmt)
 
     if logger.isEnabledFor(logging.DEBUG):
         logger.debug(

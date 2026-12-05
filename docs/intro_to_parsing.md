@@ -79,9 +79,11 @@ print(f"Processed {count} statements")
 ```
 
 An explicit format is required. Supported formats are N-Triples (`nt`, `nt11`, `ntriples`, `application/n-triples`),
-N-Quads (`nquads`, `application/n-quads`) and RDF/XML (`xml`, `application/rdf+xml`). The existing parsers read these
-formats incrementally. Turtle, TriG, N3 and JSON-LD are rejected because this interface does not provide bounded-input
-streaming for those formats yet. Existing `Graph.parse()` and `Dataset.parse()` behavior is unchanged.
+N-Quads (`nquads`, `application/n-quads`), RDF/XML (`xml`, `application/rdf+xml`) and [Jelly](plugins.md#jelly)
+(`jelly`, `application/x-jelly-rdf`). The existing parsers read these formats incrementally. Jelly is read a frame
+at a time, so statements arrive in batches of up to about a thousand. Turtle, TriG, N3 and JSON-LD are rejected because 
+this interface does not provide bounded-input streaming for those formats yet. Existing `Graph.parse()` and 
+`Dataset.parse()` behavior is unchanged.
 
 Callbacks run synchronously, so the parser waits for each callback to finish before delivering another statement.
 Duplicates are delivered repeatedly, in parser emission order; unlike a graph, a sink does not deduplicate them.
@@ -144,6 +146,7 @@ The following table lists the RDF formats you can serialize data to with rdflib,
 | Trig | trig | Turtle-like format for RDF triples + context (RDF quads) and thus multiple graphs |
 | Trix | trix | RDF/XML-like format for RDF quads |
 | N-Quads | nquads or nq | N-Triples-like format for RDF quads |
+| Jelly | jelly | Fast binary format for RDF triples or quads, see [Jelly](plugins.md#jelly) |
 
 ## Working with multi-graphs
 
