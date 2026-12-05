@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import pytest
 
-from rdflib import Literal, Namespace, URIRef, Variable
+from rdflib import BNode, Literal, Namespace, URIRef, Variable
 from rdflib.compare import isomorphic
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, ConjunctiveGraph, Dataset, Graph
 from test.data import TEST_DATA_DIR
@@ -96,6 +96,45 @@ def test_load_into_named(
         )
 
     GraphHelper.assert_collection_graphs_equal(expected_graph, actual_graph)
+
+
+def test_insert_data_bnodes_are_fresh_per_operation() -> None:
+    """
+    Blank nodes in separate `INSERT DATA` operations are distinct nodes, even
+    when they share a label, and none of them is the parsed label itself.
+
+    See https://github.com/RDFLib/rdflib/issues/892
+    """
+    g = Graph()
+    g.update('INSERT DATA { _:a <urn:p> "1" }')
+    g.update('INSERT DATA { _:a <urn:p> "2" }')
+    g.update('INSERT DATA { _:a <urn:p> "3" } ; INSERT DATA { _:a <urn:p> "4" }')
+
+    subjects = set(g.subjects())
+    assert len(subjects) == 4
+    assert not subjects & {BNode("a")}
+
+
+def test_insert_data_bnode_label_is_one_node_within_operation() -> None:
+    """
+    A blank node label names the same node throughout one `INSERT DATA`
+    operation, across `GRAPH` blocks too.
+
+    See https://github.com/RDFLib/rdflib/issues/892
+    """
+    ds = Dataset()
+    ds.update(
+        'INSERT DATA { GRAPH <urn:g1> { _:a <urn:p> "1" . _:a <urn:q> _:b } '
+        'GRAPH <urn:g2> { _:a <urn:p> "2" } }'
+    )
+
+    g1 = ds.graph(URIRef("urn:g1"))
+    ((a, _, b),) = g1.triples((None, URIRef("urn:q"), None))
+    assert isinstance(a, BNode) and isinstance(b, BNode)
+    assert a != b
+    assert not {a, b} & {BNode("a"), BNode("b")}
+    assert g1.value(a, URIRef("urn:p")) == Literal("1")
+    assert set(ds.graph(URIRef("urn:g2"))) == {(a, URIRef("urn:p"), Literal("2"))}
 
 
 def test_reevaluation_between_updates_modify() -> None:

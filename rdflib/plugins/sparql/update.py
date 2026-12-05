@@ -4,6 +4,7 @@ Code for carrying out Update Operations
 
 from __future__ import annotations
 
+import collections
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -12,7 +13,7 @@ from rdflib.plugins.sparql.evaluate import evalBGP, evalPart
 from rdflib.plugins.sparql.evalutils import _fillTemplate, _join
 from rdflib.plugins.sparql.parserutils import CompValue
 from rdflib.plugins.sparql.sparql import FrozenDict, QueryContext, Update
-from rdflib.term import Identifier, URIRef, Variable
+from rdflib.term import BNode, Identifier, URIRef, Variable
 
 
 def _resolve_term(ctx: QueryContext, term: Any) -> Any:
@@ -107,17 +108,33 @@ def evalInsertData(ctx: QueryContext, u: CompValue) -> None:
     """
     http://www.w3.org/TR/sparql11-update/#insertData
     """
+    # Blank nodes in INSERT DATA are new for each operation, but a label
+    # names the same node throughout one operation.
+    bnodes: collections.defaultdict[BNode, BNode] = collections.defaultdict(BNode)
+
+    def _fresh_bnodes(
+        triples: Iterable[tuple[Identifier, Identifier, Identifier]],
+    ) -> list[tuple[Identifier, Identifier, Identifier]]:
+        return [
+            (
+                bnodes[s] if isinstance(s, BNode) else s,
+                p,
+                bnodes[o] if isinstance(o, BNode) else o,
+            )
+            for s, p, o in _resolve_triples(ctx, triples)
+        ]
+
     # add triples
     g = ctx.graph
     # type error: Unsupported left operand type for + ("None")
     # type error: Unsupported operand types for + ("Graph" and "list[tuple[Identifier, Identifier, Identifier]]")
-    g += _resolve_triples(ctx, u.triples)  # type: ignore[operator]
+    g += _fresh_bnodes(u.triples)  # type: ignore[operator]
     # add quads
     # u.quads is a dict of graphURI=>[triples]
     for g in u.quads:
         # type error: Argument 1 to "get_context" of "ConjunctiveGraph" has incompatible type "Optional[Graph]"; expected "Union[IdentifiedNode, str, None]"
         cg = ctx.dataset.get_context(_resolve_term(ctx, g))
-        cg += _resolve_triples(ctx, u.quads[g])
+        cg += _fresh_bnodes(u.quads[g])
 
 
 def evalDeleteData(ctx: QueryContext, u: CompValue) -> None:
