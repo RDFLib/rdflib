@@ -169,6 +169,9 @@ or quads, based on Protocol Buffers. RDFLib reads and writes it with [pyjelly](h
 which is installed with RDFLib. The format name is `jelly`, the media type is 
 `application/x-jelly-rdf`, and files end in `.jelly`.
 
+To process a Jelly file statement by statement, without building a graph, use [`Sink`][rdflib.sink.Sink], see
+[Processing RDF without storing a graph](intro_to_parsing.md#processing-rdf-without-storing-a-graph).
+
 See the [pyjelly documentation](https://w3id.org/jelly/pyjelly) for more, such as writing and reading streams of many graphs.
 
 ### Longturtle
