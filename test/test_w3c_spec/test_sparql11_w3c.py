@@ -209,15 +209,6 @@ MARK_DICT: MarksDictType = {
     f"{REMOTE_BASE_IRI}syntax-query/manifest#test_45": pytest.mark.xfail(
         reason="Parses sucessfully instead of failing."
     ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_60": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_61a": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_62a": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
     f"{REMOTE_BASE_IRI}syntax-query/manifest#test_65": pytest.mark.xfail(
         reason="Parses sucessfully instead of failing."
     ),

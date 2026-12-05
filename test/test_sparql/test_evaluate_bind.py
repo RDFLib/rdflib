@@ -6,6 +6,7 @@ Verify evaluation of BIND expressions of different types. See
 import pytest
 
 from rdflib import Graph, Literal, URIRef, Variable
+from rdflib.plugins.sparql import prepareQuery
 
 
 def get_bind_tests():
@@ -42,3 +43,84 @@ def get_bind_tests():
 @pytest.mark.parametrize("checker, expr, var, obj", list(get_bind_tests()))
 def test_bind(checker, expr, var, obj) -> None:
     checker(expr, var, obj)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param('SELECT ?x { BIND("a" AS ?x) BIND("b" AS ?x) }', id="issue"),
+        pytest.param(
+            "SELECT ?x { ?s ?p ?o OPTIONAL { ?s ?q ?x } BIND(1 AS ?x) }",
+            id="bad-optional",
+        ),
+        pytest.param("SELECT ?x { VALUES ?x { 1 } BIND(1 AS ?x) }", id="bad-values"),
+        pytest.param(
+            "SELECT ?g { GRAPH ?g { ?s ?p ?o } BIND(1 AS ?g) }", id="bad-graph"
+        ),
+        pytest.param(
+            "SELECT ?x { { SELECT ?x { ?x ?p ?o } } BIND(1 AS ?x) }", id="bad-subselect"
+        ),
+        pytest.param("SELECT ?x { ?s <urn:p>+ ?x BIND(1 AS ?x) }", id="bad-path"),
+        pytest.param("SELECT ?x { ?s ?x ?o BIND(1 AS ?x) }", id="bad-predicate"),
+        pytest.param(
+            "SELECT ?x { { SELECT DISTINCT ?x { ?x ?p ?o } } BIND(1 AS ?x) }",
+            id="bad-subselect-distinct",
+        ),
+        pytest.param(
+            "SELECT ?x { { SELECT ?x { ?x ?p ?o } LIMIT 1 } BIND(1 AS ?x) }",
+            id="bad-subselect-limit",
+        ),
+        pytest.param(
+            "SELECT ?s { ?s ?p ?o FILTER EXISTS { ?s ?p ?x BIND(1 AS ?x) } }",
+            id="bad-in-exists",
+        ),
+    ],
+)
+def test_bind_to_variable_already_in_scope_is_rejected(query: str) -> None:
+    # https://github.com/RDFLib/rdflib/issues/2287
+    with pytest.raises(ValueError, match="already in scope"):
+        prepareQuery(query)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param(
+            "SELECT ?y { ?s ?p ?x BIND(?x AS ?y) BIND(?y AS ?z) }", id="ok-chain"
+        ),
+        pytest.param(
+            "SELECT ?x { ?s ?p ?o FILTER(?x = 1) BIND(1 AS ?x) }", id="ok-filter-only"
+        ),
+        pytest.param(
+            "SELECT ?x { ?s ?p ?o MINUS { ?s ?p ?x } BIND(1 AS ?x) }", id="ok-minus"
+        ),
+        pytest.param(
+            "SELECT ?x { { BIND(1 AS ?y) } ?s ?p ?o BIND(2 AS ?z) }",
+            id="ok-after-group",
+        ),
+        pytest.param("SELECT ?x { _:b ?p ?o BIND(1 AS ?x) }", id="ok-bnode"),
+        pytest.param(
+            "SELECT ?x { ?s ?p ?o OPTIONAL { ?s ?q ?x } }", id="ok-optional-inner"
+        ),
+        pytest.param(
+            "SELECT ?x { { SELECT ?s { ?s ?p ?x } } BIND(1 AS ?x) }",
+            id="ok-subselect-hidden",
+        ),
+        pytest.param(
+            "SELECT ?x { ?s ?p ?o FILTER EXISTS { ?s ?p ?x } BIND(1 AS ?x) }",
+            id="ok-exists",
+        ),
+        pytest.param("SELECT * { VALUES ?x { } BIND(1 AS ?y) }", id="ok-empty-values"),
+        pytest.param(
+            "SELECT * { { SELECT ?s { ?s ?p ?x } LIMIT 1 } BIND(1 AS ?x) }",
+            id="ok-subselect-limit-hidden",
+        ),
+    ],
+)
+def test_bind_to_variable_not_in_scope_is_accepted(query: str) -> None:
+    prepareQuery(query)
+
+
+def test_bind_to_variable_already_in_scope_in_update_is_rejected() -> None:
+    with pytest.raises(ValueError, match="already in scope"):
+        Graph().update("INSERT { ?s ?p ?x } WHERE { ?s ?p ?x BIND(1 AS ?x) }")
