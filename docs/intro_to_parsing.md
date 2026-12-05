@@ -149,11 +149,12 @@ The following table lists the RDF formats you can serialize data to with rdflib,
 
 A Turtle `@base` or `BASE` directive resolves relative IRIs in the source document.
 [`Graph.parse()`][rdflib.graph.Graph.parse] adds the resulting triples to the graph
-and leaves its `base` attribute as set when the graph was constructed. A single
-graph can receive triples from documents with different base IRIs.
+and leaves its `base` attribute unchanged. A single graph can receive triples
+from documents with different base IRIs.
 
 To use a known base IRI when writing Turtle, pass it to
-[`Graph.serialize()`][rdflib.graph.Graph.serialize].
+[`Graph.serialize()`][rdflib.graph.Graph.serialize]. The output includes a base
+directive so IRIs can be written relative to it.
 
 ```python
 from rdflib import Graph, URIRef
