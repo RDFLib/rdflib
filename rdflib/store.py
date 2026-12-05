@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import pickle
 from collections.abc import Generator, Iterable, Iterator, Mapping
+from functools import partial
 from io import BytesIO
 from typing import (
     TYPE_CHECKING,
@@ -108,11 +109,20 @@ class NodePickler:
         self._objects[id] = object
         self._ids[object] = id
 
-    def loads(self, s: bytes) -> Node:
+    def loads(self, s: bytes, *, preserve_literal_lexical_form: bool = False) -> Node:
         up = Unpickler(BytesIO(s))
-        # NOTE on type error: https://github.com/python/mypy/issues/2427
-        # type error: Cannot assign to a method
-        up.persistent_load = self._get_object  # type: ignore[method-assign]
+        if preserve_literal_lexical_form:
+            from rdflib.term import Literal
+
+            literal_factory = partial(Literal, normalize=False)
+
+            def load_object(key: str) -> Any:
+                obj = self._get_object(key)
+                return literal_factory if obj is Literal else obj
+
+            up.persistent_load = load_object  # type: ignore[method-assign]
+        else:
+            up.persistent_load = self._get_object  # type: ignore[method-assign]
         try:
             return up.load()
         except KeyError as e:

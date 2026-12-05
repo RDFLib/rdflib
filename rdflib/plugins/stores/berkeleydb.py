@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Generator
+from functools import partial
 from os import mkdir
 from os.path import abspath, exists
 from threading import Thread
@@ -102,7 +103,8 @@ class BerkeleyDB(Store):
         self.__open = False
         self.__identifier = identifier
         super(BerkeleyDB, self).__init__(configuration)
-        self._loads = self.node_pickler.loads
+        # The serialized key must match the stored literal when a read term is deleted.
+        self._loads = partial(self.node_pickler.loads, preserve_literal_lexical_form=True)
         self._dumps = self.node_pickler.dumps
         self.__indicies_info: list[tuple[Any, _ToKeyFunc, _FromKeyFunc]]
 
