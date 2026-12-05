@@ -167,6 +167,7 @@ graph.add((person, schema.name, Literal("Alex")))
 document = json.loads(graph.serialize(format="json-ld"))
 context = {"Person": str(schema.Person), "name": str(schema.name)}
 compact = jsonld.compact(document, context)
+assert compact["name"] == "Alex"
 framed = jsonld.frame(document, {"@context": context, "@type": "Person"})
 
 restored = Graph().parse(data=json.dumps(framed), format="json-ld")
@@ -176,7 +177,13 @@ assert (person, schema.name, Literal("Alex")) in restored
 Compaction uses the context to shorten names. A frame also selects matching
 resources and controls their shape. Parse the processed JSON text with
 `data=`, so RDFLib treats it as document content. The example uses an inline
-context and needs no network access.
+context and needs no network access. For compaction alone, RDFLib also accepts
+`graph.serialize(format="json-ld", context=context)`.
+
+PyLD can additionally emit N-Quads using
+`jsonld.to_rdf(processed, {"format": "application/n-quads"})`, where
+`processed` is the JSON-LD document. Pass the result to
+`Dataset().parse(data=quads, format="nquads")` to preserve named graphs.
 
 ## Working with multi-graphs
 
