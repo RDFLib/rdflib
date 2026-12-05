@@ -41,11 +41,15 @@ Graphs override several pythons operators: [`__iadd__()`][rdflib.graph.Graph.__i
 | operation | effect |
 |-----------|--------|
 | `G1 + G2` | return new graph with union (triples on both) |
+| `G1 &#124; G2` | return new graph with union |
+| `G1 &#124;= G2` | assign a new union graph to `G1` |
 | `G1 += G2` | in place union / addition |
 | `G1 - G2` | return new graph with difference (triples in G1, not in G2) |
 | `G1 -= G2` | in place difference / subtraction |
 | `G1 & G2` | intersection (triples in both graphs) |
 | `G1 ^ G2` | xor (triples in either G1 or G2, but not in both) |
+
+Use `G1 += G2` to update the existing graph so that other references to it see the added triples.
 
 !!! warning
     Set-operations on graphs assume Blank Nodes are shared between graphs. This may or may not be what you want. See [merging](merging.md) for details.
