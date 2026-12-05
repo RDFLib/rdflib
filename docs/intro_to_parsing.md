@@ -145,6 +145,39 @@ The following table lists the RDF formats you can serialize data to with rdflib,
 | Trix | trix | RDF/XML-like format for RDF quads |
 | N-Quads | nquads or nq | N-Triples-like format for RDF quads |
 
+## Using JSON-LD with PyLD
+
+RDFLib converts between RDF graphs and JSON-LD. Use [PyLD](https://github.com/digitalbazaar/pyld)
+for JSON-LD operations such as compaction and framing, then parse the result
+back into RDFLib when you need graph operations. Install `pyld` separately.
+
+```python
+import json
+
+from pyld import jsonld
+from rdflib import Graph, Literal, Namespace, URIRef
+from rdflib.namespace import RDF
+
+schema = Namespace("https://schema.org/")
+person = URIRef("https://example.org/alex")
+graph = Graph()
+graph.add((person, RDF.type, schema.Person))
+graph.add((person, schema.name, Literal("Alex")))
+
+document = json.loads(graph.serialize(format="json-ld"))
+context = {"Person": str(schema.Person), "name": str(schema.name)}
+compact = jsonld.compact(document, context)
+framed = jsonld.frame(document, {"@context": context, "@type": "Person"})
+
+restored = Graph().parse(data=json.dumps(framed), format="json-ld")
+assert (person, schema.name, Literal("Alex")) in restored
+```
+
+Compaction uses the context to shorten names. A frame also selects matching
+resources and controls their shape. Parse the processed JSON text with
+`data=`, so RDFLib treats it as document content. The example uses an inline
+context and needs no network access.
+
 ## Working with multi-graphs
 
 To read and query multi-graphs, that is RDF data that is context-aware, you need to use rdflib's [`Dataset`][rdflib.Dataset] class. This an extension to [`Graph`][rdflib.Graph] that know all about quads (triples + graph IDs).
