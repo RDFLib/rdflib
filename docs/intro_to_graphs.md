@@ -41,8 +41,8 @@ Graphs override several pythons operators: [`__iadd__()`][rdflib.graph.Graph.__i
 | operation | effect |
 |-----------|--------|
 | `G1 + G2` | return new graph with union (triples on both) |
-| `G1 &#124; G2` | return new graph with union |
-| `G1 &#124;= G2` | assign a new union graph to `G1` |
+| <code>G1 &#124; G2</code> | return new graph with union, like `G1 + G2` |
+| <code>G1 &#124;= G2</code> | assign a new union graph to `G1` |
 | `G1 += G2` | in place union / addition |
 | `G1 - G2` | return new graph with difference (triples in G1, not in G2) |
 | `G1 -= G2` | in place difference / subtraction |
