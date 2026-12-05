@@ -121,17 +121,18 @@ def test_update_preserves_datetime_lexical_form(tmp_path: Path) -> None:
         graph.add((subject, predicate, original))
         assert list(graph.objects(subject, predicate)) == [original]
 
-        dataset.update(
-            f"""
-            DELETE {{ GRAPH <{graph_id}> {{ <{subject}> <{predicate}> ?old }} }}
-            INSERT {{ GRAPH <{graph_id}> {{
-                <{subject}> <{predicate}> "2024-02-01T00:00:00Z"^^<{XSD.dateTime}>
-            }} }}
-            WHERE {{ GRAPH <{graph_id}> {{ <{subject}> <{predicate}> ?old }} }}
-            """
-        )
-        updated = Literal("2024-02-01T00:00:00Z", datatype=XSD.dateTime, normalize=False)
-        assert list(graph.objects(subject, predicate)) == [updated]
+        for timestamp in ("2024-02-01T00:00:00Z", "2024-02-02T00:00:00Z"):
+            dataset.update(
+                f"""
+                DELETE {{ GRAPH <{graph_id}> {{ <{subject}> <{predicate}> ?old }} }}
+                INSERT {{ GRAPH <{graph_id}> {{
+                    <{subject}> <{predicate}> "{timestamp}"^^<{XSD.dateTime}>
+                }} }}
+                WHERE {{ GRAPH <{graph_id}> {{ <{subject}> <{predicate}> ?old }} }}
+                """
+            )
+            updated = Literal(timestamp, datatype=XSD.dateTime, normalize=False)
+            assert list(graph.objects(subject, predicate)) == [updated]
     finally:
         dataset.close()
 

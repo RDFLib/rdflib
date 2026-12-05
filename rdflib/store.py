@@ -20,8 +20,8 @@ RDF operations performed on it.
 from __future__ import annotations
 
 import pickle
-from collections.abc import Generator, Iterable, Iterator, Mapping
-from functools import partial
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
+from functools import cached_property, partial
 from io import BytesIO
 from typing import (
     TYPE_CHECKING,
@@ -109,20 +109,27 @@ class NodePickler:
         self._objects[id] = object
         self._ids[object] = id
 
+    @cached_property
+    def _get_object_preserving_literal_lexical_form(self) -> Callable[[str], Any]:
+        from rdflib.term import Literal
+
+        literal_factory = partial(Literal, normalize=False)
+
+        def load_object(key: str) -> Any:
+            obj = self._get_object(key)
+            return literal_factory if obj is Literal else obj
+
+        return load_object
+
     def loads(self, s: bytes, *, preserve_literal_lexical_form: bool = False) -> Node:
         up = Unpickler(BytesIO(s))
-        if preserve_literal_lexical_form:
-            from rdflib.term import Literal
-
-            literal_factory = partial(Literal, normalize=False)
-
-            def load_object(key: str) -> Any:
-                obj = self._get_object(key)
-                return literal_factory if obj is Literal else obj
-
-            up.persistent_load = load_object  # type: ignore[method-assign]
-        else:
-            up.persistent_load = self._get_object  # type: ignore[method-assign]
+        # NOTE on type error: https://github.com/python/mypy/issues/2427
+        # type error: Cannot assign to a method
+        up.persistent_load = (  # type: ignore[method-assign]
+            self._get_object_preserving_literal_lexical_form
+            if preserve_literal_lexical_form
+            else self._get_object
+        )
         try:
             return up.load()
         except KeyError as e:
@@ -140,6 +147,7 @@ class NodePickler:
     def __getstate__(self) -> Mapping[str, Any]:
         state = self.__dict__.copy()
         del state["_get_object"]
+        state.pop("_get_object_preserving_literal_lexical_form", None)
         state.update(
             {"_ids": tuple(self._ids.items()), "_objects": tuple(self._objects.items())}
         )
