@@ -315,6 +315,48 @@ def translateInlineData(graphPattern: CompValue) -> CompValue:
     return ToMultiSet(translateValues(graphPattern))
 
 
+def _inScopeVars(part: CompValue) -> set[Variable]:
+    """
+    The variables in scope after a translated graph pattern, following
+    https://www.w3.org/TR/sparql11-query/#variableScope
+
+    Parts not listed here (e.g. SERVICE) contribute no variables, so this
+    may undercount but never reports a variable that is not in scope.
+    """
+    name = part.name
+    if name == "BGP":
+        return {t for triple in part.triples for t in triple if isinstance(t, Variable)}
+    if name in ("Join", "LeftJoin", "Union"):
+        return _inScopeVars(part.p1) | _inScopeVars(part.p2)
+    if name == "Minus":
+        return _inScopeVars(part.p1)
+    if name == "Filter":
+        return _inScopeVars(part.p)
+    if name == "Extend":
+        return _inScopeVars(part.p) | {part.var}
+    if name == "Graph":
+        res = _inScopeVars(part.p)
+        if isinstance(part.term, Variable):
+            res.add(part.term)
+        return res
+    if name == "ToMultiSet":
+        inner = part.p
+        # Distinct, Reduced and Slice wrap the Project of a subquery
+        while isinstance(inner, CompValue) and inner.name in (
+            "Distinct",
+            "Reduced",
+            "Slice",
+        ):
+            inner = inner.p
+        if not isinstance(inner, CompValue):
+            # an empty VALUES block is translated to a plain list
+            return set()
+        if inner.name == "values":
+            return {v for row in inner.res or () for v in row}
+        return set(inner.PV or ())
+    return set()
+
+
 def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:
     """
     http://www.w3.org/TR/sparql11-query/#convertGraphPattern
@@ -368,6 +410,11 @@ def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:
         elif p.name in ("BGP", "Extend"):
             G = Join(p1=G, p2=p)
         elif p.name == "Bind":
+            if p.var in _inScopeVars(G):
+                # https://www.w3.org/TR/sparql11-query/#variableScope
+                raise ValueError(
+                    f"Variable {p.var.n3()} used in BIND is already in scope"
+                )
             # translateExists will translate the expression if it is EXISTS, and otherwise return
             # the expression as is. This is needed because EXISTS has a graph pattern
             # which must be translated to work properly during evaluation.
