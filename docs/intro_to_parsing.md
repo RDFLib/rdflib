@@ -145,6 +145,30 @@ The following table lists the RDF formats you can serialize data to with rdflib,
 | Trix | trix | RDF/XML-like format for RDF quads |
 | N-Quads | nquads or nq | N-Triples-like format for RDF quads |
 
+### Turtle base IRIs
+
+A Turtle `@base` or `BASE` directive resolves relative IRIs in the source document.
+[`Graph.parse()`][rdflib.graph.Graph.parse] adds the resulting triples to the graph
+and leaves its `base` attribute as set when the graph was constructed. A single
+graph can receive triples from documents with different base IRIs.
+
+To use a known base IRI when writing Turtle, pass it to
+[`Graph.serialize()`][rdflib.graph.Graph.serialize].
+
+```python
+from rdflib import Graph, URIRef
+
+g = Graph().parse(
+    data='@base <https://example.org/> . <subject> <predicate> "value" .',
+    format="turtle",
+)
+assert next(g.subjects()) == URIRef("https://example.org/subject")
+assert g.base is None
+
+turtle = g.serialize(format="turtle", base="https://example.org/")
+assert Graph().parse(data=turtle, format="turtle").isomorphic(g)
+```
+
 ## Working with multi-graphs
 
 To read and query multi-graphs, that is RDF data that is context-aware, you need to use rdflib's [`Dataset`][rdflib.Dataset] class. This an extension to [`Graph`][rdflib.Graph] that know all about quads (triples + graph IDs).
