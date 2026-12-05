@@ -179,8 +179,7 @@ def test_namespaces() -> None:
 def test_xsd_string() -> None:
     """
     In RDF 1.1 "x"^^xsd:string and "x" are the same term, and Jelly writes both as
-    "x". rdflib reads that as Literal("x"), which its == distinguishes from
-    Literal("x", datatype=XSD.string), though Literal.eq() doesn't.
+    "x".
     """
     original = Literal("x", datatype=XSD.string)
     graph = Graph()
@@ -188,8 +187,8 @@ def test_xsd_string() -> None:
     data = graph.serialize(format="jelly", encoding="utf-8")
     parsed = Graph().parse(data=data, format="jelly")
     (literal,) = parsed.objects()
-    assert literal == Literal("x")
-    assert isinstance(literal, Literal) and literal.eq(original)
+    assert literal == original
+    assert isinstance(literal, Literal) and literal.datatype == XSD.string
 
 
 def test_conjunctive_graph(dataset: Dataset) -> None:

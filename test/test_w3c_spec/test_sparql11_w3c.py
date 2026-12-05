@@ -2,7 +2,6 @@
 Runs the SPARQL 1.1 test suite from.
 """
 
-import sys
 from collections.abc import Generator
 from contextlib import ExitStack
 
@@ -167,8 +166,9 @@ MARK_DICT: MarksDictType = {
     f"{REMOTE_BASE_IRI}functions/manifest#strdt01": pytest.mark.xfail(
         reason="Reason for test failure is not clear."
     ),
-    f"{REMOTE_BASE_IRI}functions/manifest#strdt03": pytest.mark.xfail(
-        reason="Reason for test failure is not clear."
+    f"{REMOTE_BASE_IRI}functions/manifest#strdt03-rdf11": pytest.mark.xfail(
+        reason="STRDT does not check that its first argument is a simple literal, "
+        "so it gives a result for numbers, dates and language-tagged strings."
     ),
     f"{REMOTE_BASE_IRI}grouping/manifest#group06": pytest.mark.xfail(
         reason="Accepts invalid query."
@@ -238,46 +238,6 @@ MARK_DICT: MarksDictType = {
     ),
     f"{REMOTE_BASE_IRI}syntax-update-1/manifest#test_54": pytest.mark.xfail(
         reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#csv01": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#tsv01": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#csv02": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#tsv02": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#csv03": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#tsv03": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}functions/manifest#plus-1": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}functions/manifest#plus-2": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}json-res/manifest#jsonres01": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}json-res/manifest#jsonres02": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
     ),
 }
 

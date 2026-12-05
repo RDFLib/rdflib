@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import rdflib.plugin
-from rdflib import XSD, BNode, Graph, Literal, URIRef, Variable
+from rdflib import BNode, Graph, Literal, URIRef, Variable
 from rdflib.query import Result, ResultParser, ResultSerializer
 from rdflib.term import Identifier
 from test.data import TEST_DATA_DIR
@@ -143,10 +143,9 @@ def _w3c_result_params():
 
 def _comparable(value: Identifier | None) -> object:
     """
-    Make a value comparable as an RDF term, which rdflib's Literal doesn't do
-    in every case: "x"^^xsd:string is the same term as "x", and language tags
-    are compared without case (as in RDF 1.2, and rdflib's Literal). Blank
-    nodes get new labels in a roundtrip.
+    Make a value comparable as an RDF term: language tags are compared without
+    case (as in RDF 1.2, and rdflib's Literal). Blank nodes get new labels in a
+    roundtrip.
     """
     if isinstance(value, BNode):
         return BNode("b")
@@ -154,8 +153,6 @@ def _comparable(value: Identifier | None) -> object:
         language = value.language
         if language is not None:
             return ("lang", str(value), language.lower())
-        if value.datatype == XSD.string:
-            return Literal(str(value))
     return value
 
 
