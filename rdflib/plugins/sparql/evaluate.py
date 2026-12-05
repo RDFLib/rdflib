@@ -209,10 +209,13 @@ def evalFilter(
     ctx: QueryContext, part: CompValue
 ) -> Generator[FrozenBindings, None, None]:
     # TODO: Deal with dict returned from evalPart!
+    # Only variables the filtered pattern can bind are in scope for the
+    # expression; bindings pushed in from outside (e.g. by a lazy join)
+    # are forgotten before it is evaluated.
     for c in evalPart(ctx, part.p):
         if _ebv(
             part.expr,
-            c.forget(ctx, _except=part._vars) if not part.no_isolated_scope else c,
+            c.forget(ctx, _except=part.p._vars) if not part.no_isolated_scope else c,
         ):
             yield c
 
