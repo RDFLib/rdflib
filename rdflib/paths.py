@@ -383,39 +383,68 @@ class MulPath(Path):
             obj: Optional[_ObjectType] = None,
             seen: Optional[set[_SubjectType]] = None,
         ) -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
-            # type error: Item "None" of "Optional[set[Node]]" has no attribute "add"
+            # _fwd and _bwd walk the graph depth-first with an explicit stack
+            # of iterators rather than by recursion, so long chains (e.g. a
+            # long rdf:rest* list) don't hit Python's recursion limit.
+            if seen is None:
+                seen = set()
             # type error: Argument 1 to "add" of "set" has incompatible type "Optional[Node]"; expected "Node"
-            seen.add(subj)  # type: ignore[union-attr, arg-type]
-
-            for s, o in eval_path(graph, (subj, self.path, None)):
+            seen.add(subj)  # type: ignore[arg-type]
+            # Each entry pairs an iterator with the subject of the first hop
+            # it descends from, which is what pairs found below it report.
+            stack: list[tuple[Iterator[tuple[_SubjectType, _ObjectType]], Any]] = [
+                (iter(eval_path(graph, (subj, self.path, None))), None)
+            ]
+            while stack:
+                it, first_s = stack[-1]
+                try:
+                    s, o = next(it)
+                except StopIteration:
+                    stack.pop()
+                    continue
+                if len(stack) == 1:
+                    first_s = s
                 if not obj or o == obj:
-                    yield s, o
-                if self.more:
-                    # type error: Unsupported right operand type for in ("Optional[set[Node]]")
-                    if o in seen:  # type: ignore[operator]
-                        continue
-                    for s2, o2 in _fwd(o, obj, seen):
-                        yield s, o2
+                    yield first_s, o
+                if self.more and o not in seen:
+                    seen.add(o)
+                    stack.append(
+                        (iter(eval_path(graph, (o, self.path, None))), first_s)
+                    )
 
         def _bwd(
             subj: Optional[_SubjectType] = None,
             obj: Optional[_ObjectType] = None,
             seen: Optional[set[_ObjectType]] = None,
         ) -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
-            # type error: Item "None" of "Optional[set[Node]]" has no attribute "add"
+            if seen is None:
+                seen = set()
             # type error: Argument 1 to "add" of "set" has incompatible type "Optional[Node]"; expected "Node"
-            seen.add(obj)  # type: ignore[union-attr, arg-type]
-
-            for s, o in eval_path(graph, (None, self.path, obj)):
-                if not subj or subj == s:
-                    yield s, o
-                if self.more:
-                    # type error: Unsupported right operand type for in ("Optional[set[Node]]")
-                    if s in seen:  # type: ignore[operator]
-                        continue
-
-                    for s2, o2 in _bwd(None, s, seen):
-                        yield s2, o
+            seen.add(obj)  # type: ignore[arg-type]
+            # Each entry pairs an iterator with the object of the first hop
+            # it descends from, which is what pairs found below it report.
+            stack: list[tuple[Iterator[tuple[_SubjectType, _ObjectType]], Any]] = [
+                (iter(eval_path(graph, (None, self.path, obj))), None)
+            ]
+            while stack:
+                it, first_o = stack[-1]
+                try:
+                    s, o = next(it)
+                except StopIteration:
+                    stack.pop()
+                    continue
+                if len(stack) == 1:
+                    first_o = o
+                    # only first hops are filtered on subj
+                    if not subj or subj == s:
+                        yield s, first_o
+                else:
+                    yield s, first_o
+                if self.more and s not in seen:
+                    seen.add(s)
+                    stack.append(
+                        (iter(eval_path(graph, (None, self.path, s))), first_o)
+                    )
 
         def _all_fwd_paths() -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
             if self.zero:
