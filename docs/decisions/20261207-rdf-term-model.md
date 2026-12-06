@@ -43,6 +43,10 @@ datatype interpretation and SPARQL value comparison separate. Follow
 the [RDF 1.2 Concepts draft](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/)
 and the selected [SPARQL language version](20261207-version-support.md).
 
+- Make all four term kinds immutable. Equality and hashing must remain
+  stable after construction, including through every nested triple term.
+  Changing a component creates a new term. Keep mutable Python conversion
+  results separate from the identity of the term.
 - Preserve the decoded lexical form of text input by default. Preserve
   signs and leading zeros in numeric tokens. Escapes in a file need not
   survive verbatim. A Python value such as an integer has no input spelling,
@@ -72,14 +76,82 @@ g.add((ex.record, ex.describes, claim))
 assert (ex.page, ex.title, label) not in g
 ```
 
+### Public terms and positions
+
+Use the categories in [RDF 1.2 Concepts §3.2](https://www.w3.org/TR/rdf12-concepts/#section-rdf-terms).
+Expose the following aliases in `rdflib.typing`. Export the four concrete
+classes from `rdflib` and `rdflib.term`.
+
+```python
+from typing import TypeAlias
+from rdflib import BNode, IRI, Literal, TripleTerm
+
+BasicRDFTerm: TypeAlias = IRI | BNode | Literal
+RDFTerm: TypeAlias = BasicRDFTerm | TripleTerm
+
+Subject: TypeAlias = IRI | BNode
+Predicate: TypeAlias = IRI
+Object: TypeAlias = RDFTerm
+GraphName: TypeAlias = IRI | BNode
+Triple: TypeAlias = tuple[Subject, Predicate, Object]
+```
+
+These are the standard RDF data positions. A query pattern may also
+contain variables. A graph selector may denote the default graph.
+Keep those additional possibilities in the APIs that need them.
+A triple tuple represents three components. A `TripleTerm` makes a
+triple available as a value. Neither construction adds a graph assertion.
+
+Prefer unions to a required public base class. In the standalone
+prototype, an open base admitted a fifth kind of term. Restricting just
+the object position to the four kinds forced callers holding a generic
+base-class value to narrow it before using it as an object. With unions,
+mypy accepted a generic RDF term in that position and verified exhaustive
+handling of the four kinds. Both designs supported `term.n3()`.
+
+The design requires no public `StringIdentifier`. Keep any shared
+implementation private. Existing `Node`, `Identifier` and `IdentifiedNode`
+checks require a migration audit. For example, `Node` also admits graphs,
+and `Identifier` admits query variables and excludes triple terms in the
+tested draft. A global substitution would change behaviour.
+
+The standalone experiment in `prototypes/term_interning/rdf12` at
+`77a719dd` on `edmond/prototype-term-interning` combined a directional
+literal with nested triple terms. Direction changed the enclosing term's
+identity. Six samples retained their spelling and dictionary lookup
+behaviour after copy and pickle round trips. This model implements a
+subset of lexical validation and Python conversion. It has no parser,
+query engine or persistent store.
+
+### IRI naming and migration
+
+Make `IRI` the canonical class in v8. Deprecate `URIRef` at both
+`rdflib` and `rdflib.term` and remove both old exports in v9.
+An old import issues `DeprecationWarning` and returns the same class.
+This preserves `isinstance`, dictionary lookups and namespace-produced
+IRIs. Use a private import name in generated vocabularies where an
+attribute such as `SH.IRI` already exists.
+
+A separate rename on RDFLib `3b32b155` passed library type checking and
+9,167 offline tests. Three failures expected the former class name in
+representations or an error message. They passed in a focused rerun with
+the expected text updated. This result measures the rename alone.
+
+The registered Store pickler retained identical bytes for four sample
+keys, including an IRI and a typed literal. Ordinary Python pickles can
+record `rdflib.term.URIRef` by name. The v8 alias read these pickles.
+After its removal in the v9 simulation, the IRI and typed literal needed
+a reader that mapped the old name to `IRI`. Provide an upgrade path for
+trusted archives before removing the alias.
+
 ## Open decision on string inheritance
 
 **Preferred option for review.** Remove string inheritance from
-`Literal` and retain it for `URIRef` and `BNode`. A literal combines
+`Literal` and retain it for `IRI` and `BNode`. A literal combines
 text with metadata that an ordinary string API can silently discard.
 Use `str(literal)` for the lexical form, `literal.toPython()` for the
-interpreted value and `term.n3()` for RDF syntax. The [hierarchy
-experiment](#a-shared-type-for-rdf-terms) below tests this option.
+interpreted value and `term.n3()` for RDF syntax. The [integration experiment](#compatibility-with-the-existing-hierarchy)
+below tests this option.
 Review the string behaviour of `Variable` separately.
 
 | Option | Benefit | Cost |
@@ -96,7 +168,7 @@ explicit term kinds. Automatic string conversion would recreate the loss.
 
 ### What interning changes
 
-**Provisional recommendation.** Retain the existing `URIRef` representation
+**Provisional recommendation.** Retain the string representation for IRIs
 for now. Evaluate a bounded cache of complete, resolved IRIs scoped to one
 parse. Make term identity independent of cache hits and eviction.
 
@@ -174,36 +246,13 @@ failed a regex test and a separate SPARQL XML probe. Neither representation
 preserved the non-normalised integer spelling through pickle. Test this
 independently of the inheritance choice.
 
-### A shared type for RDF terms
+### Compatibility with the existing hierarchy
 
-Move string behaviour out of `Identifier`.
-Keep `Literal` as a direct subclass of `Identifier` with
-read-only slots for the lexical form and metadata. Keep `URIRef` and
-`BNode` string-backed through `IdentifiedNode`. Leave `Variable`
-string-backed for this experiment. Existing checks for `Identifier`
-still recognise literals. Code that assumes any identifier is text must
-choose a conversion.
-
-Expose the following type alias in `rdflib.typing` when triple terms
-are available. Use narrower types for graph names and triple positions.
-
-```python
-from typing import TypeAlias
-from rdflib import BNode, Literal, TripleTerm, URIRef
-
-RDFTerm: TypeAlias = URIRef | BNode | Literal | TripleTerm
-
-def rdf_syntax(term: RDFTerm) -> str:
-    return term.n3()
-```
-
-The prototype tested this boundary against the triple-term draft.
-`Node` admitted graphs and query variables. `Identifier` admitted
-variables and excluded triple terms. Both runtime checks and mypy
-distinguished the four term kinds from graphs and variables with the
-alias. A mixed hierarchy still lets a generic JSON encoder collapse
-an IRI and a blank node with the same text. Use structured records for
-all RDF terms when identity must survive.
+An earlier integration experiment retained `Identifier` as a base class
+for literals and moved string behaviour to a private subclass shared by
+identified nodes and variables. It tested the cost of preserving existing
+checks. The public design above is independent of that compatibility
+technique.
 
 The local experiment in `prototypes/term_interning/hierarchy`, commit
 `c55561b1` on the prototype branch, adapted 18 library files. The
@@ -245,7 +294,7 @@ Verify that equal terms have the same persistent key even when the language
 tag casing differs. Document how older pickles and persisted keys are read.
 
 Before accepting the inheritance change, resolve the remaining tests and
-type errors, and exercise directional literals inside nested triple terms.
+type errors, and exercise nested directional terms through parsers and SPARQL.
 Check representative third-party subclasses and real store upgrades.
 Compare peak memory, construction and lookup on the same large graph.
 Publish the source changes required of users and plugin authors.
