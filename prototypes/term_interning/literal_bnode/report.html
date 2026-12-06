@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RDFLib 8 · Literal and BNode</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#162e30;font:16px/1.5 system-ui,sans-serif}main{max-width:990px;margin:auto;padding:38px 26px}small,footer{color:#526866;font-size:13px}small{font-weight:680;letter-spacing:.1em}h1{font-size:clamp(28px,5vw,42px);line-height:1.15;margin:10px 0 14px;letter-spacing:-.04em}p{margin:9px 0 22px;max-width:80ch}section{background:white;border:1px solid #d2dfd8;border-radius:14px;padding:22px 26px;margin:15px 0}nav{display:flex;flex-wrap:wrap;gap:7px}button,select{font:inherit;font-size:14px;border:1px solid #bed0c7;border-radius:7px;padding:8px 12px;background:white;color:#163938;cursor:pointer}button[aria-pressed=true]{background:#105c55;color:white;border-color:#105c55}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h2{font-size:21px;letter-spacing:-.025em;margin:0}#note{color:#546866;font-size:14px}.r{display:grid;grid-template-columns:200px 1fr 94px 68px;align-items:center;gap:12px;font-size:14px;min-height:42px;border-top:1px solid #ecf0eb;font-variant-numeric:tabular-nums}.r b,.r span{text-align:right}i{display:block;background:#167d70;border-radius:2px;height:13px}.r:first-child i{background:#809391}.r span{color:#516965}.r .up{color:#984c23}.r .down{color:#006c59}#finding{font-size:16px;border-left:4px solid #167d70;padding:8px 14px;margin:16px 0 0;background:#f1f7f4}summary{cursor:pointer;font-weight:650}footer{margin:18px 0}code{font-size:.93em}li{margin:6px 0} @media(max-width:670px){main{padding:22px 12px}section{padding:16px 12px}.r{grid-template-columns:1fr 85px 64px;gap:4px;padding:6px 0}.r div{grid-area:2/1/3/4}.r i{height:8px}button{padding:7px}}
+</style>
+
+<style>nav{margin:10px 0 15px}select{max-width:100%}.r{grid-template-columns:211px 1fr 94px 68px}#intro{margin-bottom:20px}@media(max-width:670px){.r{grid-template-columns:1fr 82px 60px}}</style>
+<main>
+<small>RDFLIB 8 &nbsp; / &nbsp; TERM MODEL PROTOTYPE</small>
+<h1>Should these terms inherit from str?</h1>
+<p id="intro">A literal can share its spelling with its Python value. A blank node already has an identifier in the parser’s label map. Compare changing the Python class with reusing the existing objects.</p>
+<nav aria-label="Term or dataset" id="tabs"></nav>
+<section>
+<header><select id="shape" aria-label="Workload"></select><select id="metric" aria-label="Measurement"></select></header>
+<p id="note"></p><div id="bars"></div><p id="finding" aria-live="polite"></p>
+</section>
+<details open><summary>What changes in each row?</summary><p id="legend"></p></details>
+<details><summary>What breaks when terms stop being strings?</summary>
+<p>Of 815 selected tests, the baseline passed 784, skipped 4 and expected 27 failures. Switching Literal alone caused 110 failures. After adapting five modules, two remained. BNode caused one regex failure and broke a separate SPARQL XML probe. Both reuse strategies with the existing classes matched the baseline.</p>
+<p>Generic JSON silently collapsed two language-tagged keys with the same spelling on readback. The Literal wrapper raised TypeError, making the conversion visible. Structured encoding is still needed.</p></details>
+<footer>RDFLib 3b32b155 · CPython 3.14.0 · Linux · Three fresh processes per row, synthetic inputs. Bars show medians. Percentages compare to the first row. Memory is the increase in private dirty pages with results live. CPU time excludes fixture generation. Small differences may be noise.</footer>
+</main>
+<script>
+const data={"blank-graph-repeated":{"current":{"live_mib":122.4102,"build_ms":966.2714,"lookup_ms":72.6358},"preintern":{"live_mib":123.3125,"build_ms":1206.781,"lookup_ms":57.8178},"value":{"live_mib":115.2578,"build_ms":1073.8406,"lookup_ms":75.3121},"intern":{"live_mib":114.8242,"build_ms":1119.859,"lookup_ms":59.7664},"weak":{"live_mib":110.6406,"build_ms":944.6053,"lookup_ms":63.3757},"bounded":{"live_mib":110.332,"build_ms":958.9829,"lookup_ms":60.5982},"bounded-value":{"live_mib":110.2617,"build_ms":1021.3618,"lookup_ms":70.4198}},"blank-graph-unique":{"current":{"live_mib":173.293,"build_ms":1399.1347,"lookup_ms":77.8061},"preintern":{"live_mib":173.2852,"build_ms":1381.302,"lookup_ms":68.5515},"value":{"live_mib":173.2852,"build_ms":1394.1791,"lookup_ms":62.1555},"intern":{"live_mib":173.2852,"build_ms":1501.7506,"lookup_ms":59.2087},"weak":{"live_mib":202.8008,"build_ms":1545.2818,"lookup_ms":59.3886},"bounded":{"live_mib":173.293,"build_ms":1493.5438,"lookup_ms":56.706},"bounded-value":{"live_mib":173.2695,"build_ms":1314.0034,"lookup_ms":61.5137}},"blank-list-fresh":{"current":{"live_mib":130.6758,"build_ms":1884.3532,"hash1_ms":45.1819,"hash2_ms":33.3751},"value":{"live_mib":130.6562,"build_ms":1963.4908,"hash1_ms":101.0877,"hash2_ms":69.0057}},"blank-list-repeated":{"current":{"live_mib":130.6758,"build_ms":425.7591,"hash1_ms":46.4841,"hash2_ms":35.2136},"preintern":{"live_mib":131.6641,"build_ms":647.4562,"hash1_ms":34.0936,"hash2_ms":33.5642},"value":{"live_mib":130.6523,"build_ms":449.7,"hash1_ms":87.5726,"hash2_ms":74.0912},"intern":{"live_mib":54.1406,"build_ms":520.3133,"hash1_ms":67.9242,"hash2_ms":66.5679},"weak":{"live_mib":8.5352,"build_ms":397.5337,"hash1_ms":33.1378,"hash2_ms":33.2584},"bounded":{"live_mib":8.5273,"build_ms":197.5622,"hash1_ms":33.0718,"hash2_ms":32.902},"bounded-value":{"live_mib":8.5234,"build_ms":199.0997,"hash1_ms":67.5252,"hash2_ms":65.7763}},"blank-list-unique":{"current":{"live_mib":130.6758,"build_ms":438.5862,"hash1_ms":48.0047,"hash2_ms":35.3134},"preintern":{"live_mib":131.6641,"build_ms":728.2643,"hash1_ms":35.9303,"hash2_ms":34.9287},"value":{"live_mib":130.6406,"build_ms":411.0265,"hash1_ms":83.2382,"hash2_ms":66.9802},"intern":{"live_mib":157.332,"build_ms":929.6604,"hash1_ms":68.9525,"hash2_ms":67.7873},"weak":{"live_mib":413.8555,"build_ms":2211.9129,"hash1_ms":39.6468,"hash2_ms":38.8944},"bounded":{"live_mib":131.0625,"build_ms":532.5478,"hash1_ms":35.5461,"hash2_ms":34.1788},"bounded-value":{"live_mib":130.7148,"build_ms":553.0237,"hash1_ms":68.6624,"hash2_ms":69.6636}},"literal-graph-repeated":{"current":{"live_mib":132.6719,"build_ms":1511.8517,"lookup_ms":77.1544},"preintern":{"live_mib":128.5352,"build_ms":1684.4883,"lookup_ms":78.6987},"value":{"live_mib":128.4336,"build_ms":1405.7112,"lookup_ms":93.5328},"intern":{"live_mib":124.2773,"build_ms":1588.9198,"lookup_ms":77.2695},"weak":{"live_mib":110.6953,"build_ms":1279.3639,"lookup_ms":104.237},"bounded":{"live_mib":110.6016,"build_ms":1251.448,"lookup_ms":67.769},"bounded-value":{"live_mib":110.5859,"build_ms":1058.5399,"lookup_ms":79.0747}},"literal-graph-unique":{"current":{"live_mib":182.0078,"build_ms":1665.3778,"lookup_ms":83.7676},"preintern":{"live_mib":181.4023,"build_ms":1727.1319,"lookup_ms":78.1927},"value":{"live_mib":175.9297,"build_ms":1582.8064,"lookup_ms":96.7503},"intern":{"live_mib":177.1328,"build_ms":1586.4107,"lookup_ms":73.8499},"weak":{"live_mib":207.7852,"build_ms":1887.9204,"lookup_ms":82.1342},"bounded":{"live_mib":180.5664,"build_ms":1761.3154,"lookup_ms":79.3867},"bounded-value":{"live_mib":176.3125,"build_ms":1614.0229,"lookup_ms":81.6453}},"literal-integer":{"current":{"live_mib":71.2773,"build_ms":674.0439},"value":{"live_mib":71.1602,"build_ms":646.4123}},"literal-list-repeated":{"current":{"live_mib":207.6914,"build_ms":1505.5766,"hash1_ms":247.1078,"hash2_ms":247.4947},"preintern":{"live_mib":146.5898,"build_ms":1938.3791,"hash1_ms":233.3587,"hash2_ms":231.3843},"value":{"live_mib":145.5195,"build_ms":1598.4697,"hash1_ms":232.4216,"hash2_ms":224.9142},"intern":{"live_mib":84.8242,"build_ms":1702.6084,"hash1_ms":223.8479,"hash2_ms":217.2559},"weak":{"live_mib":8.125,"build_ms":370.8223,"hash1_ms":241.058,"hash2_ms":233.8587},"bounded":{"live_mib":8.5273,"build_ms":227.3616,"hash1_ms":235.8433,"hash2_ms":234.8835},"bounded-value":{"live_mib":8.5234,"build_ms":224.9695,"hash1_ms":228.0799,"hash2_ms":223.2791}},"literal-list-unique":{"current":{"live_mib":207.6875,"build_ms":1574.291,"hash1_ms":246.4529,"hash2_ms":235.8969},"preintern":{"live_mib":234.3633,"build_ms":2245.5621,"hash1_ms":250.1431,"hash2_ms":235.9459},"value":{"live_mib":145.5195,"build_ms":1499.0623,"hash1_ms":232.5962,"hash2_ms":223.5925},"intern":{"live_mib":172.6055,"build_ms":2196.791,"hash1_ms":223.4583,"hash2_ms":222.6074},"weak":{"live_mib":430.0781,"build_ms":3495.6324,"hash1_ms":237.9166,"hash2_ms":259.1356},"bounded":{"live_mib":208.2305,"build_ms":1810.5848,"hash1_ms":235.8605,"hash2_ms":259.5088},"bounded-value":{"live_mib":146.5039,"build_ms":1664.9446,"hash1_ms":232.0036,"hash2_ms":224.664}},"literal-plain":{"current":{"live_mib":48.3633,"build_ms":323.1694},"value":{"live_mib":36.7461,"build_ms":306.1861}},"literal-unicode":{"current":{"live_mib":67.6641,"build_ms":386.8828},"value":{"live_mib":48.5273,"build_ms":376.4624}},"literal-unknown":{"current":{"live_mib":56.168,"build_ms":429.1344},"value":{"live_mib":59.7227,"build_ms":421.317}},"mixed":{"both-current":{"live_mib":904.7383,"build_ms":12854.7749},"literal-value":{"live_mib":886.6914,"build_ms":12908.7171},"blank-value":{"live_mib":867.8398,"build_ms":13269.6989},"both-value":{"live_mib":849.7656,"build_ms":12890.9159},"literal-bounded":{"live_mib":820.6211,"build_ms":11156.7211},"blank-bounded":{"live_mib":845.6992,"build_ms":12328.1181},"both-bounded":{"live_mib":761.4961,"build_ms":10634.461},"both-bounded-value":{"live_mib":756.8867,"build_ms":10440.4016}}};
+const tabs={literal:"Literal",blank:"BNode",mixed:"Three graphs"};
+const labels={
+ "list-repeated":["Repeated list","1 million entries drawn from 1,024 distinct values."],
+ "list-unique":["Unique list","1 million distinct entries."],
+ "list-fresh":["Fresh blank nodes","1 million calls to BNode() with a new identifier every time. No caching."],
+ "graph-repeated":["Repeated objects","100,000 triples with distinct subjects and 1,024 recurring objects."],
+ "graph-unique":["Unique objects","100,000 triples with distinct subjects and distinct objects."],
+ plain:["Plain strings","250,000 unique plain strings."],unicode:["Arabic labels","250,000 unique Arabic labels tagged ar."],
+ integer:["Integers","250,000 distinct xsd:integer values."],unknown:["Unknown datatype","250,000 distinct values with an unregistered datatype."],
+ mixed:["Mixed N-Quads","578,073 quads across three named graphs. Each full group of six shares a blank node and contains four recurring literals and two unique ones."]
+};
+const names={current:"Current",preintern:"Intern input",value:"Wrapper",intern:"Intern wrapper text",weak:"Weak pool",bounded:"Reuse current","bounded-value":"Reuse wrapper","both-current":"Current","literal-value":"Wrap literals","blank-value":"Wrap blank nodes","both-value":"Wrap both","literal-bounded":"Reuse literals","blank-bounded":"Reuse blank nodes","both-bounded":"Reuse both","both-bounded-value":"Reuse both wrappers"};
+const metrics={live_mib:["Live memory","MiB"],build_ms:["Build CPU time","ms"],hash1_ms:["First hash pass","ms"],hash2_ms:["Second hash pass","ms"],lookup_ms:["20,000 lookups","ms"]};
+const el=id=>document.getElementById(id);
+const shape=el("shape"),metric=el("metric");
+function choose(tab){
+ for(const b of el("tabs").children)b.setAttribute("aria-pressed",b.value===tab);
+ shape.replaceChildren();
+ for(const [k,[title]] of Object.entries(labels)){
+   const key=tab==="mixed"?k:tab+"-"+k;
+   if(key in data && (tab!=="mixed"||key==="mixed"))shape.add(new Option(title,key));
+ }
+ shape.disabled=shape.length===1;
+ render();
+}
+function render(){
+ const key=shape.value, rows=data[key], first=Object.values(rows)[0], lit=key.startsWith("literal"), graph=key.includes("graph"), mixed=key==="mixed";
+ const old=metric.value;
+ metric.replaceChildren();
+ for(const m of Object.keys(first))metric.add(new Option(metrics[m][0],m,false,m===old));
+ const m=metric.value, max=Math.max(...Object.values(rows).map(r=>r[m]));
+ let note=labels[key.replace(/^(literal|blank)-/,"")][1];
+ if(graph)note+=lit?" The objects mix plain and typed numbers with English and French labels.":" Labels are local to this input.";
+ if(key.match(/list-(repeated|unique)/))note+=lit?" Each label has a French language tag.":" These identifiers are supplied explicitly.";
+ el("note").textContent=note;
+ el("bars").innerHTML=Object.entries(rows).map(([k,r],i)=>{
+   const delta=(r[m]/first[m]-1)*100;
+   return '<div class="r"><strong>'+names[k]+'</strong><div><i style="width:'+100*r[m]/max+'%"></i></div><b>'+r[m].toFixed(1)+' '+metrics[m][1]+'</b><span class="'+(delta<0?"down":"up")+'">'+(i?(delta>0?"+":"")+delta.toFixed(1)+"%":"base")+'</span></div>';
+ }).join("");
+ const base=mixed?rows["both-bounded"]:first, other=mixed?rows["both-bounded-value"]:rows.value;
+ const pct=(other[m]/base[m]-1)*100;
+ el("finding").textContent=(mixed?"Once both kinds of terms are reused, switching both classes to wrappers":"Switching to a wrapper without reuse")+" changes "+metrics[m][0].toLowerCase()+" by "+(pct>0?"+":"")+pct.toFixed(1)+"%."+(m==="live_mib"&&lit&&!graph?" String-valued literals can use one string for both the lexical form and the converted value.":"");
+ const reuse=lit?"A local cache holds up to 4,096 complete literals keyed by text, language and datatype.":graph?"Reuse returns the blank node already assigned by the parser for this label. It requires no extra cache.":"A local cache holds up to 4,096 explicitly assigned identifiers.";
+ el("legend").textContent="Current classes inherit from str. A wrapper stores text in a separate slot. "+(mixed?"Reuse combines a 4,096-entry literal cache with the parser’s existing blank-node map. All IRI handling stays unchanged.":rows.weak?reuse+" Interning shares text through sys.intern. The weak pool indexes complete terms while they remain live.":"Only the term representation changes here.");
+}
+for(const [key,label] of Object.entries(tabs)){
+ const b=document.createElement("button"); b.textContent=label; b.value=key; b.onclick=()=>choose(key); el("tabs").append(b);
+}
+shape.onchange=metric.onchange=render;
+choose("literal");
+</script>
+</html>

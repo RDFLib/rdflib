@@ -1,0 +1,24 @@
+{"trial": 1, "kind": "blank", "mode": "value", "n": 578073, "build_ms": 13448.403533, "live_mib": 867.84375}
+{"trial": 1, "kind": "both", "mode": "value", "n": 578073, "build_ms": 13491.622708, "live_mib": 849.80078125}
+{"trial": 1, "kind": "literal", "mode": "bounded", "n": 578073, "build_ms": 11156.721054, "live_mib": 820.60546875, "hits": 383335, "misses": 194738, "maxsize": 4096, "currsize": 4096}
+{"trial": 1, "kind": "blank", "mode": "bounded", "n": 578073, "build_ms": 12328.118078, "live_mib": 845.69921875}
+{"trial": 1, "kind": "both", "mode": "bounded", "n": 578073, "build_ms": 10178.721484, "live_mib": 761.4921875, "hits": 383335, "misses": 194738, "maxsize": 4096, "currsize": 4096}
+{"trial": 1, "kind": "both", "mode": "bounded-value", "n": 578073, "build_ms": 10440.401628, "live_mib": 756.80859375, "hits": 383335, "misses": 194738, "maxsize": 4096, "currsize": 4096}
+{"trial": 1, "kind": "both", "mode": "current", "n": 578073, "build_ms": 12994.697396, "live_mib": 904.69921875}
+{"trial": 1, "kind": "literal", "mode": "value", "n": 578073, "build_ms": 12908.71712, "live_mib": 886.70703125}
+{"trial": 2, "kind": "literal", "mode": "bounded", "n": 578073, "build_ms": 11413.843077, "live_mib": 820.6328125, "hits": 383335, "misses": 194738, "maxsize": 4096, "currsize": 4096}
+{"trial": 2, "kind": "blank", "mode": "bounded", "n": 578073, "build_ms": 12385.217814, "live_mib": 845.734375}
+{"trial": 2, "kind": "both", "mode": "bounded", "n": 578073, "build_ms": 10695.064384, "live_mib": 761.49609375, "hits": 383335, "misses": 194738, "maxsize": 4096, "currsize": 4096}
+{"trial": 2, "kind": "both", "mode": "bounded-value", "n": 578073, "build_ms": 10342.965557, "live_mib": 756.89453125, "hits": 383335, "misses": 194738, "maxsize": 4096, "currsize": 4096}
+{"trial": 2, "kind": "both", "mode": "current", "n": 578073, "build_ms": 12584.419651, "live_mib": 904.7421875}
+{"trial": 2, "kind": "literal", "mode": "value", "n": 578073, "build_ms": 12617.338978, "live_mib": 886.69140625}
+{"trial": 2, "kind": "blank", "mode": "value", "n": 578073, "build_ms": 12914.105893, "live_mib": 867.83984375}
+{"trial": 2, "kind": "both", "mode": "value", "n": 578073, "build_ms": 12610.384088, "live_mib": 849.765625}
+{"trial": 3, "kind": "both", "mode": "bounded", "n": 578073, "build_ms": 10634.460954, "live_mib": 761.5078125, "hits": 383335, "misses": 194738, "maxsize": 4096, "currsize": 4096}
+{"trial": 3, "kind": "both", "mode": "bounded-value", "n": 578073, "build_ms": 10740.483594, "live_mib": 756.88671875, "hits": 383335, "misses": 194738, "maxsize": 4096, "currsize": 4096}
+{"trial": 3, "kind": "both", "mode": "current", "n": 578073, "build_ms": 12854.774873, "live_mib": 904.73828125}
+{"trial": 3, "kind": "literal", "mode": "value", "n": 578073, "build_ms": 13358.069658, "live_mib": 886.6796875}
+{"trial": 3, "kind": "blank", "mode": "value", "n": 578073, "build_ms": 13269.698945, "live_mib": 867.83984375}
+{"trial": 3, "kind": "both", "mode": "value", "n": 578073, "build_ms": 12890.915882, "live_mib": 849.73828125}
+{"trial": 3, "kind": "literal", "mode": "bounded", "n": 578073, "build_ms": 11123.416219, "live_mib": 820.62109375, "hits": 383335, "misses": 194738, "maxsize": 4096, "currsize": 4096}
+{"trial": 3, "kind": "blank", "mode": "bounded", "n": 578073, "build_ms": 11960.103308, "live_mib": 845.69140625}
