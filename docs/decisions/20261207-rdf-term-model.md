@@ -98,8 +98,7 @@ explicit term kinds. Automatic string conversion would recreate the loss.
 
 **Provisional recommendation.** Retain the existing `URIRef` representation
 for now. Evaluate a bounded cache of complete, resolved IRIs scoped to one
-parse. Make term identity independent of cache hits and eviction. Review
-`Literal` and `BNode` separately. The experiment below measured IRIs only.
+parse. Make term identity independent of cache hits and eviction.
 
 The [earlier hashing experiment](https://github.com/RDFLib/rdflib/issues/2866#issuecomment-2277194897)
 found a cost to delegating hashing through Python. The
@@ -128,9 +127,52 @@ retain long input strings.
 
 The partial wrapper also missed a SPARQL lookup when the query parser
 created an existing-class URIRef. A migration must coordinate equality
-across all producers. The benchmark leaves the safety case for explicit
-text conversion open and supplies no reason to pool arbitrary literals
-or share blank nodes across input documents.
+across all producers.
+
+### Literal and BNode results
+
+**Provisional recommendation.** Retain string inheritance for `BNode` in
+v8. Advance a non-string `Literal` to downstream compatibility testing.
+Its main advantage is making accidental loss of metadata visible. The
+JSON example above raises `TypeError` with the wrapper. Callers still need
+an explicit encoding for RDF terms.
+
+A follow-up prototype in `prototypes/term_interning/literal_bnode` at
+commit `d53fe296`
+on the same local branch and RDFLib snapshot compared slotted wrappers
+with the existing classes. Figures are medians of three fresh CPython
+3.14.0 processes on Linux. Memory is the increase in private dirty pages
+with the result live. Hash time covers a second pass over the list.
+
+| One million entries | Current | Wrapper | Current hash time | Wrapper hash time |
+|---|---:|---:|---:|---:|
+| Distinct French labels | 207.7 MiB | 145.5 MiB | 236 ms | 224 ms |
+| Fresh blank nodes | 130.7 MiB | 130.7 MiB | 33 ms | 69 ms |
+
+`Literal` already hashes its text and metadata in Python. For string
+values, a wrapper can use the same string for the lexical form and the
+Python value. Separate runs with 250,000 distinct literals found little
+difference for integers and a memory increase for an unregistered
+datatype. `BNode` currently benefits from native string hashing.
+
+Keep parser reuse independent of this decision. On 578,073 synthetic
+quads across three named graphs, the existing classes used 904.7 MiB.
+Reusing the parser's mapped blank nodes and caching up to 4,096 literals
+per parse reduced that to 761.5 MiB. Changing both classes to wrappers
+with the same reuse policy brought it to 756.9 MiB. Keep blank node labels
+local to their input scope, including when a node spans named graphs.
+Always allocate a fresh identifier for `BNode()`. Before caching literals,
+check conversion settings, mutable custom values, language, direction,
+datatype and lexical spelling.
+
+Of 815 selected tests, the baseline passed 784 with four skips and 27
+expected failures. Reuse with the current classes matched that baseline.
+Changing `Literal` alone introduced 110 failures. Explicit text conversions
+in five modules reduced that count to two, involving `int(literal, 16)`
+and a test helper that assumes string behaviour. The `BNode` wrapper
+failed a regex test and a separate SPARQL XML probe. Neither representation
+preserved the non-normalised integer spelling through pickle. Test this
+independently of the inheritance choice.
 
 ## Consequences and acceptance checks
 
