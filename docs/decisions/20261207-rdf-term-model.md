@@ -74,7 +74,7 @@ assert (ex.page, ex.title, label) not in g
 
 ## Open decision on string inheritance
 
-**Preferred direction for v8.** Give `URIRef`, `BNode` and `Literal`
+**Option under review.** Give `URIRef`, `BNode` and `Literal`
 immutable objects that hold text explicitly. Retain `str(term)` for text,
 `term.n3()` for RDF syntax and `literal.toPython()` for value conversion.
 A term passed to a string-only function should require a deliberate choice.
@@ -93,6 +93,44 @@ The migration is wider than replacing a few method calls. For example,
 `",".join(terms)` becomes `",".join(map(str, terms))` when plain text is
 intended. To preserve RDF values in JSON, use structured records with
 explicit term kinds. Automatic string conversion would recreate the loss.
+
+### What interning changes
+
+**Provisional recommendation.** Retain the existing `URIRef` representation
+for now. Evaluate a bounded cache of complete, resolved IRIs scoped to one
+parse. Make term identity independent of cache hits and eviction. Review
+`Literal` and `BNode` separately. The experiment below measured IRIs only.
+
+The [earlier hashing experiment](https://github.com/RDFLib/rdflib/issues/2866#issuecomment-2277194897)
+found a cost to delegating hashing through Python. The
+[string interning discussion](https://github.com/RDFLib/rdflib/discussions/1611)
+and [whole-term proposal](https://github.com/RDFLib/rdflib/issues/2972)
+consider different kinds of reuse. Interning the text passed to the
+current constructor still creates a separate string subclass instance.
+A wrapper can share the text. A cache of complete terms can skip the
+constructor on a hit with either representation.
+
+A local prototype on `edmond/prototype-term-interning`, commit
+`3235e968`, compared seven factories against RDFLib `3b32b155`.
+On CPython 3.14.0, the second hash pass over one million entries with
+1,024 repeating IRIs took 35 ms for stock terms and 70 ms for a frozen
+wrapper. That difference applies to the hash loop. Whole-graph timings
+depend on the workload.
+
+On 578,073 synthetic quads across three named graphs, reusing up to
+4,096 existing-class URIRefs per parse reduced retained private dirty
+memory from 878 to 702 MiB and parse CPU time from 10.96 to 8.52 seconds.
+On a list of one million distinct IRIs, that cache increased construction
+time from 0.62 to 0.77 seconds. These are medians of three runs on Linux.
+Confirm the trade-off on representative datasets before selecting a
+capacity or changing defaults. A cache bounded by entry count can still
+retain long input strings.
+
+The partial wrapper also missed a SPARQL lookup when the query parser
+created an existing-class URIRef. A migration must coordinate equality
+across all producers. The benchmark leaves the safety case for explicit
+text conversion open and supplies no reason to pool arbitrary literals
+or share blank nodes across input documents.
 
 ## Consequences and acceptance checks
 
