@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RDFLib 8 · IRI reuse experiment</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#162e30;font:16px/1.5 system-ui,sans-serif}main{max-width:990px;margin:auto;padding:38px 26px}small,footer{color:#526866;font-size:13px}small{font-weight:680;letter-spacing:.1em}h1{font-size:clamp(28px,5vw,42px);line-height:1.15;margin:10px 0 14px;letter-spacing:-.04em}p{margin:9px 0 22px;max-width:80ch}section{background:white;border:1px solid #d2dfd8;border-radius:14px;padding:22px 26px;margin:15px 0}nav{display:flex;flex-wrap:wrap;gap:7px}button,select{font:inherit;font-size:14px;border:1px solid #bed0c7;border-radius:7px;padding:8px 12px;background:white;color:#163938;cursor:pointer}button[aria-pressed=true]{background:#105c55;color:white;border-color:#105c55}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h2{font-size:21px;letter-spacing:-.025em;margin:0}#note{color:#546866;font-size:14px}.r{display:grid;grid-template-columns:200px 1fr 94px 68px;align-items:center;gap:12px;font-size:14px;min-height:42px;border-top:1px solid #ecf0eb;font-variant-numeric:tabular-nums}.r b,.r span{text-align:right}i{display:block;background:#167d70;border-radius:2px;height:13px}.r:first-child i{background:#809391}.r span{color:#516965}.r .up{color:#984c23}.r .down{color:#006c59}#finding{font-size:16px;border-left:4px solid #167d70;padding:8px 14px;margin:16px 0 0;background:#f1f7f4}summary{cursor:pointer;font-weight:650}footer{margin:18px 0}code{font-size:.93em}li{margin:6px 0} @media(max-width:670px){main{padding:22px 12px}section{padding:16px 12px}.r{grid-template-columns:1fr 85px 64px;gap:4px;padding:6px 0}.r div{grid-area:2/1/3/4}.r i{height:8px}button{padding:7px}}
+</style>
+<main>
+<small>RDFLIB 8 &nbsp; / &nbsp; TERM MODEL PROTOTYPE</small>
+<h1>When does sharing IRIs pay off?</h1>
+<p>Compare sharing text with reusing complete RDF terms. Start with a small vocabulary, then switch to unique IRIs to see the cost of keeping a cache when nothing repeats.</p>
+<nav id="shapes" aria-label="Choose workload"></nav>
+<section>
+<header><h2 id="title"></h2><select aria-label="Measurement" id="metric"></select></header>
+<p id="note"></p><div id="bars"></div><p id="finding" aria-live="polite"></p>
+</section>
+<details><summary>How to interpret the variants</summary>
+<ul><li><b>Current</b> constructs the existing string subclass each time. <b>Intern input</b> calls <code>sys.intern</code> before constructing that same subclass.</li>
+<li><b>Wrapper</b> stores the text inside a frozen Python object. <b>Shared text</b> interns its text.</li>
+<li><b>Weak pool</b> holds weak references to complete objects using a weak-referenceable URIRef subclass. The index grows with distinct live terms.</li>
+<li><b>Bounded</b> reuses the most recently seen complete terms, with 4,096 entries unless specified. Each parse or list gets its own cache.</li></ul>
+These minimal wrappers and weak subclasses need integration work. They miss existing URIRef keys in mixed-class queries. Only the current-class cache can be tried without changing term equality.</details>
+<footer>Local synthetic workloads · RDFLib 3b32b155 · CPython 3.14.0 on Linux · Median of three fresh processes. CPU time excludes fixture generation. Memory measures the change in private dirty pages with the result live. Percentages compare with the current implementation. Lower is better. Small timing differences may be noise.</footer>
+</main>
+<script>
+const data={"terms-repeated": {"current": {"live_mib": 130.668, "build_ms": 624.343, "hash1_ms": 48.011, "hash2_ms": 35.238}, "preintern": {"live_mib": 131.672, "build_ms": 792.098, "hash1_ms": 34.918, "hash2_ms": 34.943}, "value": {"live_mib": 145.105, "build_ms": 642.377, "hash1_ms": 84.03, "hash2_ms": 70.32}, "intern": {"live_mib": 54.18, "build_ms": 669.392, "hash1_ms": 68.65, "hash2_ms": 67.564}, "weak": {"live_mib": 7.66, "build_ms": 339.404, "hash1_ms": 33.455, "hash2_ms": 33.512}, "bounded": {"live_mib": 8.523, "build_ms": 205.865, "hash1_ms": 33.197, "hash2_ms": 33.175}, "bounded-value": {"live_mib": 8.105, "build_ms": 204.726, "hash1_ms": 64.805, "hash2_ms": 64.959}}, "terms-unique": {"current": {"live_mib": 130.664, "build_ms": 615.377, "hash1_ms": 51.045, "hash2_ms": 36.05}, "preintern": {"live_mib": 131.668, "build_ms": 823.13, "hash1_ms": 36.473, "hash2_ms": 36.855}, "value": {"live_mib": 145.992, "build_ms": 605.894, "hash1_ms": 83.955, "hash2_ms": 78.187}, "intern": {"live_mib": 172.664, "build_ms": 1172.864, "hash1_ms": 84.08, "hash2_ms": 72.631}, "weak": {"live_mib": 357.41, "build_ms": 2189.341, "hash1_ms": 48.48, "hash2_ms": 48.97}, "bounded": {"live_mib": 131.105, "build_ms": 769.501, "hash1_ms": 36.224, "hash2_ms": 36.607}, "bounded-value": {"live_mib": 146.066, "build_ms": 735.963, "hash1_ms": 71.028, "hash2_ms": 70.696}}, "vocab": {"current": {"live_mib": 106.098, "build_ms": 1090.705, "lookup_ms": 55.031}, "preintern": {"live_mib": 108.199, "build_ms": 1291.133, "lookup_ms": 59.839}, "value": {"live_mib": 107.305, "build_ms": 1150.584, "lookup_ms": 86.384}, "intern": {"live_mib": 84.309, "build_ms": 1182.087, "lookup_ms": 65.438}, "weak": {"live_mib": 73.598, "build_ms": 890.361, "lookup_ms": 59.914}, "bounded": {"live_mib": 71.941, "build_ms": 804.103, "lookup_ms": 59.943}, "bounded-value": {"live_mib": 71.418, "build_ms": 860.591, "lookup_ms": 53.826}}, "mixed": {"current": {"live_mib": 160.406, "build_ms": 1394.372, "lookup_ms": 73.543}, "preintern": {"live_mib": 161.902, "build_ms": 1457.833, "lookup_ms": 95.496}, "value": {"live_mib": 162.422, "build_ms": 1492.571, "lookup_ms": 70.364}, "intern": {"live_mib": 150.82, "build_ms": 1449.16, "lookup_ms": 68.393}, "weak": {"live_mib": 156.059, "build_ms": 1336.031, "lookup_ms": 88.849}, "bounded": {"live_mib": 140.141, "build_ms": 1305.16, "lookup_ms": 74.574}, "bounded-value": {"live_mib": 140.469, "build_ms": 1261.9, "lookup_ms": 78.905}}, "unique": {"current": {"live_mib": 196.988, "build_ms": 1269.243, "lookup_ms": 57.28}, "preintern": {"live_mib": 197.438, "build_ms": 1314.953, "lookup_ms": 54.086}, "value": {"live_mib": 199.223, "build_ms": 1258.576, "lookup_ms": 72.378}, "intern": {"live_mib": 206.453, "build_ms": 1474.013, "lookup_ms": 58.097}, "weak": {"live_mib": 261.707, "build_ms": 1955.476, "lookup_ms": 66.106}, "bounded": {"live_mib": 195.43, "build_ms": 1300.517, "lookup_ms": 54.106}, "bounded-value": {"live_mib": 199.477, "build_ms": 1388.187, "lookup_ms": 62.222}}, "quads": {"current": {"live_mib": 878.223, "build_ms": 10961.863}, "small": {"live_mib": 748.434, "build_ms": 9187.498}, "large": {"live_mib": 702.395, "build_ms": 8520.346}}};
+const workloads={
+ vocab:["Vocabulary","100,000 triples","Eight predicates, 512 recurring objects and groups of eight triples per subject."],
+ mixed:["Mixed","100,000 triples","Four predicates. Half the objects are unique IRIs, half are unique language-tagged literals."],
+ unique:["Unique","100,000 triples","All 300,000 IRIs are distinct, including the predicates. This is a stress case for misses."],
+ "terms-repeated":["Repeated list","1 million list entries","1,024 distinct IRI values generated repeatedly. No graph indexes."],
+ "terms-unique":["Unique list","1 million list entries","One million distinct IRIs generated in sequence. No graph indexes."],
+ quads:["Three graphs","578,073 quads","Three named graphs with recurring properties and objects. Synthetic input at the scale of issue #2972. Both caches retain the existing URIRef class."]
+};
+const modes={current:"Current URIRef",preintern:"Intern input + URIRef",value:"Wrapper",intern:"Shared text + wrapper",weak:"Weak pool",bounded:"Bounded URIRef","bounded-value":"Bounded wrapper",small:"Bounded URIRef · 64",large:"Bounded URIRef · 4,096"};
+const metrics={live_mib:["Live memory","MiB"],build_ms:["Build CPU time","ms"],hash1_ms:["First hash pass","ms"],hash2_ms:["Second hash pass","ms"],lookup_ms:["20,000 lookups","ms"]};
+const el=id=>document.getElementById(id);
+function show(key,metric){
+ const rows=data[key], [label,title,note]=workloads[key];
+ el("title").textContent=title; el("note").textContent=note;
+ el("shapes").innerHTML=Object.entries(workloads).map(([k,v])=>'<button aria-pressed="'+(k===key)+'" onclick="show(\''+k+'\',document.getElementById(\'metric\').value)">'+v[0]+'</button>').join("");
+ if(!(metric in rows.current))metric='live_mib';
+ el("metric").innerHTML=Object.keys(metrics).filter(k=>k in rows.current).map(k=>'<option value="'+k+'" '+(k===metric?'selected':'')+'>'+metrics[k][0]+'</option>').join("");
+ el("metric").onchange=e=>show(key,e.target.value);
+ const base=rows.current[metric],max=Math.max(...Object.values(rows).map(v=>v[metric])),unit=metrics[metric][1];
+ const delta=x=>100*(x/base-1);
+ el("bars").innerHTML=Object.entries(rows).map(([k,v])=>{
+ const x=v[metric],d=delta(x);
+ return '<div class="r"><strong>'+modes[k]+'</strong><div><i style="width:'+100*x/max+'%"></i></div><b>'+x.toFixed(1)+' '+unit+'</b><span class="'+(d>0?'up':'down')+'">'+(k==='current'?'base':(d>0?'+':'')+d.toFixed(1)+'%')+'</span></div>'
+ }).join("");
+ const b=(rows.bounded||rows.large)[metric],d=delta(b);
+ el("finding").textContent="Reusing up to 4,096 complete URIRefs used "+Math.abs(d).toFixed(1)+"% "+(d>0?"more":"less")+" "+(metric==='live_mib'?'memory':'CPU time')+" than constructing fresh URIRefs here."+(Math.abs(d)<5?' Treat this small difference as inconclusive.':'');
+}
+show('vocab','live_mib');
+</script></html>

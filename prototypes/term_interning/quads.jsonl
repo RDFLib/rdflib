@@ -1,0 +1,9 @@
+{"trial": 1, "n": 578073, "source_bytes": 94491191, "size": 0, "build_ms": 13905.282212, "live_mib": 878.22265625}
+{"trial": 1, "n": 578073, "source_bytes": 94491191, "size": 64, "build_ms": 11928.54719, "live_mib": 748.4140625, "hits": 1637864, "misses": 481738, "maxsize": 64, "currsize": 64}
+{"trial": 1, "n": 578073, "source_bytes": 94491191, "size": 4096, "build_ms": 9897.569712, "live_mib": 702.39453125, "hits": 2021199, "misses": 98403, "maxsize": 4096, "currsize": 4096}
+{"trial": 2, "n": 578073, "source_bytes": 94491191, "size": 4096, "build_ms": 8329.661374, "live_mib": 702.3828125, "hits": 2021199, "misses": 98403, "maxsize": 4096, "currsize": 4096}
+{"trial": 2, "n": 578073, "source_bytes": 94491191, "size": 0, "build_ms": 10961.86298, "live_mib": 878.21875}
+{"trial": 2, "n": 578073, "source_bytes": 94491191, "size": 64, "build_ms": 8606.587237, "live_mib": 748.43359375, "hits": 1637864, "misses": 481738, "maxsize": 64, "currsize": 64}
+{"trial": 3, "n": 578073, "source_bytes": 94491191, "size": 64, "build_ms": 9187.497971, "live_mib": 748.43359375, "hits": 1637864, "misses": 481738, "maxsize": 64, "currsize": 64}
+{"trial": 3, "n": 578073, "source_bytes": 94491191, "size": 4096, "build_ms": 8520.346359, "live_mib": 702.40625, "hits": 2021199, "misses": 98403, "maxsize": 4096, "currsize": 4096}
+{"trial": 3, "n": 578073, "source_bytes": 94491191, "size": 0, "build_ms": 10566.112503, "live_mib": 878.22265625}

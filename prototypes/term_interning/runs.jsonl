@@ -1,0 +1,106 @@
+{"python": "3.14.0 (main, Oct 14 2025, 21:27:55) [Clang 20.1.4 ]", "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43", "jobs": 4, "affinity": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "capacity": 4096}
+{"trial": 1, "mode": "weak", "shape": "mixed", "n": 100000, "build_ms": 1336.030633, "live_mib": 156.05859375, "live_pool": 75004, "lookup_ms": 71.754692, "pool_after_drop": 0}
+{"trial": 1, "mode": "bounded", "shape": "vocab", "n": 100000, "build_ms": 778.185528, "live_mib": 71.94140625, "live_pool": 4096, "lookup_ms": 59.94275, "pool_after_drop": 4096}
+{"trial": 1, "mode": "weak", "shape": "terms-repeated", "n": 1000000, "build_ms": 332.107641, "live_mib": 7.6484375, "live_pool": 1024, "hash1_ms": 33.454893, "hash2_ms": 33.490701, "shared_example": true, "pool_after_drop": 0}
+{"trial": 1, "mode": "bounded-value", "shape": "mixed", "n": 100000, "build_ms": 1243.253138, "live_mib": 140.46875, "live_pool": 4096, "lookup_ms": 78.904586, "pool_after_drop": 4096}
+{"trial": 1, "mode": "current", "shape": "vocab", "n": 100000, "build_ms": 1090.704923, "live_mib": 106.09765625, "live_pool": 0, "lookup_ms": 52.151738, "pool_after_drop": 0}
+{"trial": 1, "mode": "value", "shape": "mixed", "n": 100000, "build_ms": 1492.571329, "live_mib": 162.421875, "live_pool": 0, "lookup_ms": 70.364292, "pool_after_drop": 0}
+{"trial": 1, "mode": "preintern", "shape": "terms-unique", "n": 1000000, "build_ms": 778.574283, "live_mib": 131.671875, "live_pool": 0, "hash1_ms": 33.763099, "hash2_ms": 33.923021, "shared_example": false, "pool_after_drop": 0}
+{"trial": 1, "mode": "intern", "shape": "mixed", "n": 100000, "build_ms": 1386.921557, "live_mib": 150.828125, "live_pool": 0, "lookup_ms": 67.373379, "pool_after_drop": 0}
+{"trial": 1, "mode": "value", "shape": "vocab", "n": 100000, "build_ms": 1074.092578, "live_mib": 107.3046875, "live_pool": 0, "lookup_ms": 72.683998, "pool_after_drop": 0}
+{"trial": 1, "mode": "current", "shape": "terms-repeated", "n": 1000000, "build_ms": 590.430387, "live_mib": 130.65625, "live_pool": 0, "hash1_ms": 47.653615, "hash2_ms": 34.644359, "shared_example": false, "pool_after_drop": 0}
+{"trial": 1, "mode": "bounded-value", "shape": "vocab", "n": 100000, "build_ms": 819.93934, "live_mib": 71.41796875, "live_pool": 4096, "lookup_ms": 53.825584, "pool_after_drop": 4096}
+{"trial": 1, "mode": "value", "shape": "terms-unique", "n": 1000000, "build_ms": 605.893852, "live_mib": 145.9921875, "live_pool": 0, "hash1_ms": 82.650082, "hash2_ms": 78.18672, "shared_example": false, "pool_after_drop": 0}
+{"trial": 1, "mode": "weak", "shape": "unique", "n": 100000, "build_ms": 1775.101326, "live_mib": 261.703125, "live_pool": 300000, "lookup_ms": 53.156179, "pool_after_drop": 0}
+{"trial": 1, "mode": "weak", "shape": "vocab", "n": 100000, "build_ms": 853.538053, "live_mib": 73.59765625, "live_pool": 13020, "lookup_ms": 59.913548, "pool_after_drop": 0}
+{"trial": 1, "mode": "bounded-value", "shape": "unique", "n": 100000, "build_ms": 1307.44878, "live_mib": 199.4765625, "live_pool": 4096, "lookup_ms": 67.611715, "pool_after_drop": 4096}
+{"trial": 1, "mode": "value", "shape": "terms-repeated", "n": 1000000, "build_ms": 655.48775, "live_mib": 145.10546875, "live_pool": 0, "hash1_ms": 84.029628, "hash2_ms": 71.540406, "shared_example": false, "pool_after_drop": 0}
+{"trial": 1, "mode": "bounded", "shape": "mixed", "n": 100000, "build_ms": 1222.610969, "live_mib": 140.140625, "live_pool": 4096, "lookup_ms": 69.637141, "pool_after_drop": 4096}
+{"trial": 1, "mode": "preintern", "shape": "terms-repeated", "n": 1000000, "build_ms": 792.098475, "live_mib": 131.671875, "live_pool": 0, "hash1_ms": 34.917539, "hash2_ms": 34.942717, "shared_example": false, "pool_after_drop": 0}
+{"trial": 1, "mode": "current", "shape": "terms-unique", "n": 1000000, "build_ms": 604.946072, "live_mib": 130.65625, "live_pool": 0, "hash1_ms": 51.044718, "hash2_ms": 35.433691, "shared_example": false, "pool_after_drop": 0}
+{"trial": 1, "mode": "preintern", "shape": "unique", "n": 100000, "build_ms": 1314.953298, "live_mib": 197.43359375, "live_pool": 0, "lookup_ms": 54.085763, "pool_after_drop": 0}
+{"trial": 1, "mode": "intern", "shape": "vocab", "n": 100000, "build_ms": 1122.197696, "live_mib": 84.2734375, "live_pool": 0, "lookup_ms": 60.002909, "pool_after_drop": 0}
+{"trial": 1, "mode": "value", "shape": "unique", "n": 100000, "build_ms": 1254.7105, "live_mib": 199.23046875, "live_pool": 0, "lookup_ms": 72.378089, "pool_after_drop": 0}
+{"trial": 1, "mode": "bounded", "shape": "terms-unique", "n": 1000000, "build_ms": 687.683082, "live_mib": 131.1015625, "live_pool": 4096, "hash1_ms": 38.426793, "hash2_ms": 37.911287, "shared_example": false, "pool_after_drop": 4096}
+{"trial": 1, "mode": "current", "shape": "unique", "n": 100000, "build_ms": 1155.642093, "live_mib": 196.98828125, "live_pool": 0, "lookup_ms": 57.280364, "pool_after_drop": 0}
+{"trial": 1, "mode": "intern", "shape": "terms-unique", "n": 1000000, "build_ms": 1127.814597, "live_mib": 172.67578125, "live_pool": 0, "hash1_ms": 84.080108, "hash2_ms": 70.619224, "shared_example": false, "pool_after_drop": 0}
+{"trial": 1, "mode": "preintern", "shape": "vocab", "n": 100000, "build_ms": 1195.482753, "live_mib": 108.20703125, "live_pool": 0, "lookup_ms": 58.680647, "pool_after_drop": 0}
+{"trial": 1, "mode": "current", "shape": "mixed", "n": 100000, "build_ms": 1361.118474, "live_mib": 160.40625, "live_pool": 0, "lookup_ms": 65.01607, "pool_after_drop": 0}
+{"trial": 1, "mode": "preintern", "shape": "mixed", "n": 100000, "build_ms": 1359.440679, "live_mib": 161.91796875, "live_pool": 0, "lookup_ms": 95.495742, "pool_after_drop": 0}
+{"trial": 1, "mode": "intern", "shape": "unique", "n": 100000, "build_ms": 1419.859624, "live_mib": 206.453125, "live_pool": 0, "lookup_ms": 58.097028, "pool_after_drop": 0}
+{"trial": 1, "mode": "weak", "shape": "terms-unique", "n": 1000000, "build_ms": 2189.340754, "live_mib": 357.40625, "live_pool": 1000000, "hash1_ms": 48.479891, "hash2_ms": 46.587807, "shared_example": false, "pool_after_drop": 0}
+{"trial": 1, "mode": "bounded-value", "shape": "terms-repeated", "n": 1000000, "build_ms": 200.482419, "live_mib": 8.10546875, "live_pool": 1024, "hash1_ms": 64.804675, "hash2_ms": 64.959476, "shared_example": true, "pool_after_drop": 1024}
+{"trial": 1, "mode": "intern", "shape": "terms-repeated", "n": 1000000, "build_ms": 669.391882, "live_mib": 54.18359375, "live_pool": 0, "hash1_ms": 68.649871, "hash2_ms": 67.564443, "shared_example": false, "pool_after_drop": 0}
+{"trial": 1, "mode": "bounded", "shape": "unique", "n": 100000, "build_ms": 1168.137239, "live_mib": 195.421875, "live_pool": 4096, "lookup_ms": 48.799528, "pool_after_drop": 4096}
+{"trial": 1, "mode": "bounded-value", "shape": "terms-unique", "n": 1000000, "build_ms": 686.535462, "live_mib": 146.06640625, "live_pool": 4096, "hash1_ms": 71.028298, "hash2_ms": 69.813216, "shared_example": false, "pool_after_drop": 4096}
+{"trial": 1, "mode": "bounded", "shape": "terms-repeated", "n": 1000000, "build_ms": 201.091067, "live_mib": 8.5234375, "live_pool": 1024, "hash1_ms": 33.197367, "hash2_ms": 33.174683, "shared_example": true, "pool_after_drop": 1024}
+{"trial": 2, "mode": "value", "shape": "unique", "n": 100000, "build_ms": 1258.575579, "live_mib": 199.22265625, "live_pool": 0, "lookup_ms": 70.992785, "pool_after_drop": 0}
+{"trial": 2, "mode": "value", "shape": "mixed", "n": 100000, "build_ms": 1403.081332, "live_mib": 162.41796875, "live_pool": 0, "lookup_ms": 70.040343, "pool_after_drop": 0}
+{"trial": 2, "mode": "intern", "shape": "mixed", "n": 100000, "build_ms": 1449.16046, "live_mib": 150.8125, "live_pool": 0, "lookup_ms": 68.393047, "pool_after_drop": 0}
+{"trial": 2, "mode": "weak", "shape": "mixed", "n": 100000, "build_ms": 1321.432019, "live_mib": 156.05859375, "live_pool": 75004, "lookup_ms": 88.848927, "pool_after_drop": 0}
+{"trial": 2, "mode": "current", "shape": "vocab", "n": 100000, "build_ms": 1052.76616, "live_mib": 106.09765625, "live_pool": 0, "lookup_ms": 55.031385, "pool_after_drop": 0}
+{"trial": 2, "mode": "value", "shape": "terms-unique", "n": 1000000, "build_ms": 594.018027, "live_mib": 145.98828125, "live_pool": 0, "hash1_ms": 83.95532, "hash2_ms": 69.349392, "shared_example": false, "pool_after_drop": 0}
+{"trial": 2, "mode": "weak", "shape": "terms-unique", "n": 1000000, "build_ms": 2047.513605, "live_mib": 357.41015625, "live_pool": 1000000, "hash1_ms": 41.854233, "hash2_ms": 48.969799, "shared_example": false, "pool_after_drop": 0}
+{"trial": 2, "mode": "preintern", "shape": "unique", "n": 100000, "build_ms": 1278.064927, "live_mib": 197.4375, "live_pool": 0, "lookup_ms": 49.172271, "pool_after_drop": 0}
+{"trial": 2, "mode": "bounded", "shape": "terms-repeated", "n": 1000000, "build_ms": 205.864902, "live_mib": 8.5234375, "live_pool": 1024, "hash1_ms": 32.95263, "hash2_ms": 32.559158, "shared_example": true, "pool_after_drop": 1024}
+{"trial": 2, "mode": "intern", "shape": "unique", "n": 100000, "build_ms": 1474.013467, "live_mib": 206.4609375, "live_pool": 0, "lookup_ms": 52.636475, "pool_after_drop": 0}
+{"trial": 2, "mode": "bounded-value", "shape": "vocab", "n": 100000, "build_ms": 860.591384, "live_mib": 71.41796875, "live_pool": 4096, "lookup_ms": 47.627407, "pool_after_drop": 4096}
+{"trial": 2, "mode": "preintern", "shape": "terms-repeated", "n": 1000000, "build_ms": 704.01947, "live_mib": 131.671875, "live_pool": 0, "hash1_ms": 33.472451, "hash2_ms": 34.28821, "shared_example": false, "pool_after_drop": 0}
+{"trial": 2, "mode": "intern", "shape": "terms-repeated", "n": 1000000, "build_ms": 651.799872, "live_mib": 54.171875, "live_pool": 0, "hash1_ms": 68.041135, "hash2_ms": 67.254382, "shared_example": false, "pool_after_drop": 0}
+{"trial": 2, "mode": "preintern", "shape": "mixed", "n": 100000, "build_ms": 1457.833231, "live_mib": 161.90234375, "live_pool": 0, "lookup_ms": 90.049582, "pool_after_drop": 0}
+{"trial": 2, "mode": "weak", "shape": "vocab", "n": 100000, "build_ms": 899.320616, "live_mib": 73.6015625, "live_pool": 13020, "lookup_ms": 76.235767, "pool_after_drop": 0}
+{"trial": 2, "mode": "bounded", "shape": "unique", "n": 100000, "build_ms": 1401.321404, "live_mib": 195.43359375, "live_pool": 4096, "lookup_ms": 54.105837, "pool_after_drop": 4096}
+{"trial": 2, "mode": "current", "shape": "unique", "n": 100000, "build_ms": 1305.02063, "live_mib": 196.98828125, "live_pool": 0, "lookup_ms": 55.224065, "pool_after_drop": 0}
+{"trial": 2, "mode": "preintern", "shape": "vocab", "n": 100000, "build_ms": 1351.895541, "live_mib": 108.19921875, "live_pool": 0, "lookup_ms": 59.83942, "pool_after_drop": 0}
+{"trial": 2, "mode": "current", "shape": "terms-repeated", "n": 1000000, "build_ms": 624.342979, "live_mib": 130.66796875, "live_pool": 0, "hash1_ms": 48.010792, "hash2_ms": 35.238005, "shared_example": false, "pool_after_drop": 0}
+{"trial": 2, "mode": "intern", "shape": "vocab", "n": 100000, "build_ms": 1182.08677, "live_mib": 84.30859375, "live_pool": 0, "lookup_ms": 65.438414, "pool_after_drop": 0}
+{"trial": 2, "mode": "current", "shape": "mixed", "n": 100000, "build_ms": 1394.372226, "live_mib": 160.41796875, "live_pool": 0, "lookup_ms": 73.542721, "pool_after_drop": 0}
+{"trial": 2, "mode": "weak", "shape": "terms-repeated", "n": 1000000, "build_ms": 339.404441, "live_mib": 7.66015625, "live_pool": 1024, "hash1_ms": 36.422032, "hash2_ms": 39.249749, "shared_example": true, "pool_after_drop": 0}
+{"trial": 2, "mode": "value", "shape": "terms-repeated", "n": 1000000, "build_ms": 631.858062, "live_mib": 145.10546875, "live_pool": 0, "hash1_ms": 81.500915, "hash2_ms": 67.830349, "shared_example": false, "pool_after_drop": 0}
+{"trial": 2, "mode": "bounded", "shape": "vocab", "n": 100000, "build_ms": 804.102631, "live_mib": 71.94140625, "live_pool": 4096, "lookup_ms": 62.996792, "pool_after_drop": 4096}
+{"trial": 2, "mode": "weak", "shape": "unique", "n": 100000, "build_ms": 1955.475721, "live_mib": 261.7109375, "live_pool": 300000, "lookup_ms": 66.1064, "pool_after_drop": 0}
+{"trial": 2, "mode": "intern", "shape": "terms-unique", "n": 1000000, "build_ms": 1172.864051, "live_mib": 172.6640625, "live_pool": 0, "hash1_ms": 68.892662, "hash2_ms": 72.631322, "shared_example": false, "pool_after_drop": 0}
+{"trial": 2, "mode": "preintern", "shape": "terms-unique", "n": 1000000, "build_ms": 823.129901, "live_mib": 131.6640625, "live_pool": 0, "hash1_ms": 36.473424, "hash2_ms": 36.855387, "shared_example": false, "pool_after_drop": 0}
+{"trial": 2, "mode": "bounded", "shape": "mixed", "n": 100000, "build_ms": 1305.15955, "live_mib": 140.15625, "live_pool": 4096, "lookup_ms": 74.574352, "pool_after_drop": 4096}
+{"trial": 2, "mode": "bounded-value", "shape": "terms-unique", "n": 1000000, "build_ms": 735.963449, "live_mib": 146.06640625, "live_pool": 4096, "hash1_ms": 68.243497, "hash2_ms": 70.695852, "shared_example": false, "pool_after_drop": 4096}
+{"trial": 2, "mode": "current", "shape": "terms-unique", "n": 1000000, "build_ms": 615.377132, "live_mib": 130.6640625, "live_pool": 0, "hash1_ms": 49.419479, "hash2_ms": 36.050267, "shared_example": false, "pool_after_drop": 0}
+{"trial": 2, "mode": "bounded-value", "shape": "mixed", "n": 100000, "build_ms": 1261.900462, "live_mib": 140.46875, "live_pool": 4096, "lookup_ms": 91.632128, "pool_after_drop": 4096}
+{"trial": 2, "mode": "value", "shape": "vocab", "n": 100000, "build_ms": 1150.584082, "live_mib": 107.2890625, "live_pool": 0, "lookup_ms": 86.384351, "pool_after_drop": 0}
+{"trial": 2, "mode": "bounded-value", "shape": "terms-repeated", "n": 1000000, "build_ms": 204.725874, "live_mib": 8.10546875, "live_pool": 1024, "hash1_ms": 64.74138, "hash2_ms": 64.562621, "shared_example": true, "pool_after_drop": 1024}
+{"trial": 2, "mode": "bounded", "shape": "terms-unique", "n": 1000000, "build_ms": 769.500576, "live_mib": 131.10546875, "live_pool": 4096, "hash1_ms": 36.223921, "hash2_ms": 36.60746, "shared_example": false, "pool_after_drop": 4096}
+{"trial": 2, "mode": "bounded-value", "shape": "unique", "n": 100000, "build_ms": 1388.186731, "live_mib": 199.484375, "live_pool": 4096, "lookup_ms": 53.010761, "pool_after_drop": 4096}
+{"trial": 3, "mode": "bounded", "shape": "terms-repeated", "n": 1000000, "build_ms": 264.346309, "live_mib": 8.5234375, "live_pool": 1024, "hash1_ms": 34.665565, "hash2_ms": 34.595248, "shared_example": true, "pool_after_drop": 1024}
+{"trial": 3, "mode": "bounded", "shape": "unique", "n": 100000, "build_ms": 1300.516594, "live_mib": 195.4296875, "live_pool": 4096, "lookup_ms": 66.672993, "pool_after_drop": 4096}
+{"trial": 3, "mode": "weak", "shape": "vocab", "n": 100000, "build_ms": 890.361129, "live_mib": 73.5859375, "live_pool": 13020, "lookup_ms": 59.240584, "pool_after_drop": 0}
+{"trial": 3, "mode": "value", "shape": "unique", "n": 100000, "build_ms": 1518.245564, "live_mib": 199.21875, "live_pool": 0, "lookup_ms": 73.651618, "pool_after_drop": 0}
+{"trial": 3, "mode": "weak", "shape": "terms-unique", "n": 1000000, "build_ms": 2524.288859, "live_mib": 357.41796875, "live_pool": 1000000, "hash1_ms": 54.064041, "hash2_ms": 55.08162, "shared_example": false, "pool_after_drop": 0}
+{"trial": 3, "mode": "preintern", "shape": "unique", "n": 100000, "build_ms": 1509.92861, "live_mib": 197.4375, "live_pool": 0, "lookup_ms": 61.833274, "pool_after_drop": 0}
+{"trial": 3, "mode": "weak", "shape": "unique", "n": 100000, "build_ms": 2496.974632, "live_mib": 261.70703125, "live_pool": 300000, "lookup_ms": 68.358719, "pool_after_drop": 0}
+{"trial": 3, "mode": "value", "shape": "terms-repeated", "n": 1000000, "build_ms": 642.37701, "live_mib": 145.10546875, "live_pool": 0, "hash1_ms": 84.225561, "hash2_ms": 70.320414, "shared_example": false, "pool_after_drop": 0}
+{"trial": 3, "mode": "weak", "shape": "mixed", "n": 100000, "build_ms": 1780.038874, "live_mib": 156.0546875, "live_pool": 75004, "lookup_ms": 97.144548, "pool_after_drop": 0}
+{"trial": 3, "mode": "current", "shape": "terms-repeated", "n": 1000000, "build_ms": 636.047503, "live_mib": 130.66796875, "live_pool": 0, "hash1_ms": 53.39247, "hash2_ms": 36.634667, "shared_example": false, "pool_after_drop": 0}
+{"trial": 3, "mode": "current", "shape": "unique", "n": 100000, "build_ms": 1269.242569, "live_mib": 196.98828125, "live_pool": 0, "lookup_ms": 64.181516, "pool_after_drop": 0}
+{"trial": 3, "mode": "preintern", "shape": "vocab", "n": 100000, "build_ms": 1291.133353, "live_mib": 108.1875, "live_pool": 0, "lookup_ms": 67.954271, "pool_after_drop": 0}
+{"trial": 3, "mode": "weak", "shape": "terms-repeated", "n": 1000000, "build_ms": 339.686946, "live_mib": 7.6640625, "live_pool": 1024, "hash1_ms": 33.249122, "hash2_ms": 33.511706, "shared_example": true, "pool_after_drop": 0}
+{"trial": 3, "mode": "preintern", "shape": "terms-unique", "n": 1000000, "build_ms": 948.416077, "live_mib": 131.66796875, "live_pool": 0, "hash1_ms": 36.560538, "hash2_ms": 37.136806, "shared_example": false, "pool_after_drop": 0}
+{"trial": 3, "mode": "value", "shape": "terms-unique", "n": 1000000, "build_ms": 703.871467, "live_mib": 146.0, "live_pool": 0, "hash1_ms": 102.462126, "hash2_ms": 80.892773, "shared_example": false, "pool_after_drop": 0}
+{"trial": 3, "mode": "current", "shape": "mixed", "n": 100000, "build_ms": 1564.546971, "live_mib": 160.40234375, "live_pool": 0, "lookup_ms": 86.102547, "pool_after_drop": 0}
+{"trial": 3, "mode": "current", "shape": "terms-unique", "n": 1000000, "build_ms": 657.269504, "live_mib": 130.67578125, "live_pool": 0, "hash1_ms": 51.063596, "hash2_ms": 39.004975, "shared_example": false, "pool_after_drop": 0}
+{"trial": 3, "mode": "intern", "shape": "vocab", "n": 100000, "build_ms": 1394.98183, "live_mib": 84.30859375, "live_pool": 0, "lookup_ms": 65.910389, "pool_after_drop": 0}
+{"trial": 3, "mode": "bounded", "shape": "terms-unique", "n": 1000000, "build_ms": 785.845079, "live_mib": 131.11328125, "live_pool": 4096, "hash1_ms": 36.055855, "hash2_ms": 35.631959, "shared_example": false, "pool_after_drop": 4096}
+{"trial": 3, "mode": "bounded", "shape": "mixed", "n": 100000, "build_ms": 1343.685233, "live_mib": 140.140625, "live_pool": 4096, "lookup_ms": 95.547386, "pool_after_drop": 4096}
+{"trial": 3, "mode": "bounded-value", "shape": "unique", "n": 100000, "build_ms": 1486.808533, "live_mib": 199.4765625, "live_pool": 4096, "lookup_ms": 62.221969, "pool_after_drop": 4096}
+{"trial": 3, "mode": "bounded", "shape": "vocab", "n": 100000, "build_ms": 928.771458, "live_mib": 71.9453125, "live_pool": 4096, "lookup_ms": 57.499431, "pool_after_drop": 4096}
+{"trial": 3, "mode": "bounded-value", "shape": "mixed", "n": 100000, "build_ms": 1515.352205, "live_mib": 140.48046875, "live_pool": 4096, "lookup_ms": 77.76465, "pool_after_drop": 4096}
+{"trial": 3, "mode": "value", "shape": "mixed", "n": 100000, "build_ms": 1600.075896, "live_mib": 162.42578125, "live_pool": 0, "lookup_ms": 116.067549, "pool_after_drop": 0}
+{"trial": 3, "mode": "bounded-value", "shape": "terms-unique", "n": 1000000, "build_ms": 765.99791, "live_mib": 146.06640625, "live_pool": 4096, "hash1_ms": 75.025359, "hash2_ms": 77.20432, "shared_example": false, "pool_after_drop": 4096}
+{"trial": 3, "mode": "bounded-value", "shape": "vocab", "n": 100000, "build_ms": 1036.522593, "live_mib": 71.40234375, "live_pool": 4096, "lookup_ms": 60.664305, "pool_after_drop": 4096}
+{"trial": 3, "mode": "intern", "shape": "terms-unique", "n": 1000000, "build_ms": 1472.843704, "live_mib": 172.65625, "live_pool": 0, "hash1_ms": 113.801984, "hash2_ms": 85.929827, "shared_example": false, "pool_after_drop": 0}
+{"trial": 3, "mode": "bounded-value", "shape": "terms-repeated", "n": 1000000, "build_ms": 220.270939, "live_mib": 8.10546875, "live_pool": 1024, "hash1_ms": 71.264183, "hash2_ms": 75.38923, "shared_example": true, "pool_after_drop": 1024}
+{"trial": 3, "mode": "preintern", "shape": "mixed", "n": 100000, "build_ms": 1790.647799, "live_mib": 161.90234375, "live_pool": 0, "lookup_ms": 117.846544, "pool_after_drop": 0}
+{"trial": 3, "mode": "intern", "shape": "unique", "n": 100000, "build_ms": 1920.951769, "live_mib": 206.44921875, "live_pool": 0, "lookup_ms": 86.457089, "pool_after_drop": 0}
+{"trial": 3, "mode": "intern", "shape": "mixed", "n": 100000, "build_ms": 1906.623395, "live_mib": 150.8203125, "live_pool": 0, "lookup_ms": 107.926239, "pool_after_drop": 0}
+{"trial": 3, "mode": "preintern", "shape": "terms-repeated", "n": 1000000, "build_ms": 928.0544, "live_mib": 131.6640625, "live_pool": 0, "hash1_ms": 39.138192, "hash2_ms": 40.288992, "shared_example": false, "pool_after_drop": 0}
+{"trial": 3, "mode": "value", "shape": "vocab", "n": 100000, "build_ms": 1453.390152, "live_mib": 107.31640625, "live_pool": 0, "lookup_ms": 136.600799, "pool_after_drop": 0}
+{"trial": 3, "mode": "intern", "shape": "terms-repeated", "n": 1000000, "build_ms": 834.762117, "live_mib": 54.1796875, "live_pool": 0, "hash1_ms": 70.971559, "hash2_ms": 67.703449, "shared_example": false, "pool_after_drop": 0}
+{"trial": 3, "mode": "current", "shape": "vocab", "n": 100000, "build_ms": 1222.411229, "live_mib": 106.09375, "live_pool": 0, "lookup_ms": 81.385363, "pool_after_drop": 0}
