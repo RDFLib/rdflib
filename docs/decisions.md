@@ -32,4 +32,6 @@ For questions about decision records please reach out to the RDFLib maintainers 
 
 ## Decisions list
 
+- [The Dataset interface in RDFLib 8](decisions/20261206-dataset-interface.md) (proposed)
+- [A dataset-aware Store interface for RDFLib 8](decisions/20261206-store-interface.md) (proposed)
 - [Default branch](decisions/20220826-default_branch.md)
