@@ -74,13 +74,13 @@ assert (ex.page, ex.title, label) not in g
 
 ## Open decision on string inheritance
 
-**Option under review.** Give `URIRef`, `BNode` and `Literal`
-immutable objects that hold text explicitly. Retain `str(term)` for text,
-`term.n3()` for RDF syntax and `literal.toPython()` for value conversion.
-A term passed to a string-only function should require a deliberate choice.
-The common RDF term type can then describe structural triple terms as well.
-Review `Variable` separately because it also derives from
-[`Identifier`](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/term.py#L139-L168).
+**Preferred option for review.** Remove string inheritance from
+`Literal` and retain it for `URIRef` and `BNode`. A literal combines
+text with metadata that an ordinary string API can silently discard.
+Use `str(literal)` for the lexical form, `literal.toPython()` for the
+interpreted value and `term.n3()` for RDF syntax. The [hierarchy
+experiment](#a-shared-type-for-rdf-terms) below tests this option.
+Review the string behaviour of `Variable` separately.
 
 | Option | Benefit | Cost |
 |---|---|---|
@@ -174,6 +174,68 @@ failed a regex test and a separate SPARQL XML probe. Neither representation
 preserved the non-normalised integer spelling through pickle. Test this
 independently of the inheritance choice.
 
+### A shared type for RDF terms
+
+Move string behaviour out of `Identifier`.
+Keep `Literal` as a direct subclass of `Identifier` with
+read-only slots for the lexical form and metadata. Keep `URIRef` and
+`BNode` string-backed through `IdentifiedNode`. Leave `Variable`
+string-backed for this experiment. Existing checks for `Identifier`
+still recognise literals. Code that assumes any identifier is text must
+choose a conversion.
+
+Expose the following type alias in `rdflib.typing` when triple terms
+are available. Use narrower types for graph names and triple positions.
+
+```python
+from typing import TypeAlias
+from rdflib import BNode, Literal, TripleTerm, URIRef
+
+RDFTerm: TypeAlias = URIRef | BNode | Literal | TripleTerm
+
+def rdf_syntax(term: RDFTerm) -> str:
+    return term.n3()
+```
+
+The prototype tested this boundary against the triple-term draft.
+`Node` admitted graphs and query variables. `Identifier` admitted
+variables and excluded triple terms. Both runtime checks and mypy
+distinguished the four term kinds from graphs and variables with the
+alias. A mixed hierarchy still lets a generic JSON encoder collapse
+an IRI and a blank node with the same text. Use structured records for
+all RDF terms when identity must survive.
+
+The local experiment in `prototypes/term_interning/hierarchy`, commit
+`c55561b1` on the prototype branch, adapted 18 library files. The
+offline suite went from 9,170 passes to 9,165 passes and five failures.
+Three callers expected character iteration, implicit IRI construction
+or explicit-base integer parsing. Two tests restored state into an
+already constructed literal. The prototype retained lexical `int()` and
+`float()` conversions. Library type checking passed, with 13 errors in
+tests and an example. The partial alternative wrapping all three terms
+still had collection errors and 234 library type errors. Its migration
+cost remains an open question.
+
+With read-only slots, a million distinct French labels used 146.1 MiB
+against 207.9 MiB for the current class. Construction took 1.66 seconds
+against 1.44 seconds. Hashing took 220 ms against 229 ms. These are
+medians of three fresh CPython 3.14.0 processes on the same list workload.
+
+Two pySHACL constraints distinguished valid and invalid data. Oxrdflib
+needed an adapter that passed lexical text and metadata separately to
+write, reopen and look up four triples. The RDF 1.2 draft snapshots
+`68621769` and `b26e28ed` were tested separately. All 41 triple-term
+core tests passed. Directional
+literals passed 53 of 54 tests, with the same state restoration issue.
+
+Treat pickle compatibility as a separate decision. The existing state
+mutator could change the language of a key in a dictionary and make the
+original entry unreachable. Passing `normalize=False` in the reduction
+preserved the spelling of new typed literals but changed their stored
+keys. Reading without normalisation preserved all four sampled keys and
+spellings. Verify a migration path for old data before changing defaults.
+Keep live term identity stable throughout.
+
 ## Consequences and acceptance checks
 
 Preserving lexical forms can increase graph counts and change exact joins.
@@ -182,9 +244,10 @@ pickle and an actual reopened [Store](20261206-store-interface.md).
 Verify that equal terms have the same persistent key even when the language
 tag casing differs. Document how older pickles and persisted keys are read.
 
-Before accepting the inheritance change, exercise namespace expansion,
-IRI paths, serializers, a third-party store and a downstream validator
-against both representations. Compare peak memory, construction and lookup
-on the same large graph. Publish the source changes required of users.
+Before accepting the inheritance change, resolve the remaining tests and
+type errors, and exercise directional literals inside nested triple terms.
+Check representative third-party subclasses and real store upgrades.
+Compare peak memory, construction and lookup on the same large graph.
+Publish the source changes required of users and plugin authors.
 If the migration cost outweighs the safety benefit for v8, retain the
 string subclasses and ship the lexical and structural changes independently.
