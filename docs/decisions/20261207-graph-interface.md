@@ -1,0 +1,112 @@
+# The Graph interface in RDFLib 8
+
+!!! note "Status"
+    Proposed on 7 December 2026. Examples describe the proposed interface.
+
+## Context
+
+A caller passes a named graph to a function that takes a `Graph`.
+The function should be able to add triples, follow paths and replace a
+value without knowing whether any other graphs exist in the store.
+
+Today a dataset can be passed anywhere a graph is expected, even though
+iterating it yields quads. A graph view can also expose its entire store
+to a plugin. For example, the [N-Quads parser](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/plugins/parsers/nquads.py#L75-L94)
+can replace the default graph of a temporary dataset and remove the
+original from shared storage. Parsing through a named view can therefore
+erase unrelated statements.
+
+## Proposed decision
+
+A `Graph` is a mutable view of one set of asserted triples. Preserve
+ordinary construction, iteration, membership, tuple patterns, slicing,
+projections, property paths and fluent mutation. A
+[Dataset](20261206-dataset-interface.md) provides live views and owns
+graph creation and removal. It has its own interface and does not inherit
+from `Graph`.
+
+```python
+from rdflib import Dataset, Literal, Namespace
+
+ex = Namespace("https://example.org/")
+ds = Dataset()
+alice = (ex.alice, ex.name, Literal("Alice"))
+ds.default_graph.add(alice)
+team = ds.create_graph(ex.team)
+team.add_many([alice, (ex.bob, ex.name, Literal("Bob"))])
+team.remove((None, ex.name, None))
+
+assert len(team) == 0
+assert ds.has_graph(ex.team)
+assert alice in ds.default_graph
+```
+
+### Keep operations within the selected graph
+
+- `add_many(triples)` consumes a triple iterable and supplies the receiving
+  graph to the bulk writer. Use the same path for `+=`. Deprecate the
+  graph-level `addN` quad filter. Callers with mixed input must explicitly
+  select their triples or send quads to a Dataset.
+- Validate a complete `set((s, p, o))` before removing old values. Reject
+  an invalid replacement without mutation, including under optimised
+  Python. Document separately whether a backend failure can interrupt
+  a multi-step write. Streaming batches may retain a successful prefix.
+- Reads, uniqueness errors and diagnostic output must stay within the
+  graph. A lookup that finds two local answers needs no scan of siblings.
+- Send dedicated dataset syntaxes such as N-Quads and TriG to Dataset
+  for parsing. For formats such as JSON-LD that can express either shape,
+  restrict the parser to a graph sink and reject named graph output.
+  No plugin may redirect a graph write to a sibling. A graph serialization
+  includes only its own triples.
+- An ordinary [SPARQL](20261207-sparql-processor.md) call on a graph sees
+  that graph as its initial default. It cannot reach sibling graphs by
+  knowing their names. Use Dataset for multi-graph operations. External
+  resolution requires a separate policy.
+- The union view provides the read operations, including paths and graph
+  serialization. Reject mutations before any effect. Store lifecycle
+  operations such as committing a shared transaction have wider scope.
+  Document that ownership separately from triple operations.
+
+### Distinguish a handle from its contents
+
+For `g == h` and hashing, use the same Store instance and the same
+effective graph selector, including asserted versus quoted role. Two
+wrappers over the same graph compare equal. Separate stores can use the
+same IRI without colliding. A store that has only one graph has one
+effective selector. Comparing handles never performs a network request.
+Changing the contents leaves the hash stable.
+
+Use `set(g) == set(h)` for exact triple equality on small graphs. Use
+`g.isomorphic(h)` to allow blank-node renaming. Share one implementation
+with `rdflib.compare.isomorphic` and apply one mapping across ordinary
+and nested [RDF terms](20261207-rdf-term-model.md). A change of predicate
+cannot be explained by renaming a blank node. This distinction follows
+the concept of [graph isomorphism](https://www.w3.org/TR/rdf11-concepts/#graph-isomorphism).
+Python handle equality remains a library design choice.
+
+## Alternatives and consequences
+
+Keeping inheritance preserves existing type checks but lets a well-typed
+triple consumer receive four values. A single collection of statements
+with optional graph names moves that choice into every triple loop.
+Separate interfaces make existing graph code predictable at the cost of
+migrating plugins and dataset consumers.
+
+Identifier-only equality is cheap but conflates graphs in different stores.
+Content-based equality can scan remote data and makes mutable graphs
+difficult dictionary keys. Applications that group by name should key on
+the identifier explicitly. Callers passing a Dataset to a graph algorithm
+should choose its default, a named view or the read-only union.
+
+## Acceptance checks
+
+Run the example with independent handles for the same name. Verify
+bulk insertion with equal but separately constructed IRIs, isolation
+after an invalid replacement, and unchanged sibling data after rejected
+input. Exercise quoted formulas separately. Check that two independent
+stores with the same graph name compare unequal and that changing a
+predicate in a blank-node graph makes isomorphism fail.
+
+Before acceptance, settle whether mixed-format graph parsing should stage
+the entire document before publishing any triples. The minimum guarantee
+here is that it can never write outside the receiving graph.

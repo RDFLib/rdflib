@@ -1,0 +1,110 @@
+# The RDF term model in RDFLib 8
+
+!!! note "Status"
+    Proposed on 7 December 2026. Whether to remove Python string inheritance
+    in v8 remains open. The term identity rules can be reviewed independently.
+
+## Context
+
+A catalogue imports two integer literals, `"01"^^xsd:integer` and
+`"1"^^xsd:integer`, for the same subject and predicate. A numeric filter
+should match both. An exact lookup should distinguish the two spellings.
+Today the default constructor can collapse them before the store sees them.
+Even with normalisation disabled, a Turtle parser can turn numeric tokens
+into Python numbers first. Loading a pickle can also change a preserved
+lexical form.
+
+A second problem arises when an application hands RDF terms to ordinary
+Python code. This example runs against the existing term classes.
+
+```python
+import json
+from rdflib import Literal
+
+fr = Literal("chat", lang="fr")
+en = Literal("chat", lang="en")
+labels = {fr: 1, en: 2}
+assert fr != en and len(labels) == 2
+assert json.loads(json.dumps(labels)) == {"chat": 2}
+```
+
+Both keys are instances of `str`. The encoder emits the same member name
+twice. Even for values, providing a custom `default` callback cannot
+intercept these terms because the encoder already accepts them as strings.
+This is a generic [Python JSON](https://docs.python.org/3/library/json.html)
+example. RDF-aware encoders can preserve both language tags.
+
+## Proposed decision
+
+Use RDF term identity for Python equality and hashing, graph membership,
+persistent lookup, compatible bindings and SPARQL `sameTerm`. Keep
+datatype interpretation and SPARQL value comparison separate. Follow
+[RDF 1.1 Concepts](https://www.w3.org/TR/rdf11-concepts/#section-Graph-Literal),
+the [RDF 1.2 Concepts draft](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/)
+and the selected [SPARQL language version](20261207-version-support.md).
+
+- Preserve the decoded lexical form of text input by default. Preserve
+  signs and leading zeros in numeric tokens. Escapes in a file need not
+  survive verbatim. A Python value such as an integer has no input spelling,
+  so its converter supplies one. Keep explicit normalisation available.
+- A literal's identity includes lexical form, datatype, case-insensitive
+  language tag and base direction. An ill-typed lexical form must never turn
+  into a valid fallback value. An IRI, a blank node and a literal remain
+  distinct even when their text matches.
+- Preserve the familiar constructors, namespace access and graph tuples.
+  Introduce a keyword-only direction on language-tagged literals and an
+  immutable, structural `TripleTerm`. In standard RDF 1.2 a triple term may
+  occur as an object, including recursively. A term carries no assertion.
+  Keep variables, paths, graph selectors and N3 formulas out of the set of
+  standard RDF term kinds.
+
+For example, the proposed interface records a claim without asserting
+the embedded statement.
+
+```python
+from rdflib import Graph, Literal, Namespace, TripleTerm
+
+ex = Namespace("https://example.org/")
+label = Literal("مرحبا", lang="ar", direction="rtl")
+claim = TripleTerm(ex.page, ex.title, label)
+g = Graph()
+g.add((ex.record, ex.describes, claim))
+assert (ex.page, ex.title, label) not in g
+```
+
+## Open decision on string inheritance
+
+**Preferred direction for v8.** Give `URIRef`, `BNode` and `Literal`
+immutable objects that hold text explicitly. Retain `str(term)` for text,
+`term.n3()` for RDF syntax and `literal.toPython()` for value conversion.
+A term passed to a string-only function should require a deliberate choice.
+The common RDF term type can then describe structural triple terms as well.
+Review `Variable` separately because it also derives from
+[`Identifier`](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/term.py#L139-L168).
+
+| Option | Benefit | Cost |
+|---|---|---|
+| Remove string inheritance throughout the three existing RDF term classes | Type checkers can flag accidental text conversion. Generic JSON encoding fails visibly. | Callers must adapt string operations, annotations, custom subclasses and some codecs. |
+| Keep the existing string subclasses and add a separate triple term | Preserves established Python integrations. All the identity rules above remain achievable. | String operations can discard term kind and metadata. Generic code cannot assume all RDF terms are strings once triple terms exist. |
+| Change only literals | Protects language, direction and datatype while preserving common IRI workflows. | Blank nodes and IRIs still collapse to text in generic encoders. Callers have to learn different conversion rules. |
+
+The migration is wider than replacing a few method calls. For example,
+`re.search(pattern, iri)` becomes `re.search(pattern, str(iri))`.
+`",".join(terms)` becomes `",".join(map(str, terms))` when plain text is
+intended. To preserve RDF values in JSON, use structured records with
+explicit term kinds. Automatic string conversion would recreate the loss.
+
+## Consequences and acceptance checks
+
+Preserving lexical forms can increase graph counts and change exact joins.
+Test both spellings above through parsing, graph lookup, SPARQL, output,
+pickle and an actual reopened [Store](20261206-store-interface.md).
+Verify that equal terms have the same persistent key even when the language
+tag casing differs. Document how older pickles and persisted keys are read.
+
+Before accepting the inheritance change, exercise namespace expansion,
+IRI paths, serializers, a third-party store and a downstream validator
+against both representations. Compare peak memory, construction and lookup
+on the same large graph. Publish the source changes required of users.
+If the migration cost outweighs the safety benefit for v8, retain the
+string subclasses and ship the lexical and structural changes independently.

@@ -1,0 +1,124 @@
+# The SPARQL processor in RDFLib 8
+
+!!! note "Status"
+    Proposed on 7 December 2026. The processor contract covers local
+    execution and requests delegated to stores.
+
+## Context
+
+A dataset contains the same statement in its default graph and a named
+graph. A user runs `CLEAR DEFAULT`. On the current Memory store, the
+named copy can disappear as well. The
+[query context](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/plugins/sparql/sparql.py#L256-L288)
+can select the whole dataset as the active graph. The
+[update evaluator](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/plugins/sparql/update.py#L43-L105)
+then clears through that object. A global read preference has changed
+the destination of a write.
+
+A prepared operation also outlives any one execution. Reusing it must
+never carry bindings, generated blank nodes, mutable expression state
+or the evaluation clock from one call to another.
+
+## Proposed decision
+
+Keep the Python processor, `Graph.query`, `Dataset.query`, their update
+counterparts, `prepareQuery`, `prepareUpdate` and the existing result
+entry points. Separate preparation, execution and store selection behind
+these calls.
+
+### Resolve the read dataset and the write destinations independently
+
+Use the [Dataset](20261206-dataset-interface.md) preference and its
+per-call override to select the initial default for matching. Keep named
+graphs available for `GRAPH`. Respect explicit query datasets and the
+different roles of `WITH` and `USING` in updates. For a single
+[Graph](20261207-graph-interface.md), supply that graph as the default
+without implicitly exposing its store's other graphs.
+
+```python
+from rdflib import Dataset, Namespace
+
+ex = Namespace("https://example.org/")
+ds = Dataset()
+team = ds.create_graph(ex.team)
+t = (ex.alice, ex.knows, ex.bob)
+team.add(t)
+
+ds.update(
+    "INSERT { ?s ?p ?o } WHERE { ?s ?p ?o }",
+    default_union=True,
+)
+assert t in ds.default_graph
+ds.update("CLEAR DEFAULT", default_union=True)
+assert t not in ds.default_graph and t in team
+```
+
+Resolve explicit graph targets for each solution. An unbound variable
+must never become a wildcard removal. Evaluate a modifying operation's
+`WHERE` once against the state before the operation. Apply all deletes
+before inserting the new statements. Preserve the effects of completed
+operations for later operations in a request. Document the store's
+transaction guarantees and the handling of uncertain remote outcomes.
+
+### Give each execution fresh state
+
+Preparation captures source, base, resolved prefixes, the selected
+[language version](20261207-version-support.md) and a reusable plan.
+Keep the plan read-only during execution. Give each call its own
+bindings, active graph, clock, blank-node allocations, extension settings
+and resource permissions. In particular, every `NOW()` in one query
+uses the same instant. Executing a prepared `INSERT DATA` twice allocates
+fresh blank nodes on the second call.
+
+Preserve solution multiplicity through joins and projections unless the
+algebra calls for deduplication. A solution with no bound variables is
+still one solution. Iteration, length and result writers must agree.
+Keep [RDF term identity](20261207-rdf-term-model.md) distinct from
+SPARQL value operations, including inside nested patterns.
+
+### Choose an executor before side effects
+
+A native [Store](20261206-store-interface.md) can execute a request
+when it can honour the language, dataset, bindings, permissions and
+result contract. Otherwise use local evaluation over suitable store
+operations, or report the limitation. An explicit request for a particular
+executor should fail if it cannot be honoured. A late exception from an
+executor is never permission to replay a potentially completed update.
+
+For local evaluation, propose explicit permission for indirect file and
+network reads through dataset resolution, `LOAD` or `SERVICE`. Looking up
+a registered empty graph should not fetch its name. Keep permission to
+contact a chosen endpoint separate from permission to retrieve arbitrary
+resources named by a query. Delegation needs a documented trust policy
+because RDFLib cannot enforce the remote service's internal actions.
+
+## Alternatives and consequences
+
+Fixing individual evaluator bugs is worthwhile immediately. The existing
+dispatch and global settings would still leave the meaning of calls
+dependent on unrelated code. Replacing the Python engine would impose a
+larger migration on extension authors and would still require consistent
+scope, term and result handling.
+
+Introduce execution-local state behind the current entry points. Adapt
+existing processors and extensions incrementally. A typed, immutable
+algebra is a candidate implementation. Benchmark preparation, first row,
+completion and memory before committing to a full rewrite. The proposed
+external access default affects existing federation users and warrants a
+separate review of resource access across RDFLib.
+
+## Acceptance checks
+
+Run the example against local and delegated execution with both instance
+preferences. Include missing and empty graphs, a two-row duplicate join,
+one empty solution, overlapping delete and insert sets, repeated prepared
+updates and concurrent calls. Inject an error after a remote write and
+verify a single attempt. Denied resource access must issue no request.
+
+Run the [SPARQL 1.1 Query](https://www.w3.org/TR/sparql11-query/) and
+[Update](https://www.w3.org/TR/sparql11-update/) suites alongside public
+calls with shipped defaults. The [current test harness](https://github.com/RDFLib/rdflib/blob/3b32b155/test/utils/sparql_checker.py#L274-L285)
+changes global flags. Track the [1.2 Query](https://www.w3.org/TR/2026/WD-sparql12-query-20261201/)
+and [Update](https://www.w3.org/TR/2026/WD-sparql12-update-20261125/)
+drafts separately, including triple patterns, directional literals,
+graph names and graph management.

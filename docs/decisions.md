@@ -32,6 +32,10 @@ For questions about decision records please reach out to the RDFLib maintainers 
 
 ## Decisions list
 
+- [The RDF term model in RDFLib 8](decisions/20261207-rdf-term-model.md) (proposed)
+- [The Graph interface in RDFLib 8](decisions/20261207-graph-interface.md) (proposed)
+- [The SPARQL processor in RDFLib 8](decisions/20261207-sparql-processor.md) (proposed)
+- [RDF and SPARQL version support in RDFLib 8](decisions/20261207-version-support.md) (proposed)
 - [The Dataset interface in RDFLib 8](decisions/20261206-dataset-interface.md) (proposed)
 - [A dataset-aware Store interface for RDFLib 8](decisions/20261206-store-interface.md) (proposed)
 - [Default branch](decisions/20220826-default_branch.md)
