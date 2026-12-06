@@ -8,6 +8,8 @@ Open [the interactive report](report.html) locally to compare all measurements. 
 
 See the [Literal and BNode follow-up](literal_bnode/README.md) for separate inheritance decisions, compatibility probes and a mixed N-Quads workload.
 
+The [inheritance follow-up](hierarchy/README.md) tests the mixed class hierarchy, downstream packages, draft RDF 1.2 terms and persistence.
+
 ## Observations
 
 Each figure is the median of three fresh CPython 3.14.0 processes on Linux x86-64 with the GIL enabled. Memory is the increase in private dirty pages after collection with the graph or list still live. Times are process CPU seconds. The two columns for each metric compare stock RDFLib with a 4,096-entry least-recently-used cache of the same `URIRef` class.

@@ -1,0 +1,929 @@
+{
+  "python": "3.14.0",
+  "base": "3b32b155e914cab24879b6a2ffc5bb58147fcf25",
+  "stock": {
+    "probe": {
+      "adapted_store": true,
+      "equality": true,
+      "identifier_json": {
+        "urn:chat": 2
+      },
+      "json-ld": true,
+      "key_canonical": "c43456c53b241c313a06599eeedb4f5a570b7d19d84563781a9bc5b48a884b6b",
+      "key_lang": "b07435ff042c2a3ff2332424913d960fae699d4f19d94d5832681d3e85109c2a",
+      "key_noncanonical": "3adc04008e218c28ce0e4a6dd844860c262a2a7b20d729e70118cfc31663935e",
+      "key_plain": "732616480430e81bc2acdbacde87da4820f24f47fb34ad7b00acdfdc3bf191bd",
+      "literal_json": {
+        "chat": 2
+      },
+      "literal_mro": [
+        "Literal",
+        "Identifier",
+        "Node",
+        "ABC",
+        "str",
+        "object"
+      ],
+      "literal_slot": "allowed",
+      "nt": true,
+      "path": true,
+      "pickle_lexical": "1",
+      "query": [
+        [
+          "01",
+          false,
+          true
+        ],
+        [
+          "1",
+          true,
+          true
+        ]
+      ],
+      "shacl_count": [
+        [
+          true,
+          0
+        ],
+        [
+          false,
+          1
+        ]
+      ],
+      "shacl_regex": [
+        [
+          true,
+          0
+        ],
+        [
+          false,
+          1
+        ]
+      ],
+      "store": true,
+      "str": {
+        "BNode": true,
+        "IdentifiedNode": true,
+        "Identifier": true,
+        "Literal": true,
+        "Node": false,
+        "URIRef": true,
+        "Variable": true
+      },
+      "term_order": [
+        "BNode",
+        "Variable",
+        "URIRef",
+        "Literal"
+      ],
+      "trig": true,
+      "turtle": true,
+      "xml": true
+    },
+    "persistence": {
+      "existing": {
+        "integer": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "lang": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "padded": {
+          "old_key_reads_exactly": false,
+          "pickle_exact": false,
+          "same_key": true
+        },
+        "plain": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        }
+      },
+      "explicit_false_for_typed": {
+        "integer": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": false
+        },
+        "lang": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "padded": {
+          "old_key_reads_exactly": false,
+          "pickle_exact": true,
+          "same_key": false
+        },
+        "plain": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        }
+      },
+      "reader_normalization_off": {
+        "integer": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "lang": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "padded": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "plain": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        }
+      },
+      "state": {
+        "language": "en",
+        "original_found": false
+      }
+    },
+    "library": {
+      "summary": "Success: no issues found in 136 source files",
+      "diagnostics": []
+    },
+    "repository": {
+      "summary": "Success: no issues found in 559 source files",
+      "diagnostics": []
+    },
+    "tests": {
+      "summary": "9170 passed, 1680 skipped, 1016 deselected, 299 xfailed, 12 xpassed, 14324 warnings in 52.41s",
+      "failures": []
+    }
+  },
+  "refined": {
+    "probe": {
+      "adapted_store": true,
+      "equality": true,
+      "identifier_json": {
+        "urn:chat": 2
+      },
+      "json-ld": true,
+      "key_canonical": "c43456c53b241c313a06599eeedb4f5a570b7d19d84563781a9bc5b48a884b6b",
+      "key_lang": "b07435ff042c2a3ff2332424913d960fae699d4f19d94d5832681d3e85109c2a",
+      "key_noncanonical": "3adc04008e218c28ce0e4a6dd844860c262a2a7b20d729e70118cfc31663935e",
+      "key_plain": "732616480430e81bc2acdbacde87da4820f24f47fb34ad7b00acdfdc3bf191bd",
+      "literal_json": {
+        "error": "TypeError",
+        "message": "keys must be str, int, float, bool or None, not Literal"
+      },
+      "literal_mro": [
+        "Literal",
+        "Identifier",
+        "Node",
+        "ABC",
+        "object"
+      ],
+      "literal_slot": "blocked",
+      "nt": true,
+      "path": true,
+      "pickle_lexical": "1",
+      "query": [
+        [
+          "01",
+          false,
+          true
+        ],
+        [
+          "1",
+          true,
+          true
+        ]
+      ],
+      "shacl_count": [
+        [
+          true,
+          0
+        ],
+        [
+          false,
+          1
+        ]
+      ],
+      "shacl_regex": [
+        [
+          true,
+          0
+        ],
+        [
+          false,
+          1
+        ]
+      ],
+      "store": {
+        "error": "TypeError",
+        "message": "'Literal' object is not an instance of 'str'"
+      },
+      "str": {
+        "BNode": true,
+        "IdentifiedNode": true,
+        "Identifier": false,
+        "Literal": false,
+        "Node": false,
+        "URIRef": true,
+        "Variable": true
+      },
+      "term_order": [
+        "BNode",
+        "Variable",
+        "URIRef",
+        "Literal"
+      ],
+      "trig": true,
+      "turtle": true,
+      "xml": true
+    },
+    "persistence": {
+      "existing": {
+        "integer": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "lang": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "padded": {
+          "old_key_reads_exactly": false,
+          "pickle_exact": false,
+          "same_key": true
+        },
+        "plain": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        }
+      },
+      "explicit_false_for_typed": {
+        "integer": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": false
+        },
+        "lang": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "padded": {
+          "old_key_reads_exactly": false,
+          "pickle_exact": true,
+          "same_key": false
+        },
+        "plain": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        }
+      },
+      "reader_normalization_off": {
+        "integer": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "lang": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "padded": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "plain": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        }
+      },
+      "state": "blocked"
+    },
+    "library": {
+      "summary": "Success: no issues found in 136 source files",
+      "diagnostics": []
+    },
+    "repository": {
+      "summary": "Found 13 errors in 7 files (checked 559 source files)",
+      "diagnostics": [
+        "examples/sparqlstore_example.py:58: error: No overload variant of \"int\" matches argument type \"Identifier\"  [call-overload]",
+        "examples/sparqlstore_example.py:70: error: No overload variant of \"int\" matches argument type \"Identifier\"  [call-overload]",
+        "test/test_store/test_store_berkeleydb.py:94: error: No overload variant of \"int\" matches argument type \"Identifier\"  [call-overload]",
+        "test/test_store/test_store_berkeleydb.py:154: error: No overload variant of \"int\" matches argument type \"Identifier\"  [call-overload]",
+        "test/test_sparql/test_slice_bounds.py:16: error: No overload variant of \"int\" matches argument type \"Identifier\"  [call-overload]",
+        "test/test_w3c_spec/test_n3_w3c.py:27: error: Argument 1 to \"split_uri\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "test/test_w3c_spec/test_n3_w3c.py:29: error: Argument 1 to \"parse\" of \"Graph\" has incompatible type \"Identifier\"; expected \"IO[bytes] | TextIO | InputSource | str | bytes | PurePath | None\"  [arg-type]",
+        "test/test_w3c_spec/test_n3_w3c.py:36: error: Argument 1 to \"parse\" of \"Graph\" has incompatible type \"Identifier\"; expected \"IO[bytes] | TextIO | InputSource | str | bytes | PurePath | None\"  [arg-type]",
+        "test/data/suites/trix/test_trix.py:25: error: Argument 1 to \"split_uri\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "test/data/suites/trix/test_trix.py:27: error: Argument 1 to \"parse\" of \"ConjunctiveGraph\" has incompatible type \"Identifier\"; expected \"IO[bytes] | TextIO | InputSource | str | bytes | PurePath | None\"  [arg-type]",
+        "test/data/suites/trix/test_trix.py:36: error: Argument 1 to \"parse\" of \"ConjunctiveGraph\" has incompatible type \"Identifier\"; expected \"IO[bytes] | TextIO | InputSource | str | bytes | PurePath | None\"  [arg-type]",
+        "test/test_namespace/test_namespace.py:291: error: Argument 1 to \"expand_curie\" of \"NamespaceManager\" has incompatible type \"Literal\"; expected \"str\"  [arg-type]",
+        "test/test_literal/test_literal.py:768: error: Argument \"datatype\" to \"Literal\" has incompatible type \"Literal\"; expected \"str | None\"  [arg-type]"
+      ]
+    },
+    "tests": {
+      "summary": "5 failed, 9165 passed, 1680 skipped, 1016 deselected, 299 xfailed, 12 xpassed, 14324 warnings in 51.97s",
+      "failures": [
+        "FAILED test/test_extras/test_infixowl/test_individual.py::test_infixowl_individual_label",
+        "FAILED test/test_extras/test_infixowl/test_ontology.py::test_ontology_instantiation_exists_in_graph",
+        "FAILED test/test_literal/test_hex_binary.py::TestHexBinaryCase::test_int - Ty...",
+        "FAILED test/test_literal/test_literal_datatype.py::test_the_state_of_a_literal_restores_its_implied_datatype[literal0]",
+        "FAILED test/test_literal/test_literal_datatype.py::test_the_state_of_a_literal_restores_its_implied_datatype[literal1]"
+      ]
+    }
+  },
+  "uniform": {
+    "probe": {
+      "adapted_store": true,
+      "equality": true,
+      "identifier_json": {
+        "error": "TypeError",
+        "message": "keys must be str, int, float, bool or None, not URIRef"
+      },
+      "json-ld": {
+        "error": "TypeError",
+        "message": "Object of type URIRef is not JSON serializable"
+      },
+      "key_canonical": "c43456c53b241c313a06599eeedb4f5a570b7d19d84563781a9bc5b48a884b6b",
+      "key_lang": "b07435ff042c2a3ff2332424913d960fae699d4f19d94d5832681d3e85109c2a",
+      "key_noncanonical": "3adc04008e218c28ce0e4a6dd844860c262a2a7b20d729e70118cfc31663935e",
+      "key_plain": "732616480430e81bc2acdbacde87da4820f24f47fb34ad7b00acdfdc3bf191bd",
+      "literal_json": {
+        "error": "TypeError",
+        "message": "keys must be str, int, float, bool or None, not Literal"
+      },
+      "literal_mro": [
+        "Literal",
+        "Identifier",
+        "Node",
+        "ABC",
+        "object"
+      ],
+      "literal_slot": "blocked",
+      "nt": true,
+      "path": true,
+      "pickle_lexical": "1",
+      "query": [
+        [
+          "01",
+          false,
+          true
+        ],
+        [
+          "1",
+          true,
+          true
+        ]
+      ],
+      "shacl_count": [
+        [
+          true,
+          0
+        ],
+        [
+          false,
+          1
+        ]
+      ],
+      "shacl_regex": [
+        [
+          true,
+          0
+        ],
+        [
+          false,
+          1
+        ]
+      ],
+      "store": {
+        "error": "TypeError",
+        "message": "'BNode' object is not an instance of 'str'"
+      },
+      "str": {
+        "BNode": false,
+        "IdentifiedNode": false,
+        "Identifier": false,
+        "Literal": false,
+        "Node": false,
+        "URIRef": false,
+        "Variable": true
+      },
+      "term_order": [
+        "BNode",
+        "Variable",
+        "URIRef",
+        "Literal"
+      ],
+      "trig": true,
+      "turtle": true,
+      "xml": {
+        "error": "AttributeError",
+        "message": "'URIRef' object has no attribute 'replace'"
+      }
+    },
+    "persistence": {
+      "existing": {
+        "integer": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "lang": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "padded": {
+          "old_key_reads_exactly": false,
+          "pickle_exact": false,
+          "same_key": true
+        },
+        "plain": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        }
+      },
+      "explicit_false_for_typed": {
+        "integer": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": false
+        },
+        "lang": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "padded": {
+          "old_key_reads_exactly": false,
+          "pickle_exact": true,
+          "same_key": false
+        },
+        "plain": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        }
+      },
+      "reader_normalization_off": {
+        "integer": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "lang": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "padded": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        },
+        "plain": {
+          "old_key_reads_exactly": true,
+          "pickle_exact": true,
+          "same_key": true
+        }
+      },
+      "state": "blocked"
+    },
+    "library": {
+      "summary": "Found 234 errors in 33 files (checked 136 source files)",
+      "diagnostics": [
+        "rdflib/util.py:285: error: Argument 1 to \"Namespace\" has incompatible type \"URIRef\"; expected \"str | bytes\"  [arg-type]",
+        "rdflib/term.py:336: error: Argument 1 to \"normalizeUri\" of \"NamespaceManager\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/term.py:685: error: Argument 1 to \"URIRef\" has incompatible type \"URIRef | str\"; expected \"str\"  [arg-type]",
+        "rdflib/term.py:721: error: Argument 1 to \"URIRef\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/term.py:726: error: Argument 2 to \"_castPythonToLiteral\" has incompatible type \"URIRef | None\"; expected \"str | None\"  [arg-type]",
+        "rdflib/term.py:733: error: Argument 2 to \"_castPythonToLiteral\" has incompatible type \"URIRef | None\"; expected \"str | None\"  [arg-type]",
+        "rdflib/term.py:735: error: Incompatible types in assignment (expression has type \"URIRef | None\", variable has type \"str | None\")  [assignment]",
+        "rdflib/term.py:737: error: Incompatible types in assignment (expression has type \"object\", variable has type \"URIRef | str | None\")  [assignment]",
+        "rdflib/term.py:839: error: Incompatible return value type (got \"tuple[type[Literal], tuple[str, str | None, URIRef | None]]\", expected \"tuple[type[Literal], tuple[str, str | None, str | None]]\")  [return-value]",
+        "rdflib/term.py:845: error: Dict entry 1 has incompatible type \"str\": \"URIRef | None\"; expected \"str\": \"str | None\"  [dict-item]",
+        "rdflib/term.py:1644: error: Argument \"qname_callback\" to \"_literal_n3\" of \"Literal\" has incompatible type \"Callable[[str], str]\"; expected \"Callable[[URIRef], str | None] | None\"  [arg-type]",
+        "rdflib/term.py:2222: error: List item 1 has incompatible type \"tuple[type[float], tuple[Callable[[float], str], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2223: error: List item 2 has incompatible type \"tuple[type[bool], tuple[Callable[[Any], str], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2224: error: List item 3 has incompatible type \"tuple[type[int], tuple[None, URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2225: error: List item 4 has incompatible type \"tuple[type[int], tuple[None, URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2226: error: List item 5 has incompatible type \"tuple[type[Decimal], tuple[Callable[[Any], str], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2227: error: List item 6 has incompatible type \"tuple[type[datetime], tuple[Callable[[Any], Any], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2228: error: List item 7 has incompatible type \"tuple[type[date], tuple[Callable[[Any], Any], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2229: error: List item 8 has incompatible type \"tuple[type[time], tuple[Callable[[Any], Any], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2230: error: List item 9 has incompatible type \"tuple[type[Duration], tuple[Callable[[Any], str], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2231: error: List item 10 has incompatible type \"tuple[type[timedelta], tuple[Callable[[Any], str], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2232: error: List item 11 has incompatible type \"tuple[type[Document], tuple[Callable[[Document | DocumentFragment], bytes], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2233: error: List item 12 has incompatible type \"tuple[type[Fraction], tuple[None, URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [list-item]",
+        "rdflib/term.py:2245: error: Argument 1 to \"append\" of \"list\" has incompatible type \"tuple[type[DocumentFragment], tuple[Callable[[DocumentFragment], bytes], URIRef]]\"; expected \"tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]\"  [arg-type]",
+        "rdflib/term.py:2253: error: List item 0 has incompatible type \"tuple[tuple[type[date], URIRef], Callable[[Any], Any]]\"; expected \"tuple[tuple[type[Any], str], Callable[[Any], str | bytes] | None]\"  [list-item]",
+        "rdflib/term.py:2254: error: List item 1 has incompatible type \"tuple[tuple[type[date], URIRef], Callable[[Any], Any]]\"; expected \"tuple[tuple[type[Any], str], Callable[[Any], str | bytes] | None]\"  [list-item]",
+        "rdflib/term.py:2255: error: List item 2 has incompatible type \"tuple[tuple[type[str], URIRef], Callable[[Buffer, str | bytes, int], bytes]]\"; expected \"tuple[tuple[type[Any], str], Callable[[Any], str | bytes] | None]\"  [list-item]",
+        "rdflib/term.py:2256: error: List item 3 has incompatible type \"tuple[tuple[type[bytes], URIRef], Callable[[Buffer, str | bytes, int], bytes]]\"; expected \"tuple[tuple[type[Any], str], Callable[[Any], str | bytes] | None]\"  [list-item]",
+        "rdflib/term.py:2257: error: List item 4 has incompatible type \"tuple[tuple[type[str], URIRef], Callable[[Buffer, Buffer | None], bytes]]\"; expected \"tuple[tuple[type[Any], str], Callable[[Any], str | bytes] | None]\"  [list-item]",
+        "rdflib/term.py:2258: error: List item 5 has incompatible type \"tuple[tuple[type[bytes], URIRef], Callable[[Buffer, Buffer | None], bytes]]\"; expected \"tuple[tuple[type[Any], str], Callable[[Any], str | bytes] | None]\"  [list-item]",
+        "rdflib/term.py:2265: error: Dict entry 1 has incompatible type \"URIRef\": \"Callable[[str], time]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2266: error: Dict entry 2 has incompatible type \"URIRef\": \"Callable[[str], Any]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2267: error: Dict entry 3 has incompatible type \"URIRef\": \"Callable[[str], datetime]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2268: error: Dict entry 4 has incompatible type \"URIRef\": \"Callable[[str, bool], Duration | timedelta]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2269: error: Dict entry 5 has incompatible type \"URIRef\": \"Callable[[str, bool], Duration | timedelta]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2270: error: Dict entry 6 has incompatible type \"URIRef\": \"Callable[[str, bool], Duration | timedelta]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2271: error: Dict entry 7 has incompatible type \"URIRef\": \"Callable[[str | bytes | Literal], bytes]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2272: error: Dict entry 8 has incompatible type \"URIRef\": \"None\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2273: error: Dict entry 9 has incompatible type \"URIRef\": \"None\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2274: error: Dict entry 10 has incompatible type \"URIRef\": \"None\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2275: error: Dict entry 11 has incompatible type \"URIRef\": \"None\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2276: error: Dict entry 12 has incompatible type \"URIRef\": \"Callable[[str | bytes], bool]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2277: error: Dict entry 13 has incompatible type \"URIRef\": \"type[Decimal]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2278: error: Dict entry 14 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2279: error: Dict entry 15 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2280: error: Dict entry 16 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2281: error: Dict entry 17 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2282: error: Dict entry 18 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2283: error: Dict entry 19 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2284: error: Dict entry 20 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2285: error: Dict entry 21 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2286: error: Dict entry 22 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2287: error: Dict entry 23 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2288: error: Dict entry 24 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2289: error: Dict entry 25 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2290: error: Dict entry 26 has incompatible type \"URIRef\": \"type[int]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2291: error: Dict entry 27 has incompatible type \"URIRef\": \"type[float]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2292: error: Dict entry 28 has incompatible type \"URIRef\": \"type[float]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2293: error: Dict entry 29 has incompatible type \"URIRef\": \"Callable[[str | Buffer, str | Buffer | None, bool], bytes]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2294: error: Dict entry 30 has incompatible type \"URIRef\": \"None\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2295: error: Dict entry 31 has incompatible type \"URIRef\": \"Callable[[str], Document]\"; expected \"str | None\": \"Callable[[str], Any] | None\"  [dict-item]",
+        "rdflib/term.py:2301: error: Invalid index type \"URIRef\" for \"dict[str | None, Callable[[str], Any] | None]\"; expected type \"str | None\"  [index]",
+        "rdflib/term.py:2347: error: Invalid index type \"URIRef | None\" for \"dict[str | None, Callable[[str], Any] | None]\"; expected type \"str | None\"  [index]",
+        "rdflib/plugins/stores/berkeleydb.py:565: error: Unused \"type: ignore\" comment  [unused-ignore]",
+        "rdflib/plugins/stores/berkeleydb.py:565: error: \"URIRef\" has no attribute \"encode\"  [attr-defined]",
+        "rdflib/plugins/stores/berkeleydb.py:593: error: Unused \"type: ignore\" comment  [unused-ignore]",
+        "rdflib/plugins/stores/berkeleydb.py:593: error: \"URIRef\" has no attribute \"encode\"  [attr-defined]",
+        "rdflib/namespace/__init__.py:236: error: Signature of \"__mod__\" incompatible with supertype \"builtins.str\"  [override]",
+        "rdflib/namespace/__init__.py:239: error: Return type \"URIRef\" of \"format\" incompatible with return type \"str\" in supertype \"builtins.str\"  [override]",
+        "rdflib/namespace/__init__.py:347: error: Incompatible return value type (got \"set[URIRef]\", expected \"Iterable[str]\")  [return-value]",
+        "rdflib/namespace/__init__.py:521: error: Argument 1 to \"startswith\" of \"str\" has incompatible type \"URIRef\"; expected \"str | tuple[str, ...]\"  [arg-type]",
+        "rdflib/namespace/__init__.py:591: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str\")  [assignment]",
+        "rdflib/namespace/__init__.py:597: error: Argument 1 to \"prefix\" of \"Store\" has incompatible type \"str\"; expected \"URIRef\"  [arg-type]",
+        "rdflib/namespace/__init__.py:620: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str\")  [assignment]",
+        "rdflib/namespace/__init__.py:621: error: Argument 1 to \"prefix\" of \"Store\" has incompatible type \"str\"; expected \"URIRef\"  [arg-type]",
+        "rdflib/namespace/__init__.py:634: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str\")  [assignment]",
+        "rdflib/namespace/__init__.py:635: error: Argument 1 to \"prefix\" of \"Store\" has incompatible type \"str\"; expected \"URIRef\"  [arg-type]",
+        "rdflib/namespace/__init__.py:649: error: Incompatible types in assignment (expression has type \"tuple[str, str, str]\", target has type \"tuple[str, URIRef, str]\")  [assignment]",
+        "rdflib/namespace/__init__.py:660: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str\")  [assignment]",
+        "rdflib/namespace/__init__.py:689: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str\")  [assignment]",
+        "rdflib/namespace/__init__.py:691: error: Argument 1 to \"prefix\" of \"Store\" has incompatible type \"str\"; expected \"URIRef\"  [arg-type]",
+        "rdflib/namespace/__init__.py:708: error: Incompatible types in assignment (expression has type \"tuple[str, str, str]\", target has type \"tuple[str, URIRef, str]\")  [assignment]",
+        "rdflib/namespace/__init__.py:710: error: Incompatible return value type (got \"tuple[str, URIRef, str]\", expected \"tuple[str, str, str]\")  [return-value]",
+        "rdflib/namespace/__init__.py:785: error: Argument 1 to \"URIRef\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/namespace/__init__.py:802: error: Argument 1 to \"URIRef\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/namespace/__init__.py:824: error: Argument 1 to \"URIRef\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/parser.py:644: error: Argument 1 to \"__init__\" of \"InputSource\" has incompatible type \"URIRef | None\"; expected \"str | None\"  [arg-type]",
+        "rdflib/parser.py:738: error: Argument 1 to \"setSystemId\" of \"InputSource\" has incompatible type \"URIRef\"; expected \"str | None\"  [arg-type]",
+        "rdflib/parser.py:795: error: Argument 1 to \"setPublicId\" of \"InputSource\" has incompatible type \"URIRef | str\"; expected \"str | None\"  [arg-type]",
+        "rdflib/graph.py:1714: error: Incompatible types in assignment (expression has type \"IdentifiedNode\", variable has type \"str\")  [assignment]",
+        "rdflib/graph.py:1716: error: Incompatible types in assignment (expression has type \"IdentifiedNode\", variable has type \"str\")  [assignment]",
+        "rdflib/graph.py:1774: error: Incompatible types in assignment (expression has type \"IdentifiedNode\", variable has type \"str\")  [assignment]",
+        "rdflib/graph.py:1776: error: Incompatible types in assignment (expression has type \"IdentifiedNode\", variable has type \"str\")  [assignment]",
+        "rdflib/graph.py:2002: error: Argument 1 to \"RDFLibGenid\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/graph.py:2004: error: Argument 1 to \"Genid\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/sparql/sparql.py:377: error: Argument 1 to \"get_context\" of \"ConjunctiveGraph\" has incompatible type \"Identifier\"; expected \"IdentifiedNode | str | None\"  [arg-type]",
+        "rdflib/plugins/sparql/sparql.py:445: error: Argument 1 to \"URIRef\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/sparql/sparql.py:460: error: Incompatible return value type (got \"URIRef\", expected \"CompValue | str | None\")  [return-value]",
+        "rdflib/plugins/sparql/sparql.py:463: error: Incompatible return value type (got \"Literal\", expected \"CompValue | str | None\")  [return-value]",
+        "rdflib/plugins/sparql/sparql.py:468: error: Right operand of \"and\" is never evaluated  [unreachable]",
+        "rdflib/plugins/sparql/sparql.py:469: error: Statement is unreachable  [unreachable]",
+        "rdflib/plugins/sparql/operators.py:64: error: Argument 1 to \"absolutize\" of \"Prologue\" has incompatible type \"URIRef\"; expected \"CompValue | str | None\"  [arg-type]",
+        "rdflib/plugins/sparql/operators.py:559: error: Incompatible return value type (got \"URIRef\", expected \"str | None\")  [return-value]",
+        "rdflib/plugins/sparql/evalutils.py:158: error: Argument 1 to \"get\" of \"QueryContext\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/sparql/evalutils.py:159: error: Argument 1 to \"get\" of \"QueryContext\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/sparql/evalutils.py:160: error: Argument 1 to \"get\" of \"QueryContext\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/sparql/algebra.py:135: error: \"Identifier\" has no attribute \"__iter__\" (not iterable)  [attr-defined]",
+        "rdflib/plugins/sparql/algebra.py:152: error: Unused \"type: ignore\" comment  [unused-ignore]",
+        "rdflib/plugins/sparql/algebra.py:152: error: Value of type \"Identifier\" is not indexable  [index]",
+        "rdflib/plugins/sparql/algebra.py:154: error: Value of type \"Identifier\" is not indexable  [index]",
+        "rdflib/plugins/sparql/algebra.py:155: error: Unused \"type: ignore\" comment  [unused-ignore]",
+        "rdflib/plugins/sparql/algebra.py:155: error: \"Identifier\" has no attribute \"__iter__\" (not iterable)  [attr-defined]",
+        "rdflib/plugins/sparql/algebra.py:193: error: Subclass of \"str\" and \"URIRef\" cannot exist: have distinct disjoint bases  [unreachable]",
+        "rdflib/plugins/sparql/algebra.py:195: error: Unused \"type: ignore\" comment  [unused-ignore]",
+        "rdflib/plugins/sparql/algebra.py:195: error: Statement is unreachable  [unreachable]",
+        "rdflib/plugins/sparql/aggregates.py:123: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str | None\")  [assignment]",
+        "rdflib/plugins/sparql/aggregates.py:152: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str | None\")  [assignment]",
+        "rdflib/plugins/sparql/evaluate.py:90: error: Invalid index type \"Identifier\" for \"QueryContext\"; expected type \"str | Path\"  [index]",
+        "rdflib/plugins/sparql/evaluate.py:91: error: Invalid index type \"Identifier\" for \"QueryContext\"; expected type \"str | Path\"  [index]",
+        "rdflib/plugins/sparql/evaluate.py:92: error: Invalid index type \"Identifier\" for \"QueryContext\"; expected type \"str | Path\"  [index]",
+        "rdflib/plugins/sparql/evaluate.py:104: error: Invalid index type \"Identifier\" for \"QueryContext\"; expected type \"str\"  [index]",
+        "rdflib/plugins/sparql/evaluate.py:109: error: Invalid index type \"Identifier\" for \"QueryContext\"; expected type \"str\"  [index]",
+        "rdflib/plugins/sparql/evaluate.py:116: error: Invalid index type \"Identifier\" for \"QueryContext\"; expected type \"str\"  [index]",
+        "rdflib/plugins/sparql/evaluate.py:485: error: Argument 1 to \"absolutize\" of \"Prologue\" has incompatible type \"URIRef\"; expected \"CompValue | str | None\"  [arg-type]",
+        "rdflib/void.py:94: error: Unsupported left operand type for + (\"IdentifiedNode\")  [operator]",
+        "rdflib/void.py:111: error: Unsupported left operand type for + (\"IdentifiedNode\")  [operator]",
+        "rdflib/tools/csv2rdf.py:443: error: Argument 1 to \"URIRef\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/stores/sparqlconnector.py:95: error: Subclass of \"str\" and \"BNode\" cannot exist: have distinct disjoint bases  [unreachable]",
+        "rdflib/plugins/sparql/results/xmlresults.py:280: error: Incompatible types in assignment (expression has type \"URIRef\", target has type \"str\")  [assignment]",
+        "rdflib/plugins/sparql/results/txtresults.py:19: error: Argument 1 to \"normalizeUri\" of \"NamespaceManager\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/sparql/results/txtresults.py:23: error: Argument \"qname_callback\" to \"_literal_n3\" of \"Literal\" has incompatible type \"Callable[[str], str]\"; expected \"Callable[[URIRef], str | None] | None\"  [arg-type]",
+        "rdflib/plugins/serializers/xmlwriter.py:99: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/xmlwriter.py:105: error: Incompatible types in assignment (expression has type \"Iterable[tuple[str, URIRef]]\", variable has type \"Iterable[tuple[str, str]] | None\")  [assignment]",
+        "rdflib/plugins/serializers/xmlwriter.py:109: error: Item \"None\" of \"Iterable[tuple[str, str]] | None\" has no attribute \"__iter__\" (not iterable)  [union-attr]",
+        "rdflib/plugins/serializers/origturtle.py:300: error: Value of type variable \"_StrT\" of \"relativize\" of \"RecursiveSerializer\" cannot be \"URIRef\"  [type-var]",
+        "rdflib/plugins/serializers/origturtle.py:319: error: Argument 1 to \"compute_qname\" of \"Graph\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/hext.py:43: error: \"URIRef\" has no attribute \"encode\"  [attr-defined]",
+        "rdflib/plugins/serializers/hext.py:46: error: \"URIRef\" has no attribute \"encode\"  [attr-defined]",
+        "rdflib/plugins/serializers/hext.py:104: error: Item \"IdentifiedNode\" of \"Graph | IdentifiedNode\" has no attribute \"__iter__\" (not iterable)  [union-attr]",
+        "rdflib/plugins/parsers/ntriples.py:318: error: Argument 1 to \"BNode\" has incompatible type \"BNode\"; expected \"str | None\"  [arg-type]",
+        "rdflib/plugins/parsers/notation3.py:715: error: Value of type \"Identifier | tuple[str, str]\" is not indexable  [index]",
+        "rdflib/plugins/parsers/notation3.py:716: error: Value of type \"Identifier | tuple[str, str]\" is not indexable  [index]",
+        "rdflib/plugins/parsers/notation3.py:1305: error: No overload variant of \"get\" of \"dict\" matches argument types \"URIRef\", \"URIRef\"  [call-overload]",
+        "rdflib/plugins/parsers/notation3.py:1339: error: No overload variant of \"get\" of \"dict\" matches argument types \"URIRef\", \"URIRef\"  [call-overload]",
+        "rdflib/plugins/parsers/notation3.py:1404: error: Invalid index type \"URIRef\" for \"dict[str, Variable]\"; expected type \"str\"  [index]",
+        "rdflib/plugins/parsers/notation3.py:1405: error: Argument 1 to \"newUniversal\" of \"Formula\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/parsers/notation3.py:1407: error: Invalid index type \"URIRef\" for \"dict[str, Variable]\"; expected type \"str\"  [index]",
+        "rdflib/plugins/parsers/notation3.py:1415: error: Invalid index type \"URIRef\" for \"dict[str, Variable]\"; expected type \"str\"  [index]",
+        "rdflib/plugins/parsers/notation3.py:1416: error: Argument 1 to \"newUniversal\" of \"Formula\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/parsers/notation3.py:1418: error: Invalid index type \"URIRef\" for \"dict[str, Variable]\"; expected type \"str\"  [index]",
+        "rdflib/plugins/parsers/notation3.py:1666: error: Incompatible return value type (got \"Identifier\", expected \"str\")  [return-value]",
+        "rdflib/plugins/parsers/notation3.py:1919: error: Argument 2 to \"Graph\" has incompatible type \"Identifier\"; expected \"IdentifiedNode | str | None\"  [arg-type]",
+        "rdflib/plugins/parsers/notation3.py:2026: error: Statement is unreachable  [unreachable]",
+        "rdflib/plugins/parsers/notation3.py:2100: error: Argument \"baseURI\" to \"SinkParser\" has incompatible type \"URIRef\"; expected \"str | None\"  [arg-type]",
+        "rdflib/extras/infixowl.py:535: error: Argument 1 to \"compute_qname\" of \"Graph\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/extras/infixowl.py:1012: error: \"URIRef\" has no attribute \"split\"  [attr-defined]",
+        "rdflib/contrib/rdf4j/client.py:53: error: Item \"IdentifiedNode\" of \"tuple[str] | IdentifiedNode | Iterable[IdentifiedNode]\" has no attribute \"__iter__\" (not iterable)  [union-attr]",
+        "rdflib/plugins/stores/sparqlstore.py:440: error: Argument 1 to \"int\" has incompatible type \"Any | Identifier\"; expected \"str | Buffer | SupportsInt | SupportsIndex | SupportsTrunc\"  [arg-type]",
+        "rdflib/plugins/serializers/trix.py:35: error: Argument 1 to \"push\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/trix.py:56: error: Argument 1 to \"push\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/trix.py:62: error: Argument 1 to \"element\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/trix.py:69: error: Argument 1 to \"push\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/trix.py:72: error: Argument 1 to \"element\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/trix.py:74: error: Argument 1 to \"element\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/trix.py:78: error: Argument 1 to \"element\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/trix.py:84: error: Argument 1 to \"element\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/trix.py:89: error: Argument 1 to \"element\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/turtle.py:152: error: Value of type variable \"_StrT\" of \"relativize\" of \"RecursiveSerializer\" cannot be \"URIRef\"  [type-var]",
+        "rdflib/plugins/serializers/turtle.py:168: error: Argument 1 to \"compute_qname\" of \"Graph\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/parsers/trig.py:167: error: Argument \"baseURI\" to \"TrigSinkParser\" has incompatible type \"URIRef\"; expected \"str | None\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:62: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str\")  [assignment]",
+        "rdflib/plugins/serializers/rdfxml.py:63: error: Incompatible types in \"yield\" (actual type \"tuple[str, str]\", expected type \"tuple[str, URIRef]\")  [misc]",
+        "rdflib/plugins/serializers/rdfxml.py:130: error: Argument 1 to \"quoteattr\" has incompatible type \"str | URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:130: error: Argument 1 to \"relativize\" of \"Serializer\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:150: error: Argument 1 to \"qname_strict\" of \"NamespaceManager\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:171: error: Argument 1 to \"quoteattr\" has incompatible type \"str | URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:171: error: Argument 1 to \"relativize\" of \"Serializer\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:238: error: Argument 1 to \"push\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:273: error: Argument 1 to \"pop\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str | None\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:284: error: Argument 1 to \"push\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:285: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:285: error: Argument 2 to \"attribute\" of \"XMLWriter\" has incompatible type \"str | URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:285: error: Argument 1 to \"relativize\" of \"Serializer\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:286: error: Argument 1 to \"pop\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str | None\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:313: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:313: error: Argument 1 to \"fix\" has incompatible type \"BNode\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:316: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:316: error: Argument 2 to \"attribute\" of \"XMLWriter\" has incompatible type \"str | URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:316: error: Argument 1 to \"relativize\" of \"Serializer\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:330: error: Argument 1 to \"push\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:331: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:331: error: Argument 2 to \"attribute\" of \"XMLWriter\" has incompatible type \"str | URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:331: error: Argument 1 to \"relativize\" of \"Serializer\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:332: error: Argument 1 to \"pop\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str | None\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:340: error: Argument 1 to \"push\" of \"XMLWriter\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:349: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:354: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:354: error: Argument 2 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:362: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:362: error: Argument 1 to \"fix\" has incompatible type \"BNode\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:364: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:364: error: Argument 2 to \"attribute\" of \"XMLWriter\" has incompatible type \"str | URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:364: error: Argument 1 to \"relativize\" of \"Serializer\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:382: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:402: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:402: error: Argument 2 to \"attribute\" of \"XMLWriter\" has incompatible type \"str | URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:402: error: Argument 1 to \"relativize\" of \"Serializer\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:417: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:417: error: Argument 1 to \"fix\" has incompatible type \"BNode\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:420: error: Argument 1 to \"attribute\" of \"XMLWriter\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:420: error: Argument 2 to \"attribute\" of \"XMLWriter\" has incompatible type \"str | URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:420: error: Argument 1 to \"relativize\" of \"Serializer\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/rdfxml.py:422: error: Argument 1 to \"pop\" of \"XMLWriter\" has incompatible type \"Identifier\"; expected \"str | None\"  [arg-type]",
+        "rdflib/plugins/parsers/rdfxml.py:338: error: Invalid index type \"URIRef\" for \"dict[str, int]\"; expected type \"str\"  [index]",
+        "rdflib/plugins/parsers/rdfxml.py:367: error: \"URIRef\" has no attribute \"startswith\"  [attr-defined]",
+        "rdflib/plugins/parsers/rdfxml.py:368: error: Argument 1 has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/parsers/rdfxml.py:384: error: Argument 1 has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/parsers/rdfxml.py:501: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str | None\")  [assignment]",
+        "rdflib/plugins/parsers/rdfxml.py:504: error: \"URIRef\" has no attribute \"startswith\"  [attr-defined]",
+        "rdflib/plugins/parsers/rdfxml.py:505: error: Argument 1 has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/parsers/rdfxml.py:511: error: Argument 1 has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/tools/rdf2dot.py:119: error: Argument 1 to \"compute_qname\" of \"Graph\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/tools/rdf2dot.py:122: error: Incompatible return value type (got \"URIRef\", expected \"str\")  [return-value]",
+        "rdflib/plugins/serializers/jsonld.py:275: error: Argument 1 to \"shrink_iri\" of \"Context\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/jsonld.py:353: error: Argument 1 to \"shrink_iri\" of \"Context\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/jsonld.py:468: error: Argument 1 to \"to_symbol\" of \"Context\" has incompatible type \"IdentifiedNode\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/jsonld.py:484: error: Argument 1 to \"to_symbol\" of \"Context\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/jsonld.py:576: error: Argument 1 to \"shrink_iri\" of \"Context\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/jsonld.py:582: error: Argument 1 to \"to_symbol\" of \"Context\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/jsonld.py:600: error: Argument 1 to \"shrink_iri\" of \"Context\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/serializers/jsonld.py:616: error: Argument 1 to \"to_symbol\" of \"Context\" has incompatible type \"URIRef\"; expected \"str\"  [arg-type]",
+        "rdflib/plugins/parsers/jsonld.py:176: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str | None\")  [assignment]",
+        "rdflib/plugins/parsers/jsonld.py:197: error: Incompatible types in assignment (expression has type \"URIRef\", variable has type \"str | None\")  [assignment]",
+        "rdflib/plugins/parsers/jsonld.py:753: error: Dict entry 0 has incompatible type \"str\": \"URIRef\"; expected \"str\": \"str\"  [dict-item]"
+      ]
+    },
+    "collection": {
+      "summary": "10120/11136 tests collected (1016 deselected), 8 errors in 3.56s",
+      "failures": [
+        "ERROR test/test_parsers/test_swap_n3.py - AttributeError: 'URIRef' object has...",
+        "ERROR test/test_parsers/test_swap_n3.py - AttributeError: 'URIRef' object has...",
+        "ERROR test/test_store/test_store_sparqlstore_query.py - AttributeError: 'URIR...",
+        "ERROR test/test_store/test_store_sparqlstore_query.py - AttributeError: 'URIR...",
+        "ERROR test/test_w3c_spec/test_sparql10_w3c.py - AssertionError: assert False",
+        "ERROR test/test_w3c_spec/test_sparql10_w3c.py - AssertionError: assert False",
+        "ERROR test/test_w3c_spec/test_sparql11_w3c.py - AssertionError: assert False",
+        "ERROR test/test_w3c_spec/test_sparql11_w3c.py - AssertionError: assert False"
+      ]
+    }
+  },
+  "cost": [
+    {
+      "seed": 71,
+      "variant": "stock",
+      "build_ms": 1439.6,
+      "hash_ms": 232.4,
+      "live_mib": 207.93
+    },
+    {
+      "seed": 71,
+      "variant": "refined",
+      "build_ms": 1658.7,
+      "hash_ms": 226.6,
+      "live_mib": 146.11
+    },
+    {
+      "seed": 72,
+      "variant": "stock",
+      "build_ms": 1441.2,
+      "hash_ms": 229.2,
+      "live_mib": 207.93
+    },
+    {
+      "seed": 72,
+      "variant": "refined",
+      "build_ms": 1656.5,
+      "hash_ms": 216.4,
+      "live_mib": 146.12
+    },
+    {
+      "seed": 73,
+      "variant": "stock",
+      "build_ms": 1428.8,
+      "hash_ms": 218.4,
+      "live_mib": 207.93
+    },
+    {
+      "seed": 73,
+      "variant": "refined",
+      "build_ms": 1665.8,
+      "hash_ms": 220.4,
+      "live_mib": 146.12
+    }
+  ],
+  "direction-base": {
+    "commit": "b26e28ed42281047ef6b1f4542a1f3a570f99066",
+    "tests": {
+      "summary": "54 passed, 1 warning in 0.12s",
+      "failures": []
+    }
+  },
+  "direction-mixed": {
+    "commit": "b26e28ed42281047ef6b1f4542a1f3a570f99066",
+    "tests": {
+      "summary": "1 failed, 53 passed, 1 warning in 0.15s",
+      "failures": [
+        "FAILED test/test_literal/test_direction.py::test_old_pickle_state_without_direction_remains_readable"
+      ]
+    }
+  },
+  "triple-base": {
+    "commit": "68621769322590bab86890998fe6761e71728526",
+    "tests": {
+      "summary": "41 passed in 0.11s",
+      "failures": []
+    },
+    "classes": {
+      "URIRef": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "BNode": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "Literal": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "TripleTerm": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "Variable": [
+        true,
+        true,
+        false,
+        true
+      ],
+      "Graph": [
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    "intentional_type_errors": {
+      "summary": "Found 2 errors in 1 file (checked 1 source file)",
+      "diagnostics": [
+        "contract.py:25: error: Argument 1 to \"rdf_syntax\" has incompatible type \"Variable\"; expected \"URIRef | BNode | Literal | TripleTerm\"  [arg-type]",
+        "contract.py:29: error: Argument 1 to \"rdf_syntax\" has incompatible type \"Graph\"; expected \"URIRef | BNode | Literal | TripleTerm\"  [arg-type]"
+      ]
+    }
+  },
+  "triple-mixed": {
+    "commit": "68621769322590bab86890998fe6761e71728526",
+    "tests": {
+      "summary": "41 passed in 0.11s",
+      "failures": []
+    },
+    "classes": {
+      "URIRef": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "BNode": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "Literal": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "TripleTerm": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "Variable": [
+        true,
+        true,
+        false,
+        true
+      ],
+      "Graph": [
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    "intentional_type_errors": {
+      "summary": "Found 4 errors in 1 file (checked 1 source file)",
+      "diagnostics": [
+        "contract.py:21: error: Argument 1 to \"takes_string\" has incompatible type \"Identifier\"; expected \"str\"  [arg-type]",
+        "contract.py:25: error: Argument 1 to \"rdf_syntax\" has incompatible type \"Variable\"; expected \"URIRef | BNode | Literal | TripleTerm\"  [arg-type]",
+        "contract.py:29: error: Argument 1 to \"rdf_syntax\" has incompatible type \"Graph\"; expected \"URIRef | BNode | Literal | TripleTerm\"  [arg-type]",
+        "contract.py:33: error: Argument 1 to \"takes_string\" has incompatible type \"Literal\"; expected \"str\"  [arg-type]"
+      ]
+    }
+  }
+}

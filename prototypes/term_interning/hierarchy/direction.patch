@@ -1,0 +1,226 @@
+--- a/rdflib/term.py
++++ b/rdflib/term.py
+@@ -137,14 +137,11 @@
+     def n3(self, namespace_manager: NamespaceManager | None = None) -> str: ...
+
+
+-class Identifier(Node, str):  # allow Identifiers to be Nodes in the Graph
++class Identifier(Node):  # allow Identifiers to be Nodes in the Graph
+     """See http://www.w3.org/2002/07/rdf-identifer-terminology/
+     regarding choice of terminology."""
+
+     __slots__ = ()
+-
+-    def __new__(cls, value: str):
+-        return str.__new__(cls, value)
+
+     def eq(self, other: Any) -> bool:
+         """A "semantic"/interpreted equality function,
+@@ -226,6 +223,13 @@
+             return True
+         return self == other
+
++    def __hash__(self) -> int:
++        return hash(str(self))
++
++
++class _StringIdentifier(Identifier, str):
++    __slots__ = ()
++
+     # type error: Argument 1 of "startswith" is incompatible with supertype "str"; supertype defines the argument type as "Union[str, tuple[str, ...]]"
+     # FIXME: this does not accommodate prefix of type tuple[str, ...] which is a
+     # valid for str.startswith
+@@ -239,7 +243,7 @@
+     __hash__ = str.__hash__
+
+
+-class IdentifiedNode(Identifier):
++class IdentifiedNode(_StringIdentifier):
+     """
+     An abstract class, primarily defined to identify Nodes that are not Literals.
+
+@@ -488,7 +492,7 @@
+             # must be valid NCNames" _:[A-Za-z][A-Za-z0-9]*
+             # http://www.w3.org/TR/2004/REC-rdf-testcases-20040210/#nodeID
+         # type error: Incompatible return value type (got "Identifier", expected "BNode")
+-        return Identifier.__new__(cls, value)
++        return str.__new__(cls, value)
+
+     def n3(self, namespace_manager: NamespaceManager | None = None) -> str:
+         # note - for two strings, concat with + is faster than f"{x}{y}"
+@@ -636,7 +640,28 @@
+     _datatype: URIRef | None
+     _ill_typed: bool | None
+     _direction: str | None
+-    __slots__ = ("_language", "_datatype", "_value", "_ill_typed", "_direction")
++    __slots__ = ("_language", "_datatype", "_value", "_ill_typed", "_direction", "_text")
++
++    _text: str
++
++    def __setattr__(self, key, value):
++        if key in Literal.__slots__:
++            raise AttributeError("read-only literal slot")
++        object.__setattr__(self, key, value)
++
++    def __delattr__(self, key):
++        if key in Literal.__slots__:
++            raise AttributeError("read-only literal slot")
++        object.__delattr__(self, key)
++
++    def __int__(self) -> int:
++        return int(self._text)
++
++    def __float__(self) -> float:
++        return float(self._text)
++
++    def __str__(self) -> str:
++        return self._text
+
+     def __new__(
+         cls,
+@@ -737,17 +762,14 @@
+         if datatype in (_XSD_TOKEN,):
+             lexical_or_value = _strip_and_collapse_whitespace(lexical_or_value)
+
+-        try:
+-            inst = str.__new__(cls, lexical_or_value)
+-        except UnicodeDecodeError:
+-            inst = str.__new__(cls, lexical_or_value, "utf-8")
+-
+-        inst._language = lang
+-        inst._datatype = datatype
+-        inst._value = value
+-        inst._ill_typed = ill_typed
+-        inst._direction = direction
+-
++        inst = object.__new__(cls)
++        object.__setattr__(inst, "_text", str(lexical_or_value))
++        object.__setattr__(inst, "_language", lang)
++        object.__setattr__(inst, "_datatype", datatype)
++        object.__setattr__(inst, "_value", value)
++        object.__setattr__(inst, "_ill_typed", ill_typed)
++
++        object.__setattr__(inst,"_direction", direction)
+         return inst
+
+     def _new_with_metadata(self, lexical_or_value: Any) -> Literal:
+@@ -886,7 +908,7 @@
+             val = Literal(val)
+
+         if self.direction is not None:
+-            return self._new_with_metadata(str.__add__(self, val))
++            return self._new_with_metadata(self._text + str(val))
+
+         # if self is datetime based and value is duration
+         if (
+@@ -949,7 +971,7 @@
+         # in all other cases, perform string concatenation
+         else:
+             try:
+-                s = str.__add__(self, val)
++                s = self._text + str(val)
+             except TypeError:
+                 s = str(self.value) + str(val)
+
+@@ -1085,7 +1107,7 @@
+         """
+         if self.value is not None:
+             return bool(self.value)
+-        return len(self) != 0
++        return len(self._text) != 0
+
+     def __neg__(self) -> Literal:
+         """Implements unary negation for Literals with numeric values.
+@@ -1437,7 +1459,7 @@
+             -- 6.5.1 Literal Equality (RDF: Concepts and Abstract Syntax)
+         """
+         # don't use super()... for efficiency reasons, see Identifier.__hash__
+-        res = str.__hash__(self)
++        res = hash(self._text)
+         # Directly accessing the member is faster than the property.
+         if self._language:
+             res ^= hash(self._language.lower())
+@@ -1501,7 +1523,7 @@
+                 and (self._language.lower() if self._language else None)
+                 == (other._language.lower() if other._language else None)
+                 and self._direction == other._direction
+-                and str.__eq__(self, other)
++                and self._text == other._text
+             )
+
+         return False
+@@ -1539,7 +1561,7 @@
+                 if self.value is not None and other.value is not None:
+                     return self.value == other.value
+                 else:
+-                    if str.__eq__(self, other):
++                    if self._text == other._text:
+                         return True
+                     raise TypeError(
+                         # TODO: Should this use repr strings in the error message?
+@@ -1554,14 +1576,14 @@
+
+             if dtself == _XSD_STRING and dtother == _XSD_STRING:
+                 # string/plain literals, compare on lexical form
+-                return str.__eq__(self, other)
++                return self._text == other._text
+
+             if (
+                 self.direction is not None
+                 and dtself == _RDF_DIR_LANG_STRING
+                 and dtother == _RDF_DIR_LANG_STRING
+             ):
+-                return str.__eq__(self, other)
++                return self._text == other._text
+
+             # XML can be compared to HTML, only if html5rdf is enabled
+             if (
+@@ -1588,7 +1610,7 @@
+             if self.value is not None and other.value is not None:
+                 return self.value == other.value
+             else:
+-                if str.__eq__(self, other):
++                if self._text == other._text:
+                     return True
+
+                 if self.datatype == _XSD_STRING:
+@@ -1843,10 +1865,10 @@
+         # NOTE: Could in theory chose quotes based on quotes appearing in the
+         # string, i.e. '"' and "'", but N3/turtle doesn't allow "'"(?).
+
+-        if "\n" in self:
++        if "\n" in self._text:
+             # Triple quote this string.
+-            encoded = self.replace("\\", "\\\\")
+-            if '"""' in self:
++            encoded = self._text.replace("\\", "\\\\")
++            if '"""' in self._text:
+                 # is this ok?
+                 encoded = encoded.replace('"""', '\\"\\"\\"')
+             if encoded[-1] == '"' and encoded[-2] != "\\":
+@@ -1857,14 +1879,14 @@
+             return '"""%s"""' % _escape_surrogates(encoded.replace("\r", "\\r"))
+         else:
+             return '"%s"' % _escape_surrogates(
+-                self.replace("\n", "\\n")
++                self._text.replace("\n", "\\n")
+                 .replace("\\", "\\\\")
+                 .replace('"', '\\"')
+                 .replace("\r", "\\r")
+             )
+
+     def __repr__(self) -> str:
+-        args = [str.__repr__(self)]
++        args = [repr(self._text)]
+         if self.language is not None:
+             args.append("lang=" + repr(self.language))
+         if self.datatype is not None and self.direction is None:
+@@ -2463,7 +2485,7 @@
+         _GenericPythonToXSDRules.append((pythontype, (lexicalizer, datatype)))
+
+
+-class Variable(Identifier):
++class Variable(_StringIdentifier):
+     """
+     A Variable - this is used for querying, or in Formula aware
+     graphs, where Variables can be stored

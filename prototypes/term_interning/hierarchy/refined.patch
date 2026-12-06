@@ -1,0 +1,1024 @@
+--- a/rdflib/extras/infixowl.py
++++ b/rdflib/extras/infixowl.py
+@@ -532,7 +532,7 @@
+             self.graph.addN([(s1, p1, i, self.graph) for s1, p1 in oldstatements_in])
+         if not isinstance(i, BNode):
+             try:
+-                prefix, uri, localname = self.graph.compute_qname(i)
++                prefix, uri, localname = self.graph.compute_qname(str(i))
+                 self.qname = ":".join([prefix, localname])
+             except Exception:  # pragma: no cover
+                 pass  # pragma: no cover
+@@ -1404,7 +1404,7 @@
+         label = list(self.graph.objects(self.identifier, RDFS.label))
+         # type error: Incompatible types in assignment (expression has type "str", variable has type "list[Node]")
+         # type error: Unsupported operand types for + ("str" and "Node")
+-        label = label and "(" + label[0] + ")" or ""  # type: ignore[assignment, operator]
++        label = label and "(" + str(label[0]) + ")" or ""  # type: ignore[assignment]
+         if sc:
+             if full:
+                 scjoin = "\n                "
+--- a/rdflib/plugins/parsers/notation3.py
++++ b/rdflib/plugins/parsers/notation3.py
+@@ -711,6 +711,7 @@
+                     f"With no base URI, cannot use relative URI in @prefix <{ns}>",
+                 )
+             assert ":" in ns  # must be absolute
++            assert isinstance(t[0], tuple)
+             self._bindings[t[0][0]] = ns
+             self.bind(t[0][0], hexify(ns))
+             return j
+@@ -773,6 +774,7 @@
+                     + ">",
+                 )
+             assert ":" in ns  # must be absolute
++            assert isinstance(t[0], tuple)
+             self._bindings[t[0][0]] = ns
+             self.bind(t[0][0], hexify(ns))
+             return j
+@@ -1662,7 +1664,7 @@
+         if isinstance(sym, tuple):
+             return sym[1]  # old system for --pipe
+         # return sym.uriref()  # cwm api
+-        return sym
++        return str(sym)
+
+     def strconst(self, argstr: str, i: int, delim: str) -> tuple[int, str]:
+         """parse an N3 string constant delimited by delim.
+@@ -1914,7 +1916,7 @@
+         f = Formula(self.graph)
+         return f
+
+-    def newGraph(self, identifier: Identifier) -> Graph:
++    def newGraph(self, identifier: IdentifiedNode) -> Graph:
+         return Graph(self.graph.store, identifier)
+
+     def newSymbol(self, *args: str) -> URIRef:
+--- a/rdflib/plugins/serializers/hext.py
++++ b/rdflib/plugins/serializers/hext.py
+@@ -126,7 +126,7 @@
+         ):  # exclude QuotedGraph and other objects
+             # value
+             value = (
+-                triple[2]
++                str(triple[2])
+                 if isinstance(triple[2], Literal)
+                 else self._iri_or_bn(triple[2])
+             )
+--- a/rdflib/plugins/serializers/jsonld.py
++++ b/rdflib/plugins/serializers/jsonld.py
+@@ -581,7 +581,7 @@
+         elif coerce_type == VOCAB and isinstance(o, URIRef):
+             return self.context.to_symbol(o)
+         elif isinstance(o, Literal) and _written_datatype(o) == coerce_type:
+-            return o
++            return str(o)
+         else:
+             return None
+
+--- a/rdflib/plugins/serializers/nt.py
++++ b/rdflib/plugins/serializers/nt.py
+@@ -95,7 +95,7 @@
+ def _quoteLiteral(l_: Literal) -> str:  # noqa: N802
+     """A simpler version of term.Literal.n3()"""
+
+-    encoded = _quote_encode(l_)
++    encoded = _quote_encode(str(l_))
+
+     if l_.language:
+         return "%s@%s" % (encoded, l_.language)
+--- a/rdflib/plugins/serializers/rdfxml.py
++++ b/rdflib/plugins/serializers/rdfxml.py
+@@ -127,7 +127,7 @@
+                 if isinstance(subject, BNode):
+                     write('%s<%s rdf:nodeID="%s"' % (indent, element_name, subject))
+                 else:
+-                    uri = quoteattr(self.relativize(subject))
++                    uri = quoteattr(self.relativize(str(subject)))
+                     write("%s<%s rdf:about=%s" % (indent, element_name, uri))
+
+                 if (subject, None, None) in self.store:
+@@ -147,7 +147,7 @@
+     ) -> None:
+         write = self.write
+         indent = "  " * depth
+-        qname = self.store.namespace_manager.qname_strict(predicate)
++        qname = self.store.namespace_manager.qname_strict(str(predicate))
+
+         if isinstance(object, Literal):
+             attributes = ""
+@@ -160,7 +160,7 @@
+
+             write(
+                 "%s<%s%s>%s</%s>\n"
+-                % (indent, qname, attributes, escape(object, ESCAPE_ENTITIES), qname)
++                % (indent, qname, attributes, escape(str(object), ESCAPE_ENTITIES), qname)
+             )
+         else:
+             if isinstance(object, BNode):
+@@ -168,7 +168,7 @@
+             else:
+                 write(
+                     "%s<%s rdf:resource=%s/>\n"
+-                    % (indent, qname, quoteattr(self.relativize(object)))
++                    % (indent, qname, quoteattr(self.relativize(str(object))))
+                 )
+
+
+@@ -282,7 +282,7 @@
+
+         if subject in self.forceRDFAbout:
+             writer.push(RDFVOC.Description)
+-            writer.attribute(RDFVOC.about, self.relativize(subject))
++            writer.attribute(RDFVOC.about, self.relativize(str(subject)))
+             writer.pop(RDFVOC.Description)
+             self.forceRDFAbout.remove(subject)  # type: ignore[arg-type]
+
+@@ -313,7 +313,7 @@
+                     writer.attribute(RDFVOC.nodeID, fix(subject))
+
+             else:
+-                writer.attribute(RDFVOC.about, self.relativize(subject))
++                writer.attribute(RDFVOC.about, self.relativize(str(subject)))
+
+             if (subject, None, None) in store:
+                 for predicate, object in store.predicate_objects(subject):
+@@ -328,7 +328,7 @@
+         elif subject in self.forceRDFAbout:
+             # TODO FIXME?: this looks like a duplicate of first condition
+             writer.push(RDFVOC.Description)
+-            writer.attribute(RDFVOC.about, self.relativize(subject))
++            writer.attribute(RDFVOC.about, self.relativize(str(subject)))
+             writer.pop(RDFVOC.Description)
+             self.forceRDFAbout.remove(subject)  # type: ignore[arg-type]
+
+@@ -337,7 +337,7 @@
+     ) -> None:
+         writer = self.writer
+         store = self.store
+-        writer.push(predicate)
++        writer.push(str(predicate))
+
+         if isinstance(object, Literal):
+             if object.language:
+@@ -348,11 +348,11 @@
+             ):
+                 writer.attribute(RDFVOC.parseType, "Literal")
+                 writer.text("")
+-                writer.stream.write(object)
++                writer.stream.write(str(object))
+             else:
+                 if object._written_datatype:
+                     writer.attribute(RDFVOC.datatype, object._written_datatype)
+-                writer.text(object)
++                writer.text(str(object))
+
+         elif (
+             object in self.__serialized or not (object, None, None) in store  # noqa: E713
+@@ -361,7 +361,7 @@
+                 if more_than(store.triples((None, None, object)), 0):
+                     writer.attribute(RDFVOC.nodeID, fix(object))
+             else:
+-                writer.attribute(RDFVOC.resource, self.relativize(object))
++                writer.attribute(RDFVOC.resource, self.relativize(str(object)))
+
+         else:
+             if first(store.objects(object, RDF.first)):  # may not have type
+@@ -399,7 +399,7 @@
+                         (object, RDF.type, [OWL_NS.Class, RDFS.Class])  # type: ignore[arg-type]
+                     )
+                 ) and isinstance(object, URIRef):
+-                    writer.attribute(RDFVOC.resource, self.relativize(object))
++                    writer.attribute(RDFVOC.resource, self.relativize(str(object)))
+
+                 elif depth <= self.max_depth:
+                     self.subject(object, depth + 1)
+@@ -417,6 +417,6 @@
+                         writer.attribute(RDFVOC.nodeID, fix(object))
+
+                 else:
+-                    writer.attribute(RDFVOC.resource, self.relativize(object))
+-
+-        writer.pop(predicate)
++                    writer.attribute(RDFVOC.resource, self.relativize(str(object)))
++
++        writer.pop(str(predicate))
+--- a/rdflib/plugins/sparql/aggregates.py
++++ b/rdflib/plugins/sparql/aggregates.py
+@@ -265,7 +265,7 @@
+             pass
+
+     def get_value(self) -> Literal:
+-        return Literal(self.separator.join(str(v) for v in self.value))
++        return Literal(str(self.separator).join(str(v) for v in self.value))
+
+
+ class Aggregator:
+--- a/rdflib/plugins/sparql/algebra.py
++++ b/rdflib/plugins/sparql/algebra.py
+@@ -120,45 +120,28 @@
+     ones with most bindings first
+     """
+
+-    def _addvar(term: str, varsknown: set[typing.Union[Variable, BNode]]):
+-        if isinstance(term, (Variable, BNode)):
+-            varsknown.add(term)
+-
+-    # NOTE on type errors: most of these are because the same variable is used
+-    # for different types.
+-
+-    # type error: List comprehension has incompatible type list[tuple[None, tuple[Identifier, Identifier, Identifier]]]; expected list[tuple[Identifier, Identifier, Identifier]]
+-    l_ = [(None, x) for x in l_]  # type: ignore[misc]
+-    varsknown: set[typing.Union[BNode, Variable]] = set()
++    patterns = list(l_)
++    varsknown: set[BNode | Variable] = set()
+     varscount: dict[Identifier, int] = collections.defaultdict(int)
+-    for t in l_:
+-        for c in t[1]:
+-            if isinstance(c, (Variable, BNode)):
+-                varscount[c] += 1
++    for triple in patterns:
++        for term in triple:
++            if isinstance(term, (Variable, BNode)):
++                varscount[term] += 1
+     i = 0
+-
+-    # Done in steps, sort by number of bound terms
+-    # the top block of patterns with the most bound terms is kept
+-    # the rest is resorted based on the vars bound after the first
+-    # block is evaluated
+-
+-    # we sort by decorate/undecorate, since we need the value of the sort keys
+-
+-    while i < len(l_):
+-        # type error: Generator has incompatible item type "tuple[Any, Identifier]"; expected "tuple[Identifier, Identifier, Identifier]"
+-        # type error: Argument 1 to "_knownTerms" has incompatible type "Identifier"; expected "tuple[Identifier, Identifier, Identifier]"
+-        l_[i:] = sorted((_knownTerms(x[1], varsknown, varscount), x[1]) for x in l_[i:])  # type: ignore[misc,arg-type]
+-        # type error: Incompatible types in assignment (expression has type "str", variable has type "tuple[Identifier, Identifier, Identifier]")
+-        t = l_[i][0][0]  # type: ignore[assignment] # top block has this many terms bound
+-        j = 0
+-        while i + j < len(l_) and l_[i + j][0][0] == t:
+-            for c in l_[i + j][1]:  # type: ignore[unreachable]
+-                _addvar(c, varsknown)
+-            j += 1
+-        i += 1
+-
+-    # type error: List comprehension has incompatible type list[Identifier]; expected list[tuple[Identifier, Identifier, Identifier]]
+-    return [x[1] for x in l_]  # type: ignore[misc]
++    while i < len(patterns):
++        ranked = sorted(
++            (_knownTerms(triple, varsknown, varscount), triple)
++            for triple in patterns[i:]
++        )
++        patterns[i:] = [triple for _, triple in ranked]
++        for rank, triple in ranked:
++            if rank[0] != ranked[0][0][0]:
++                break
++            for term in triple:
++                if isinstance(term, (Variable, BNode)):
++                    varsknown.add(term)
++            i += 1
++    return patterns
+
+
+ def triples(
+@@ -1548,7 +1531,7 @@
+                 args = [self.convert_node_arg(node.arg), node.start]
+                 if node.length:
+                     args.append(node.length)
+-                expr = "SUBSTR(" + ", ".join(args) + ")"
++                expr = "SUBSTR(" + ", ".join(map(str, args)) + ")"
+                 self._replace("{Builtin_SUBSTR}", expr)
+             elif node.name.endswith("Builtin_UCASE"):
+                 self._replace(
+--- a/rdflib/plugins/sparql/evaluate.py
++++ b/rdflib/plugins/sparql/evaluate.py
+@@ -227,7 +227,7 @@
+         )
+
+     ctx = ctx.clone()
+-    graph: Union[str, Path, None, Graph] = ctx[part.term]
++    graph: Union[Identifier, str, Path, None, Graph] = ctx[part.term]
+     prev_graph = ctx.graph
+     if graph is None:
+         for graph in ctx.dataset.contexts():
+--- a/rdflib/plugins/sparql/operators.py
++++ b/rdflib/plugins/sparql/operators.py
+@@ -61,7 +61,7 @@
+     if isinstance(a, Literal):
+         # type error: Item "None" of "Optional[Prologue]" has no attribute "absolutize"
+         # type error: Incompatible return value type (got "Union[CompValue, str, None, Any]", expected "URIRef")
+-        return ctx.prologue.absolutize(URIRef(a))  # type: ignore[union-attr,return-value]
++        return ctx.prologue.absolutize(URIRef(str(a)))  # type: ignore[union-attr,return-value]
+
+     raise SPARQLError("IRI function only accepts URIRefs or Literals/Strings!")
+
+@@ -143,27 +143,27 @@
+
+
+ def Builtin_MD5(expr: Expr, ctx) -> Literal:
+-    s = string(expr.arg).encode("utf-8")
++    s = str(string(expr.arg)).encode("utf-8")
+     return Literal(hashlib.md5(s).hexdigest())
+
+
+ def Builtin_SHA1(expr: Expr, ctx) -> Literal:
+-    s = string(expr.arg).encode("utf-8")
++    s = str(string(expr.arg)).encode("utf-8")
+     return Literal(hashlib.sha1(s).hexdigest())
+
+
+ def Builtin_SHA256(expr: Expr, ctx) -> Literal:
+-    s = string(expr.arg).encode("utf-8")
++    s = str(string(expr.arg)).encode("utf-8")
+     return Literal(hashlib.sha256(s).hexdigest())
+
+
+ def Builtin_SHA384(expr: Expr, ctx) -> Literal:
+-    s = string(expr.arg).encode("utf-8")
++    s = str(string(expr.arg)).encode("utf-8")
+     return Literal(hashlib.sha384(s).hexdigest())
+
+
+ def Builtin_SHA512(expr: Expr, ctx) -> Literal:
+-    s = string(expr.arg).encode("utf-8")
++    s = str(string(expr.arg)).encode("utf-8")
+     return Literal(hashlib.sha512(s).hexdigest())
+
+
+@@ -227,9 +227,9 @@
+         # Maps XPath REGEX flags (http://www.w3.org/TR/xpath-functions/#flags)
+         # to Python's re flags
+         flagMap = dict([("i", re.IGNORECASE), ("s", re.DOTALL), ("m", re.MULTILINE)])
+-        cFlag = reduce(pyop.or_, [flagMap.get(f, 0) for f in flags])
+-
+-    return Literal(bool(re.search(str(pattern), text, cFlag)))
++        cFlag = reduce(pyop.or_, [flagMap.get(f, 0) for f in str(flags)])
++
++    return Literal(bool(re.search(str(pattern), str(text), cFlag)))
+
+
+ def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
+@@ -238,24 +238,24 @@
+     """
+     text = string(expr.arg)
+     pattern = string(expr.pattern)
+-    replacement = string(expr.replacement)
++    replacement = str(string(expr.replacement))
+     flags = expr.flags
+
+     # python uses \1, xpath/sparql uses $1
+     # type error: Incompatible types in assignment (expression has type "str", variable has type "Literal")
+-    replacement = re.sub("\\$([0-9]*)", r"\\\1", replacement)  # type: ignore[assignment]
++    replacement = re.sub("\\$([0-9]*)", r"\\\1", replacement)
+
+     cFlag = 0
+     if flags:
+         # Maps XPath REGEX flags (http://www.w3.org/TR/xpath-functions/#flags)
+         # to Python's re flags
+         flagMap = dict([("i", re.IGNORECASE), ("s", re.DOTALL), ("m", re.MULTILINE)])
+-        cFlag = reduce(pyop.or_, [flagMap.get(f, 0) for f in flags])
++        cFlag = reduce(pyop.or_, [flagMap.get(f, 0) for f in str(flags)])
+
+         # @@FIXME@@ either datatype OR lang, NOT both
+
+     return Literal(
+-        re.sub(str(pattern), replacement, text, flags=cFlag),
++        re.sub(str(pattern), replacement, str(text), flags=cFlag),
+         datatype=text.datatype,
+         lang=text.language,
+     )
+@@ -297,7 +297,7 @@
+     if lang is None and dt == RDF.langString:
+         # The arguments have different languages, so the result has none.
+         dt = None
+-    return Literal("".join(string(x) for x in expr.arg), datatype=dt, lang=lang)
++    return Literal("".join(str(string(x)) for x in expr.arg), datatype=dt, lang=lang)
+
+
+ def _compatibleStrings(a: Literal, b: Literal) -> None:
+@@ -317,7 +317,7 @@
+     b = expr.arg2
+     _compatibleStrings(a, b)
+
+-    return Literal(a.startswith(b))
++    return Literal(str(a).startswith(str(b)))
+
+
+ def Builtin_STRENDS(expr: Expr, ctx) -> Literal:
+@@ -329,7 +329,7 @@
+
+     _compatibleStrings(a, b)
+
+-    return Literal(a.endswith(b))
++    return Literal(str(a).endswith(str(b)))
+
+
+ def Builtin_STRBEFORE(expr: Expr, ctx) -> Literal:
+@@ -341,11 +341,11 @@
+     b = expr.arg2
+     _compatibleStrings(a, b)
+
+-    i = a.find(b)
++    i = str(a).find(str(b))
+     if i == -1:
+         return Literal("")
+     else:
+-        return Literal(a[:i], lang=a.language, datatype=a.datatype)
++        return Literal(str(a)[:i], lang=a.language, datatype=a.datatype)
+
+
+ def Builtin_STRAFTER(expr: Expr, ctx) -> Literal:
+@@ -357,11 +357,11 @@
+     b = expr.arg2
+     _compatibleStrings(a, b)
+
+-    i = a.find(b)
++    i = str(a).find(str(b))
+     if i == -1:
+         return Literal("")
+     else:
+-        return Literal(a[i + len(b) :], lang=a.language, datatype=a.datatype)
++        return Literal(str(a)[i + len(str(b)) :], lang=a.language, datatype=a.datatype)
+
+
+ def Builtin_CONTAINS(expr: Expr, ctx) -> Literal:
+@@ -373,11 +373,11 @@
+     b = expr.arg2
+     _compatibleStrings(a, b)
+
+-    return Literal(b in a)
++    return Literal(str(b) in str(a))
+
+
+ def Builtin_ENCODE_FOR_URI(expr: Expr, ctx) -> Literal:
+-    return Literal(quote(string(expr.arg).encode("utf-8"), safe=""))
++    return Literal(quote(str(string(expr.arg)).encode("utf-8"), safe=""))
+
+
+ def Builtin_SUBSTR(expr: Expr, ctx) -> Literal:
+@@ -397,13 +397,13 @@
+     if end is not None:
+         end = max(numeric(end) + start, 0)
+
+-    return Literal(a[max(start, 0) : end], lang=a.language, datatype=a.datatype)
++    return Literal(str(a)[max(start, 0) : end], lang=a.language, datatype=a.datatype)
+
+
+ def Builtin_STRLEN(e: Expr, ctx) -> Literal:
+     l_ = string(e.arg)
+
+-    return Literal(len(l_))
++    return Literal(len(str(l_)))
+
+
+ def Builtin_STR(e: Expr, ctx) -> Literal:
+@@ -416,7 +416,7 @@
+ def Builtin_LCASE(e: Expr, ctx) -> Literal:
+     l_ = string(e.arg)
+
+-    return Literal(l_.lower(), datatype=l_.datatype, lang=l_.language)
++    return Literal(str(l_).lower(), datatype=l_.datatype, lang=l_.language)
+
+
+ def Builtin_LANGMATCHES(e: Expr, ctx) -> Literal:
+@@ -537,7 +537,7 @@
+ def Builtin_UCASE(e: Expr, ctx) -> Literal:
+     l_ = string(e.arg)
+
+-    return Literal(l_.upper(), datatype=l_.datatype, lang=l_.language)
++    return Literal(str(l_).upper(), datatype=l_.datatype, lang=l_.language)
+
+
+ def Builtin_LANG(e: Expr, ctx) -> Literal:
+@@ -689,7 +689,7 @@
+         if not x.language and x.datatype not in (XSD.dateTime, XSD.string):
+             raise SPARQLError("Cannot cast %r to XSD:dateTime" % x.datatype)
+         try:
+-            return Literal(parse_datetime(x), datatype=e.iri)
++            return Literal(parse_datetime(str(x)), datatype=e.iri)
+         except:  # noqa: E722
+             raise SPARQLError("Cannot interpret '%r' as datetime" % x)
+
+@@ -698,21 +698,21 @@
+
+     if e.iri in (XSD.float, XSD.double):
+         try:
+-            return Literal(float(x), datatype=e.iri)
++            return Literal(float(str(x)), datatype=e.iri)
+         except:  # noqa: E722
+             raise SPARQLError("Cannot interpret '%r' as float" % x)
+
+     elif e.iri == XSD.decimal:
+-        if "e" in x or "E" in x:  # SPARQL/XSD does not allow exponents in decimals
++        if "e" in str(x) or "E" in str(x):  # SPARQL/XSD does not allow exponents in decimals
+             raise SPARQLError("Cannot interpret '%r' as decimal" % x)
+         try:
+-            return Literal(Decimal(x), datatype=e.iri)
++            return Literal(Decimal(str(x)), datatype=e.iri)
+         except:  # noqa: E722
+             raise SPARQLError("Cannot interpret '%r' as decimal" % x)
+
+     elif e.iri == XSD.integer:
+         try:
+-            return Literal(int(x), datatype=XSD.integer)
++            return Literal(int(str(x)), datatype=XSD.integer)
+         except:  # noqa: E722
+             raise SPARQLError("Cannot interpret '%r' as int" % x)
+
+@@ -721,9 +721,9 @@
+         # try:
+         #     return Literal(bool(int(x)), datatype=XSD.boolean)
+         # except:
+-        if x.lower() in ("1", "true"):
++        if str(x).lower() in ("1", "true"):
+             return Literal(True)
+-        if x.lower() in ("0", "false"):
++        if str(x).lower() in ("0", "false"):
+             return Literal(False)
+         raise SPARQLError("Cannot interpret '%r' as bool" % x)
+
+@@ -1254,7 +1254,7 @@
+             return rt.toPython()
+
+         elif rt.datatype == XSD.string or rt.language:
+-            return len(rt) > 0
++            return len(str(rt)) > 0
+
+         else:
+             pyRT = rt.toPython()
+@@ -1304,8 +1304,8 @@
+         """
+         return r == "*" or r == l_
+
+-    rangeList = range.strip().lower().split("-")
+-    langList = lang.strip().lower().split("-")
++    rangeList = str(range).strip().lower().split("-")
++    langList = str(lang).strip().lower().split("-")
+     if not _match(rangeList[0], langList[0]):
+         return False
+     if len(rangeList) > len(langList):
+--- a/rdflib/plugins/sparql/parser.py
++++ b/rdflib/plugins/sparql/parser.py
+@@ -288,7 +288,7 @@
+ # [149] INTEGER_POSITIVE ::= '+' INTEGER
+ INTEGER_POSITIVE = Suppress("+") + INTEGER.copy().leave_whitespace()
+ INTEGER_POSITIVE.set_parse_action(
+-    lambda x: rdflib.Literal("+" + x[0], datatype=rdflib.XSD.integer)
++    lambda x: rdflib.Literal("+" + str(x[0]), datatype=rdflib.XSD.integer)
+ )
+
+ # [150] DECIMAL_POSITIVE ::= '+' DECIMAL
+--- a/rdflib/plugins/sparql/results/rdfresults.py
++++ b/rdflib/plugins/sparql/results/rdfresults.py
+@@ -46,7 +46,7 @@
+
+         if type_ == "SELECT":
+             # type error: Argument 1 to "Variable" has incompatible type "Node"; expected "str"
+-            self.vars = [Variable(v) for v in graph.objects(rs, RS.resultVariable)]  # type: ignore[arg-type]
++            self.vars = [Variable(str(v)) for v in graph.objects(rs, RS.resultVariable)]
+
+             self.bindings = []
+
+@@ -54,7 +54,7 @@
+                 sol: MutableMapping[Variable, Optional[Node]] = {}
+                 for b in graph.objects(s, RS.binding):
+                     # type error: Argument 1 to "Variable" has incompatible type "Optional[Node]"; expected "str"
+-                    sol[Variable(graph.value(b, RS.variable))] = graph.value(  # type: ignore[arg-type]
++                    sol[Variable(str(graph.value(b, RS.variable)))] = graph.value(
+                         b, RS.value
+                     )
+                 # error: Argument 1 to "append" of "list" has incompatible type "MutableMapping[Variable, Optional[Node]]"; expected "Mapping[Variable, Identifier]"
+--- a/rdflib/plugins/sparql/results/tsvresults.py
++++ b/rdflib/plugins/sparql/results/tsvresults.py
+@@ -173,7 +173,7 @@
+         # the full quoted form with a datatype annotation.
+         if literal.datatype in _NUMERIC_INF_NAN_LITERAL_TYPES:
+             try:
+-                v = float(literal)
++                v = float(str(literal))
+                 if math.isinf(v) or math.isnan(v):
+                     # Fall through to full quoted encoding below
+                     pass
+--- a/rdflib/plugins/sparql/results/xmlresults.py
++++ b/rdflib/plugins/sparql/results/xmlresults.py
+@@ -262,13 +262,13 @@
+             self.writer.startElementNS(
+                 (SPARQL_XML_NAMESPACE, "uri"), "uri", AttributesNSImpl({}, {})
+             )
+-            self.writer.characters(val)
++            self.writer.characters(str(val))
+             self.writer.endElementNS((SPARQL_XML_NAMESPACE, "uri"), "uri")
+         elif isinstance(val, BNode):
+             self.writer.startElementNS(
+                 (SPARQL_XML_NAMESPACE, "bnode"), "bnode", AttributesNSImpl({}, {})
+             )
+-            self.writer.characters(val)
++            self.writer.characters(str(val))
+             self.writer.endElementNS((SPARQL_XML_NAMESPACE, "bnode"), "bnode")
+         elif isinstance(val, Literal):
+             attr_vals = {}
+@@ -287,7 +287,7 @@
+                 # type error: Argument 2 to "AttributesNSImpl" has incompatible type "dict[tuple[Optional[str], str], str]"; expected "Mapping[tuple[str, str], str]"
+                 AttributesNSImpl(attr_vals, attr_qnames),  # type: ignore[arg-type, unused-ignore]
+             )
+-            self.writer.characters(val)
++            self.writer.characters(str(val))
+             self.writer.endElementNS((SPARQL_XML_NAMESPACE, "literal"), "literal")
+
+         else:
+--- a/rdflib/plugins/sparql/sparql.py
++++ b/rdflib/plugins/sparql/sparql.py
+@@ -16,7 +16,7 @@
+ from rdflib.graph import ConjunctiveGraph, Dataset, Graph
+ from rdflib.namespace import NamespaceManager
+ from rdflib.plugins.sparql.parserutils import CompValue
+-from rdflib.term import BNode, Identifier, Literal, Node, URIRef, Variable
++from rdflib.term import BNode, IdentifiedNode, Identifier, Literal, Node, URIRef, Variable
+
+ if TYPE_CHECKING:
+     from rdflib.paths import Path
+@@ -58,10 +58,10 @@
+     """
+
+     def __init__(self, outer: Bindings | None = None, d=[]):
+-        self._d: dict[str, str] = dict(d)
++        self._d: dict[str | Identifier, str | Identifier] = dict(d)
+         self.outer = outer
+
+-    def __getitem__(self, key: str) -> str:
++    def __getitem__(self, key: str | Identifier) -> str | Identifier:
+         if key in self._d:
+             return self._d[key]
+
+@@ -76,7 +76,7 @@
+         except KeyError:
+             return False
+
+-    def __setitem__(self, key: str, value: Any) -> None:
++    def __setitem__(self, key: str | Identifier, value: Any) -> None:
+         self._d[key] = value
+
+     def __delitem__(self, key: str) -> None:
+@@ -90,7 +90,7 @@
+             d = d.outer
+         return i
+
+-    def __iter__(self) -> Generator[str, None, None]:
++    def __iter__(self) -> Generator[str | Identifier, None, None]:
+         d: Bindings | None = self
+         while d is not None:
+             yield from d._d
+@@ -324,7 +324,7 @@
+         self,
+         source: URIRef,
+         default: bool = False,
+-        into: Identifier | None = None,
++        into: IdentifiedNode | None = None,
+         **kwargs: Any,
+     ) -> None:
+         """
+@@ -376,7 +376,7 @@
+                     into = source
+                 _load(self.dataset.get_context(into), source)
+
+-    def __getitem__(self, key: str | Path) -> str | Path | None:
++    def __getitem__(self, key: Identifier | str | Path) -> Identifier | str | Path | None:
+         # in SPARQL BNodes are just labels
+         if not isinstance(key, (BNode, Variable)):
+             return key
+@@ -385,7 +385,7 @@
+         except KeyError:
+             return None
+
+-    def get(self, key: str, default: Any | None = None) -> Any:
++    def get(self, key: Identifier | str, default: Any | None = None) -> Any:
+         try:
+             return self[key]
+         except KeyError:
+@@ -402,7 +402,7 @@
+         else:
+             return FrozenBindings(self, self.bindings.items())
+
+-    def __setitem__(self, key: str, value: str) -> None:
++    def __setitem__(self, key: Identifier | str, value: Identifier | str) -> None:
+         if key in self.bindings and self.bindings[key] != value:
+             raise AlreadyBound()
+
+@@ -447,7 +447,7 @@
+     def bind(self, prefix: str | None, uri: Any) -> None:
+         self.namespace_manager.bind(prefix, uri, replace=True)
+
+-    def absolutize(self, iri: CompValue | str | None) -> CompValue | str | None:
++    def absolutize(self, iri: CompValue | str | None) -> CompValue | Literal | str | None:
+         """
+         Apply BASE / PREFIXes to URIs
+         (and to datatypes in Literals)
+--- a/rdflib/plugins/stores/sparqlstore.py
++++ b/rdflib/plugins/stores/sparqlstore.py
+@@ -437,7 +437,7 @@
+                 ),
+             )
+             # type error: Item "tuple[Node, ...]" of "Union[tuple[Node, Node, Node], bool, ResultRow]" has no attribute "c"
+-            return int(next(iter(result)).c)  # type: ignore[union-attr]
++            return int(str(next(iter(result)).c))  # type: ignore[union-attr]
+
+     # type error: Return type "Generator[Identifier, None, None]" of "contexts" incompatible with return type "Generator[Graph, None, None]" in supertype "Store"
+     def contexts(  # type: ignore[override]
+--- a/rdflib/term.py
++++ b/rdflib/term.py
+@@ -136,14 +136,11 @@
+     def n3(self, namespace_manager: NamespaceManager | None = None) -> str: ...
+
+
+-class Identifier(Node, str):  # allow Identifiers to be Nodes in the Graph
++class Identifier(Node):  # allow Identifiers to be Nodes in the Graph
+     """See http://www.w3.org/2002/07/rdf-identifer-terminology/
+     regarding choice of terminology."""
+
+     __slots__ = ()
+-
+-    def __new__(cls, value: str):
+-        return str.__new__(cls, value)
+
+     def eq(self, other: Any) -> bool:
+         """A "semantic"/interpreted equality function,
+@@ -225,6 +222,13 @@
+             return True
+         return self == other
+
++    def __hash__(self) -> int:
++        return hash(str(self))
++
++
++class _StringIdentifier(Identifier, str):
++    __slots__ = ()
++
+     # type error: Argument 1 of "startswith" is incompatible with supertype "str"; supertype defines the argument type as "Union[str, tuple[str, ...]]"
+     # FIXME: this does not accommodate prefix of type tuple[str, ...] which is a
+     # valid for str.startswith
+@@ -238,7 +242,7 @@
+     __hash__ = str.__hash__
+
+
+-class IdentifiedNode(Identifier):
++class IdentifiedNode(_StringIdentifier):
+     """
+     An abstract class, primarily defined to identify Nodes that are not Literals.
+
+@@ -487,7 +491,7 @@
+             # must be valid NCNames" _:[A-Za-z][A-Za-z0-9]*
+             # http://www.w3.org/TR/2004/REC-rdf-testcases-20040210/#nodeID
+         # type error: Incompatible return value type (got "Identifier", expected "BNode")
+-        return Identifier.__new__(cls, value)
++        return str.__new__(cls, value)
+
+     def n3(self, namespace_manager: NamespaceManager | None = None) -> str:
+         # note - for two strings, concat with + is faster than f"{x}{y}"
+@@ -632,7 +636,28 @@
+     _language: str | None
+     _datatype: URIRef
+     _ill_typed: bool | None
+-    __slots__ = ("_language", "_datatype", "_value", "_ill_typed")
++    __slots__ = ("_language", "_datatype", "_value", "_ill_typed", "_text")
++
++    _text: str
++
++    def __setattr__(self, key, value):
++        if key in Literal.__slots__:
++            raise AttributeError("read-only literal slot")
++        object.__setattr__(self, key, value)
++
++    def __delattr__(self, key):
++        if key in Literal.__slots__:
++            raise AttributeError("read-only literal slot")
++        object.__delattr__(self, key)
++
++    def __int__(self) -> int:
++        return int(self._text)
++
++    def __float__(self) -> float:
++        return float(self._text)
++
++    def __str__(self) -> str:
++        return self._text
+
+     def __new__(
+         cls,
+@@ -660,7 +685,7 @@
+             raise ValueError(f"'{str(lang)}' is not a valid language tag!")
+
+         if datatype is not None:
+-            datatype = URIRef(datatype)
++            datatype = URIRef(str(datatype))
+
+         value = None
+         ill_typed: bool | None = None
+@@ -675,7 +700,7 @@
+                 # A datatype or language tag given here replaces the
+                 # literal's datatype and language tag, as a literal has only
+                 # the datatype its tag implies.
+-                value = _castLexicalToPython(lexical_or_value, datatype)
++                value = _castLexicalToPython(str(lexical_or_value), datatype)
+
+         elif isinstance(lexical_or_value, str) or isinstance(lexical_or_value, bytes):
+             # passed a string
+@@ -725,15 +750,12 @@
+             if ill_typed is None:
+                 ill_typed = False
+
+-        try:
+-            inst = str.__new__(cls, lexical_or_value)
+-        except UnicodeDecodeError:
+-            inst = str.__new__(cls, lexical_or_value, "utf-8")
+-
+-        inst._language = lang
+-        inst._datatype = datatype
+-        inst._value = value
+-        inst._ill_typed = ill_typed
++        inst = object.__new__(cls)
++        object.__setattr__(inst, "_text", str(lexical_or_value))
++        object.__setattr__(inst, "_language", lang)
++        object.__setattr__(inst, "_datatype", datatype)
++        object.__setattr__(inst, "_value", value)
++        object.__setattr__(inst, "_ill_typed", ill_typed)
+
+         return inst
+
+@@ -913,7 +935,7 @@
+         # in all other cases, perform string concatenation
+         else:
+             try:
+-                s = str.__add__(self, val)
++                s = self._text + str(val)
+             except TypeError:
+                 s = str(self.value) + str(val)
+
+@@ -1036,7 +1058,7 @@
+         """
+         if self.value is not None:
+             return bool(self.value)
+-        return len(self) != 0
++        return len(self._text) != 0
+
+     def __neg__(self) -> Literal:
+         """Implements unary negation for Literals with numeric values.
+@@ -1355,7 +1377,7 @@
+             -- 6.5.1 Literal Equality (RDF: Concepts and Abstract Syntax)
+         """
+         # don't use super()... for efficiency reasons, see Identifier.__hash__
+-        res = str.__hash__(self)
++        res = hash(self._text)
+         # Directly accessing the member is faster than the property.
+         if self._language:
+             res ^= hash(self._language.lower())
+@@ -1416,7 +1438,7 @@
+                 self._datatype == other._datatype
+                 and (self._language.lower() if self._language else None)
+                 == (other._language.lower() if other._language else None)
+-                and str.__eq__(self, other)
++                and self._text == other._text
+             )
+
+         return False
+@@ -1451,7 +1473,7 @@
+                 if self.value is not None and other.value is not None:
+                     return self.value == other.value
+                 else:
+-                    if str.__eq__(self, other):
++                    if self._text == other._text:
+                         return True
+                     raise TypeError(
+                         # TODO: Should this use repr strings in the error message?
+@@ -1466,7 +1488,7 @@
+
+             if dtself == dtother and dtself in (_XSD_STRING, _RDF_LANGSTRING):
+                 # strings, compare on lexical form (the languages already match)
+-                return str.__eq__(self, other)
++                return self._text == other._text
+
+             # XML can be compared to HTML, only if html5rdf is enabled
+             if (
+@@ -1493,7 +1515,7 @@
+             if self.value is not None and other.value is not None:
+                 return self.value == other.value
+             else:
+-                if str.__eq__(self, other):
++                if self._text == other._text:
+                     return True
+
+                 if self.datatype == _XSD_STRING:
+@@ -1684,7 +1706,7 @@
+                 # (there is no plain representation)
+                 if self.datatype in _NUMERIC_INF_NAN_LITERAL_TYPES:
+                     try:
+-                        v = float(self)
++                        v = float(self._text)
+                         if math.isinf(v) or math.isnan(v):
+                             return self._literal_n3(False, qname_callback)
+                     except ValueError:
+@@ -1694,7 +1716,7 @@
+                 # we try to produce "pretty" output
+                 # that is compatible with n3 (turtle) notation
+                 if self.datatype == _XSD_DOUBLE:
+-                    return sub("\\.?0*e", "e", f"{float(self):e}")
++                    return sub("\\.?0*e", "e", f"{float(self._text):e}")
+                 elif self.datatype == _XSD_DECIMAL:
+                     s = f"{self}"  # f"{self}" is faster than "%s" % self and str(self)
+                     if "." not in s and "e" not in s and "E" not in s:
+@@ -1719,15 +1741,15 @@
+                 quoted_dt = f"<{datatype}>"
+             if datatype in _NUMERIC_INF_NAN_LITERAL_TYPES:
+                 try:
+-                    v = float(self)
++                    v = float(self._text)
+                     # A special value spelled as Python does, such as "inf",
+                     # "Infinity" (also a Decimal's lexical form) or "nan", is
+                     # written in its XSD form. A numeral that overflows to
+                     # infinity is kept as it is.
+                     if (
+                         (math.isinf(v) or math.isnan(v))
+-                        and not _XSD_DOUBLE_LEXICAL.fullmatch(self)
+-                        and not any(c.isdigit() for c in self)
++                        and not _XSD_DOUBLE_LEXICAL.fullmatch(self._text)
++                        and not any(c.isdigit() for c in self._text)
+                     ):
+                         encoded = f'"{_float_lexical(v)}"'
+                 except ValueError:
+@@ -1752,10 +1774,10 @@
+         # NOTE: Could in theory chose quotes based on quotes appearing in the
+         # string, i.e. '"' and "'", but N3/turtle doesn't allow "'"(?).
+
+-        if "\n" in self:
++        if "\n" in self._text:
+             # Triple quote this string.
+-            encoded = self.replace("\\", "\\\\")
+-            if '"""' in self:
++            encoded = self._text.replace("\\", "\\\\")
++            if '"""' in self._text:
+                 # is this ok?
+                 encoded = encoded.replace('"""', '\\"\\"\\"')
+             if encoded[-1] == '"' and encoded[-2] != "\\":
+@@ -1766,14 +1788,14 @@
+             return '"""%s"""' % _escape_surrogates(encoded.replace("\r", "\\r"))
+         else:
+             return '"%s"' % _escape_surrogates(
+-                self.replace("\n", "\\n")
++                self._text.replace("\n", "\\n")
+                 .replace("\\", "\\\\")
+                 .replace('"', '\\"')
+                 .replace("\r", "\\r")
+             )
+
+     def __repr__(self) -> str:
+-        args = [str.__repr__(self)]
++        args = [repr(self._text)]
+         if self.language is not None:
+             # The datatype is rdf:langString, which the language tag implies.
+             args.append("lang=" + repr(self.language))
+@@ -1796,6 +1818,7 @@
+
+
+ _surrogate_regex = compile("[\ud800-\udfff]")
++
+
+
+ def _escape_surrogates(value: str) -> str:
+@@ -1908,7 +1931,7 @@
+     # In Python 3.2, unhexlify does not support str (only bytes)
+     if isinstance(value, str):
+         value = value.encode()
+-    return unhexlify(value)
++    return unhexlify(str(value) if isinstance(value, Literal) else value)
+
+
+ def _parseBoolean(value: str | bytes) -> bool:  # noqa: N802
+@@ -2399,7 +2422,7 @@
+         _GenericPythonToXSDRules.append((pythontype, (lexicalizer, datatype)))
+
+
+-class Variable(Identifier):
++class Variable(_StringIdentifier):
+     """
+     A Variable - this is used for querying, or in Formula aware
+     graphs, where Variables can be stored
+--- a/rdflib/tools/rdf2dot.py
++++ b/rdflib/tools/rdf2dot.py
+@@ -107,7 +107,7 @@
+             return x
+
+     def formatliteral(l: Literal, g):  # noqa: E741
+-        v = html.escape(l)
++        v = html.escape(str(l))
+         if l.language:
+             return "&quot;%s&quot;@%s" % (v, l.language)
+         elif l._written_datatype:
+@@ -159,7 +159,7 @@
+         stream.write(
+             opstr
+             # type error: Value of type variable "AnyStr" of "escape" cannot be "Node"
+-            % (n, NODECOLOR, html.escape(label(u, g)), u, html.escape(u), "".join(f))  # type: ignore[arg-type]
++            % (n, NODECOLOR, html.escape(str(label(u, g))), u, html.escape(u), "".join(f))  # type: ignore[arg-type]
+         )
+
+     stream.write("}\n")
