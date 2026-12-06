@@ -10,6 +10,8 @@ See the [Literal and BNode follow-up](literal_bnode/README.md) for separate inhe
 
 The [inheritance follow-up](hierarchy/README.md) tests the mixed class hierarchy, downstream packages, draft RDF 1.2 terms and persistence.
 
+See the [RDF 1.2 term hierarchy](rdf12/README.md) for the first-principles model and the separate URIRef to IRI migration.
+
 ## Observations
 
 Each figure is the median of three fresh CPython 3.14.0 processes on Linux x86-64 with the GIL enabled. Memory is the increase in private dirty pages after collection with the graph or list still live. Times are process CPU seconds. The two columns for each metric compare stock RDFLib with a 4,096-entry least-recently-used cache of the same `URIRef` class.

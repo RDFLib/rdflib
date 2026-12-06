@@ -1,0 +1,103 @@
+{
+  "baseline": {
+    "files": 0,
+    "tokens": 0,
+    "outcomes": {
+      "path": true,
+      "query": true,
+      "namespace": true,
+      "turtle": true
+    }
+  },
+  "v8": {
+    "files": 85,
+    "tokens": 6049,
+    "outcomes": {
+      "path": true,
+      "query": true,
+      "namespace": true,
+      "turtle": true,
+      "rdflib": {
+        "same_class": true,
+        "isinstance": true,
+        "same_key": true,
+        "warned": true
+      },
+      "rdflib.term": {
+        "same_class": true,
+        "isinstance": true,
+        "same_key": true,
+        "warned": true
+      },
+      "iri": {
+        "same_pickle": false,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "blank": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "lang": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "typed": {
+        "same_pickle": false,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      }
+    },
+    "updated_display_only": "4 passed, 16 warnings in 0.17s"
+  },
+  "v9": {
+    "files": 85,
+    "tokens": 6049,
+    "outcomes": {
+      "path": true,
+      "query": true,
+      "namespace": true,
+      "turtle": true,
+      "rdflib": "removed",
+      "rdflib.term": "removed",
+      "iri": {
+        "same_pickle": false,
+        "old_pickle": false,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "blank": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "lang": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "typed": {
+        "same_pickle": false,
+        "old_pickle": false,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      }
+    }
+  }
+}

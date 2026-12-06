@@ -1,0 +1,198 @@
+{
+  "membership": {
+    "IRI": {
+      "basic": true,
+      "term": true,
+      "str": true,
+      "subject": true,
+      "predicate": true,
+      "object": true,
+      "graph name": true
+    },
+    "BNode": {
+      "basic": true,
+      "term": true,
+      "str": true,
+      "subject": true,
+      "predicate": false,
+      "object": true,
+      "graph name": true
+    },
+    "Literal": {
+      "basic": true,
+      "term": true,
+      "str": false,
+      "subject": false,
+      "predicate": false,
+      "object": true,
+      "graph name": false
+    },
+    "TripleTerm": {
+      "basic": false,
+      "term": true,
+      "str": false,
+      "subject": false,
+      "predicate": false,
+      "object": true,
+      "graph name": false
+    },
+    "Variable": {
+      "basic": false,
+      "term": false,
+      "str": true,
+      "subject": false,
+      "predicate": false,
+      "object": false,
+      "graph name": false
+    },
+    "Graph": {
+      "basic": false,
+      "term": false,
+      "str": false,
+      "subject": false,
+      "predicate": false,
+      "object": false,
+      "graph name": false
+    },
+    "str": {
+      "basic": false,
+      "term": false,
+      "str": true,
+      "subject": false,
+      "predicate": false,
+      "object": false,
+      "graph name": false
+    },
+    "tuple": {
+      "basic": false,
+      "term": false,
+      "str": false,
+      "subject": false,
+      "predicate": false,
+      "object": false,
+      "graph name": false
+    }
+  },
+  "n3": {
+    "iri": "<urn:page>",
+    "blank": "_:a",
+    "plain": "\"chat\"",
+    "rtl": "\"مرحبا\"@ar--rtl",
+    "ltr": "\"مرحبا\"@ar--ltr",
+    "nested": "<<( _:a <urn:describes> <<( <urn:page> <urn:title> \"مرحبا\"@ar--rtl )>> )>>",
+    "padded": "\"01\"^^<http://www.w3.org/2001/XMLSchema#integer>",
+    "one": "\"1\"^^<http://www.w3.org/2001/XMLSchema#integer>"
+  },
+  "immutability": {
+    "IRI": {
+      "write": "AttributeError",
+      "delete": "AttributeError",
+      "reinit": "accepted",
+      "unchanged": true,
+      "exact_copy_and_pickle": true
+    },
+    "BNode": {
+      "write": "AttributeError",
+      "delete": "AttributeError",
+      "reinit": "accepted",
+      "unchanged": true,
+      "exact_copy_and_pickle": true
+    },
+    "Literal": {
+      "write": "AttributeError",
+      "delete": "AttributeError",
+      "reinit": "accepted",
+      "unchanged": true,
+      "exact_copy_and_pickle": true
+    },
+    "TripleTerm": {
+      "write": "AttributeError",
+      "delete": "AttributeError",
+      "reinit": "accepted",
+      "unchanged": true,
+      "exact_copy_and_pickle": true
+    },
+    "padded": {
+      "write": "AttributeError",
+      "delete": "AttributeError",
+      "reinit": "accepted",
+      "unchanged": true,
+      "exact_copy_and_pickle": true
+    },
+    "original_case": {
+      "write": "AttributeError",
+      "delete": "AttributeError",
+      "reinit": "accepted",
+      "unchanged": true,
+      "exact_copy_and_pickle": true
+    }
+  },
+  "identity": {
+    "iri differs from text both ways": true,
+    "kind is significant": true,
+    "language case insensitive": true,
+    "implied string datatype": true,
+    "direction is significant": true,
+    "direction changes parent": true,
+    "spelling is significant": true,
+    "same integer value": true,
+    "fresh anonymous nodes": true,
+    "local assignment": true,
+    "no implicit assertion": true,
+    "old name is same class": true
+  },
+  "invalid": {
+    "missing language": "ValueError",
+    "invalid direction": "ValueError",
+    "conflicting datatype": "ValueError",
+    "nested subject": "TypeError",
+    "literal subject": "TypeError",
+    "blank predicate": "TypeError",
+    "query variable": "TypeError",
+    "graph": "TypeError",
+    "plain string": "TypeError"
+  },
+  "extension": {
+    "nominal_term": true,
+    "union_term": false,
+    "as_object": "TypeError"
+  },
+  "mypy": {
+    "open": {
+      "render a term": "accepted",
+      "use a generic term as object": "accepted",
+      "use a basic term as object": "accepted",
+      "nested triple": "accepted",
+      "literal subject": "Argument 1 to \"TripleTerm\" has incompatible type \"Literal\"; expected \"IRI | BNode\"  [arg-type]",
+      "blank predicate": "Argument 2 to \"TripleTerm\" has incompatible type \"BNode\"; expected \"IRI\"  [arg-type]",
+      "plain text object": "Argument 3 to \"TripleTerm\" has incompatible type \"str\"; expected \"RDFTerm\"  [arg-type]",
+      "triple as basic term": "Incompatible types in assignment (expression has type \"TripleTerm\", variable has type \"BasicRDFTerm\")  [assignment]",
+      "triple as graph name": "Incompatible types in assignment (expression has type \"TripleTerm\", variable has type \"IRI | BNode\")  [assignment]",
+      "exhaustive four cases": "Argument 1 to \"assert_never\" has incompatible type \"RDFTerm\"; expected \"Never\"  [arg-type]"
+    },
+    "nominal_with_closed_object": {
+      "render a term": "accepted",
+      "use a generic term as object": "Argument 3 to \"TripleTerm\" has incompatible type \"RDFTerm\"; expected \"IRI | BNode | Literal | TripleTerm\"  [arg-type]",
+      "use a basic term as object": "Argument 3 to \"TripleTerm\" has incompatible type \"BasicRDFTerm\"; expected \"IRI | BNode | Literal | TripleTerm\"  [arg-type]",
+      "nested triple": "accepted",
+      "literal subject": "Argument 1 to \"TripleTerm\" has incompatible type \"Literal\"; expected \"IRI | BNode\"  [arg-type]",
+      "blank predicate": "Argument 2 to \"TripleTerm\" has incompatible type \"BNode\"; expected \"IRI\"  [arg-type]",
+      "plain text object": "Argument 3 to \"TripleTerm\" has incompatible type \"str\"; expected \"IRI | BNode | Literal | TripleTerm\"  [arg-type]",
+      "triple as basic term": "Incompatible types in assignment (expression has type \"TripleTerm\", variable has type \"BasicRDFTerm\")  [assignment]",
+      "triple as graph name": "Incompatible types in assignment (expression has type \"TripleTerm\", variable has type \"IRI | BNode\")  [assignment]",
+      "exhaustive four cases": "Argument 1 to \"assert_never\" has incompatible type \"RDFTerm\"; expected \"Never\"  [arg-type]"
+    },
+    "union": {
+      "render a term": "accepted",
+      "use a generic term as object": "accepted",
+      "use a basic term as object": "accepted",
+      "nested triple": "accepted",
+      "literal subject": "Argument 1 to \"TripleTerm\" has incompatible type \"Literal\"; expected \"IRI | BNode\"  [arg-type]",
+      "blank predicate": "Argument 2 to \"TripleTerm\" has incompatible type \"BNode\"; expected \"IRI\"  [arg-type]",
+      "plain text object": "Argument 3 to \"TripleTerm\" has incompatible type \"str\"; expected \"IRI | BNode | Literal | TripleTerm\"  [arg-type]",
+      "triple as basic term": "Incompatible types in assignment (expression has type \"TripleTerm\", variable has type \"IRI | BNode | Literal\")  [assignment]",
+      "triple as graph name": "Incompatible types in assignment (expression has type \"TripleTerm\", variable has type \"IRI | BNode\")  [assignment]",
+      "exhaustive four cases": "accepted"
+    }
+  }
+}

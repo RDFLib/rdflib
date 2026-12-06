@@ -1,0 +1,114 @@
+{
+  "baseline": {
+    "files": 0,
+    "tokens": 0,
+    "outcomes": {
+      "path": true,
+      "query": true,
+      "namespace": true,
+      "turtle": true
+    }
+  },
+  "v8": {
+    "files": 85,
+    "tokens": 6049,
+    "outcomes": {
+      "path": true,
+      "query": true,
+      "namespace": true,
+      "turtle": true,
+      "rdflib": {
+        "same_class": true,
+        "isinstance": true,
+        "same_key": true,
+        "warned": true
+      },
+      "rdflib.term": {
+        "same_class": true,
+        "isinstance": true,
+        "same_key": true,
+        "warned": true
+      },
+      "iri": {
+        "same_pickle": false,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "blank": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "lang": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "typed": {
+        "same_pickle": false,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      }
+    },
+    "types": {
+      "summary": "Success: no issues found in 136 source files",
+      "issues": []
+    },
+    "suite": {
+      "summary": "3 failed, 9167 passed, 1680 skipped, 1016 deselected, 299 xfailed, 12 xpassed, 14778 warnings in 52.65s",
+      "issues": [
+        "FAILED test/test_extras/test_infixowl/test_basic.py::test_infixowl_serialization",
+        "FAILED test/test_literal/test_literal.py::test_omits_missing_lang - assert \"r...",
+        "FAILED test/test_namespace/test_namespace.py::TestNamespacePrefix::test_expand_curie_exception_messages"
+      ]
+    }
+  },
+  "v9": {
+    "files": 85,
+    "tokens": 6049,
+    "outcomes": {
+      "path": true,
+      "query": true,
+      "namespace": true,
+      "turtle": true,
+      "rdflib": "removed",
+      "rdflib.term": "removed",
+      "iri": {
+        "same_pickle": false,
+        "old_pickle": false,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "blank": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "lang": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "typed": {
+        "same_pickle": false,
+        "old_pickle": false,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      }
+    }
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "baseline": {
+    "files": 0,
+    "tokens": 0,
+    "outcomes": {
+      "path": true,
+      "query": true,
+      "namespace": true,
+      "turtle": true
+    }
+  },
+  "v8": {
+    "files": 85,
+    "tokens": 6049,
+    "outcomes": {
+      "path": true,
+      "query": true,
+      "namespace": true,
+      "turtle": true,
+      "rdflib": {
+        "same_class": true,
+        "isinstance": true,
+        "same_key": true,
+        "warned": true
+      },
+      "rdflib.term": {
+        "same_class": true,
+        "isinstance": true,
+        "same_key": true,
+        "warned": true
+      },
+      "iri": {
+        "same_pickle": false,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "blank": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "lang": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "typed": {
+        "same_pickle": false,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      }
+    },
+    "types": {
+      "summary": "Found 6 errors in 2 files (checked 136 source files)",
+      "issues": [
+        "rdflib/term.py:2589: error: Statement is unreachable  [unreachable]",
+        "rdflib/namespace/_SH.py:236: error: Variable \"rdflib.namespace._SH.SH.IRI\" is not valid as a type  [valid-type]",
+        "rdflib/namespace/_SH.py:237: error: Variable \"rdflib.namespace._SH.SH.IRI\" is not valid as a type  [valid-type]",
+        "rdflib/namespace/_SH.py:242: error: Variable \"rdflib.namespace._SH.SH.IRI\" is not valid as a type  [valid-type]",
+        "rdflib/namespace/_SH.py:243: error: Variable \"rdflib.namespace._SH.SH.IRI\" is not valid as a type  [valid-type]",
+        "rdflib/namespace/_SH.py:244: error: Variable \"rdflib.namespace._SH.SH.IRI\" is not valid as a type  [valid-type]"
+      ]
+    },
+    "suite": {
+      "summary": "9 failed, 9161 passed, 1680 skipped, 1016 deselected, 299 xfailed, 12 xpassed, 14800 warnings in 53.43s",
+      "issues": [
+        "FAILED test/test_namespace/test_namespace.py::TestNamespacePrefix::test_expand_curie_exception_messages",
+        "FAILED rdflib/graph.py::rdflib.graph",
+        "FAILED rdflib/graph.py::rdflib.graph.Dataset",
+        "FAILED rdflib/graph.py::rdflib.graph.Graph.collection",
+        "FAILED rdflib/graph.py::rdflib.graph.Graph.resource",
+        "FAILED rdflib/term.py::rdflib.term.IRI.fragment",
+        "FAILED rdflib/term.py::rdflib.term.Identifier.__eq__",
+        "FAILED rdflib/term.py::rdflib.term.Literal",
+        "FAILED rdflib/term.py::rdflib.term.Literal.n3"
+      ]
+    }
+  },
+  "v9": {
+    "files": 85,
+    "tokens": 6049,
+    "outcomes": {
+      "path": true,
+      "query": true,
+      "namespace": true,
+      "turtle": true,
+      "rdflib": "removed",
+      "rdflib.term": "removed",
+      "iri": {
+        "same_pickle": false,
+        "old_pickle": false,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "blank": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "lang": {
+        "same_pickle": true,
+        "old_pickle": true,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      },
+      "typed": {
+        "same_pickle": false,
+        "old_pickle": false,
+        "mapped_reader": true,
+        "same_store_key": true,
+        "old_store_key": true
+      }
+    }
+  }
+}

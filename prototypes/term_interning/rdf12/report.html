@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RDFLib 8 · Explore RDF terms</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#162e30;font:16px/1.5 system-ui,sans-serif}main{max-width:990px;margin:auto;padding:38px 26px}small,footer{color:#526866;font-size:13px}small{font-weight:680;letter-spacing:.1em}h1{font-size:clamp(28px,5vw,42px);line-height:1.15;margin:10px 0 14px;letter-spacing:-.04em}p{margin:9px 0 22px;max-width:80ch}section{background:white;border:1px solid #d2dfd8;border-radius:14px;padding:22px 26px;margin:15px 0}nav{display:flex;flex-wrap:wrap;gap:7px}button,select{font:inherit;font-size:14px;border:1px solid #bed0c7;border-radius:7px;padding:8px 12px;background:white;color:#163938;cursor:pointer}button[aria-pressed=true]{background:#105c55;color:white;border-color:#105c55}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h2{font-size:21px;letter-spacing:-.025em;margin:0}#note{color:#546866;font-size:14px}.r{display:grid;grid-template-columns:200px 1fr 94px 68px;align-items:center;gap:12px;font-size:14px;min-height:42px;border-top:1px solid #ecf0eb;font-variant-numeric:tabular-nums}.r b,.r span{text-align:right}i{display:block;background:#167d70;border-radius:2px;height:13px}.r:first-child i{background:#809391}.r span{color:#516965}.r .up{color:#984c23}.r .down{color:#006c59}#finding{font-size:16px;border-left:4px solid #167d70;padding:8px 14px;margin:16px 0 0;background:#f1f7f4}summary{cursor:pointer;font-weight:650}footer{margin:18px 0}code{font-size:.93em}li{margin:6px 0} @media(max-width:670px){main{padding:22px 12px}section{padding:16px 12px}.r{grid-template-columns:1fr 85px 64px;gap:4px;padding:6px 0}.r div{grid-area:2/1/3/4}.r i{height:8px}button{padding:7px}}
+</style>
+
+<style>
+main{max-width:940px}section{padding:20px 24px}h3{font-size:15px;margin:16px 0 8px}nav{margin-top:9px}#roles{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 0}#roles span{background:#e9f4ee;border-radius:5px;padding:4px 9px;font-size:14px}#roles .no{background:#f5efea;color:#755743}pre{color:#f3faf9;background:#163938;border-radius:10px;padding:15px;overflow-wrap:anywhere;white-space:pre-wrap;min-height:56px;line-height:1.6;font-size:14px}#answer{font-size:16px;margin:0 0 12px}#note{margin:8px 0}.line{border-top:1px solid #d2dfd8;padding-top:12px}button[aria-pressed=true]{box-shadow:inset 0 -2px 0 #083b37}button:focus-visible{outline:3px solid #e1a24a}#next{max-width:100%;overflow-wrap:anywhere;background:#f1f7f4;color:#105c55;font-weight:650}#progress{padding:0 7px;letter-spacing:0}details{margin:17px 0}summary{cursor:pointer}code{overflow-wrap:anywhere}#kind{font-size:13px;color:#526866} @media(max-width:600px){section{padding:14px}main{padding:18px 12px}button{font-size:13px}pre{font-size:13px}}
+</style>
+<main>
+<small>RDFLIB 8 &nbsp; / &nbsp; DESIGN PROTOTYPE</small>
+<h1>Where can an RDF term go?</h1>
+<p>Build an RDF 1.2 triple one position at a time. Explore a directional literal inside a triple term, try an invalid subject or see what happens when a query variable reaches the data model.</p>
+<nav id="scenarios" aria-label="Walkthroughs"></nav>
+<section>
+<header><h2 id="title"></h2><button id="reset">Reset</button></header>
+<p id="note"></p>
+<header><button id="next"></button><small id="progress"></small></header>
+<h3 class="line">Choose a position</h3><nav id="positions" aria-label="Positions"></nav>
+<h3>Try a value</h3><nav id="values" aria-label="Values"></nav>
+<div aria-live="polite">
+<h3 id="kind"></h3><div id="roles"></div>
+<p id="finding"></p>
+<pre id="triple" dir="ltr"></pre><p id="answer"></p>
+</div>
+</section>
+<details open><summary>Why use a union for RDFTerm?</summary>
+<p>The type checker can tell that four cases cover every RDF term. Both a basic term and a triple term work in the object position. An open base class also admits a new subclass outside those four kinds.</p>
+<pre>BasicRDFTerm = IRI | BNode | Literal
+RDFTerm = BasicRDFTerm | TripleTerm
+Subject = IRI | BNode
+Predicate = IRI
+Object = RDFTerm
+GraphName = IRI | BNode</pre>
+</details>
+<details><summary>What happens to URIRef?</summary><p>In the v8 experiment both imports warn and return the IRI class. In the v9 simulation the old imports fail. Store keys stayed identical for the four examples. Old ordinary pickles naming URIRef needed a compatibility reader after removal.</p></details>
+<footer>Standalone experiment · The position rules and example values come from the Python prototype. The preview shows the current statement and optional graph name. No graph is written. The small set of examples is independent of parser or serializer support.</footer>
+</main>
+<script>
+const probes={"membership": {"IRI": {"basic": true, "term": true, "str": true, "subject": true, "predicate": true, "object": true, "graph name": true}, "BNode": {"basic": true, "term": true, "str": true, "subject": true, "predicate": false, "object": true, "graph name": true}, "Literal": {"basic": true, "term": true, "str": false, "subject": false, "predicate": false, "object": true, "graph name": false}, "TripleTerm": {"basic": false, "term": true, "str": false, "subject": false, "predicate": false, "object": true, "graph name": false}, "Variable": {"basic": false, "term": false, "str": true, "subject": false, "predicate": false, "object": false, "graph name": false}, "Graph": {"basic": false, "term": false, "str": false, "subject": false, "predicate": false, "object": false, "graph name": false}, "str": {"basic": false, "term": false, "str": true, "subject": false, "predicate": false, "object": false, "graph name": false}, "tuple": {"basic": false, "term": false, "str": false, "subject": false, "predicate": false, "object": false, "graph name": false}}, "n3": {"iri": "<urn:page>", "blank": "_:a", "plain": "\"chat\"", "rtl": "\"مرحبا\"@ar--rtl", "ltr": "\"مرحبا\"@ar--ltr", "nested": "<<( _:a <urn:describes> <<( <urn:page> <urn:title> \"مرحبا\"@ar--rtl )>> )>>", "padded": "\"01\"^^<http://www.w3.org/2001/XMLSchema#integer>", "one": "\"1\"^^<http://www.w3.org/2001/XMLSchema#integer>"}};
+const positions=["subject","predicate","object","graph name"];
+const options={IRI:"IRI",BNode:"Blank node",Literal:"Literal",TripleTerm:"Triple term",Variable:"Variable",Graph:"Graph",str:"Plain text",tuple:"Triple tuple"};
+const guides=[
+ ["Nest a statement","Describe a statement","A triple term can contain another triple term in its object position. Only the outer statement is asserted.",[["object","TripleTerm"],["graph name","BNode"],["subject","TripleTerm"]]],
+ ["Language and direction","Keep the language and direction","Change the direction, then try to use the literal as a subject. Watch which changes create a different RDF term.",[["object","Literal","rtl"],["object","Literal","ltr"],["subject","Literal","ltr"]]],
+ ["Term or value?","Compare two integer spellings","Both literals denote the integer one. Their spellings give them different identities, even after pickling.",[["object","Literal","padded"],["object","Literal","one"],["predicate","Literal","one"]]],
+ ["Query boundary","From a pattern to a statement","A query variable needs a binding. A predicate needs an IRI. Try a graph as a graph name.",[["object","Variable"],["object","BNode"],["predicate","BNode"],["graph name","Graph"],["graph name","IRI"]]]
+];
+function start(guide){return {guide,step:0,slot:"object",kind:"IRI",variant:"rtl",fields:["<urn:record>","<urn:describes>","<urn:page>",null],feedback:"Pick any position and value, or follow the steps above."}}
+function apply(state,slot,kind,variant=state.variant){
+ const next={...state,slot,kind,variant,fields:[...state.fields]};
+ const n=probes.n3;
+ const text={IRI:["<urn:record>","<urn:describes>",n.iri,"<urn:catalogue>"][positions.indexOf(slot)],BNode:n.blank,Literal:n[variant],TripleTerm:n.nested}[kind];
+ if(probes.membership[kind][slot]){
+   next.fields[positions.indexOf(slot)]=text;
+   next.feedback="Accepted as "+slot+". "+(kind==="TripleTerm"?"The inner statements remain unasserted.":kind==="Literal"&&["one","padded"].includes(variant)?"The numeric value is 1. The lexical form is preserved.":kind==="Literal"?"Language and direction are part of the term’s identity.":"The preview now uses this value.");
+ }else{
+   next.feedback="Rejected as "+slot+". "+(!probes.membership[kind].term?options[kind]+" is outside the four RDF term kinds.":slot==="predicate"?"Only an IRI can be a predicate.":"Choose an IRI or blank node here.")+" The statement is unchanged.";
+ }
+ return next;
+}
+</script>
+<script>
+const el=id=>document.getElementById(id);
+let state=start(0);
+function buttons(id,entries,chosen,action){
+ const container=el(id);container.replaceChildren();
+ for(const [key,label] of entries){
+  const b=document.createElement("button");b.textContent=label;b.setAttribute("aria-pressed",key===chosen);
+  b.onclick=()=>{action(key);draw();[...container.children].find(x=>x.textContent===label)?.focus({preventScroll:true})};
+  container.append(b);
+ }
+}
+function draw(){
+ const {guide,step,slot,kind,fields,feedback}=state;
+ const [,title,note,steps]=guides[guide],next=steps[step];
+ buttons("scenarios",guides.map((g,i)=>[i,g[0]]),guide,i=>state=start(i));
+ el("title").textContent=title;el("note").textContent=note;
+ el("next").textContent=next?"Try "+(next[2]?({padded:'integer “01”',one:'integer “1”',rtl:"right-to-left text",ltr:"left-to-right text"})[next[2]]:options[next[1]])+" as "+next[0]:"Replay steps";
+ el("progress").textContent=step+" of "+steps.length+" steps complete";
+ buttons("positions",positions.map(x=>[x,x]),slot,k=>{state={...state,slot:k,feedback:"Choose a value for the "+k+"."}});
+ buttons("values",Object.entries(options),kind,k=>state=apply(state,slot,k));
+ const row=probes.membership[kind];
+ el("kind").textContent=options[kind]+" · "+(row.basic?"Basic RDF term":row.term?"RDF term":"Outside RDF terms");
+ el("roles").replaceChildren();
+ for(const p of positions){const badge=document.createElement("span");badge.textContent=(row[p]?"✓ ":"× ")+p;badge.className=row[p]?"":"no";el("roles").append(badge)}
+ el("finding").textContent=feedback;
+ const statement=fields.slice(0,3).join(" ")+" .";
+ el("triple").textContent=fields[3]?"GRAPH "+fields[3]+" {\n  "+statement+"\n}":statement;
+ el("answer").textContent="One asserted triple · "+(fields[3]?"named graph":"default graph");
+}
+el("next").onclick=()=>{const step=guides[state.guide][3][state.step];if(step){state=apply(state,...step);state.step++}else state=start(state.guide);draw()};
+el("reset").onclick=()=>{state=start(state.guide);draw()};draw();
+</script>
+</html>
