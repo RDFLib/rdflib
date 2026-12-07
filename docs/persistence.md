@@ -12,6 +12,33 @@ Additional persistence mechanisms can be supported by implementing this API for 
 * [`SPARQLStore`][rdflib.plugins.stores.sparqlstore.SPARQLStore] - a read-only wrapper around a remote SPARQL Query endpoint
 * [`SPARQLUpdateStore`][rdflib.plugins.stores.sparqlstore.SPARQLUpdateStore] - a read-write wrapper around a remote SPARQL query/update endpoint pair
 
+## Pickle compatibility across Python versions
+
+RDFLib's BerkeleyDB store uses the bytes produced by Python's
+[`pickle` module](https://docs.python.org/3/library/pickle.html#pickle.DEFAULT_PROTOCOL)
+as lookup keys for terms and graphs. The default pickle protocol can change
+between Python versions. For example, Python 3.14 changed it from 4 to 5.
+
+Python can still read an older pickle while producing different bytes for
+the same value. In BerkeleyDB, a graph can then appear empty even though
+its name is listed. Writing to it can create a second entry under the same
+name. Other stores that use pickle bytes as keys can have the same issue.
+Stores that only use pickle to save values need a reader compatible with
+the stored protocol and classes, but do not depend on byte-for-byte key
+stability for those values.
+
+Before changing Python versions, close the store and make a backup.
+Check the store plugin's compatibility guidance. Test a copy with the new
+environment and verify graph names, counts and known lookups before writing.
+If results differ, keep the original untouched. Use the original environment
+to export the data and import it into a new store, preserving graph names
+and recording empty graphs separately if the format omits them. If both
+environments have already written to the store, a single export can miss
+data. Reconcile the copies before replacing either one.
+
+Only open pickle-based stores from trusted sources. Loading a malicious
+pickle can execute arbitrary code.
+
 ## Usage
 
 In most cases, passing the name of the store to the Graph constructor is enough:

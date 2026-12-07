@@ -111,9 +111,10 @@ What changes for code:
   `literal`, and `Literal(literal, lang=...)` no longer keeps its datatype, as a
   literal has only the datatype its language tag implies. So the SPARQL cast
   `xsd:string("a"@en)` gives `"a"`.
-- A simple or language-tagged literal pickles as before, so pickles and
-  persistent stores that index literals by their pickle, such as the BerkeleyDB
-  store, find it under the same key. A literal stored with an explicit
+- A simple or language-tagged literal keeps its previous pickle key when
+  the pickle encoding is unchanged. If you also upgrade Python, check
+  [pickle compatibility for BerkeleyDB and other stores](persistence.md#pickle-compatibility-across-python-versions)
+  before writing to the store. A literal stored with an explicit
   `^^xsd:string` by RDFLib 7 has a different key, so RDFLib 8 can't find or
   remove it by value, and a store that holds both `"a"` and `"a"^^xsd:string`
   holds the same triple twice. To migrate such a store, export its data with
