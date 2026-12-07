@@ -1,0 +1,68 @@
+{
+  "pyoxigraph": "0.5.13",
+  "parse": {
+    "memberships": 5,
+    "default": 2,
+    "union": 4,
+    "named": {
+      "urn:empty": 0,
+      "urn:survey": 2,
+      "urn:x-rdflib:default": 1
+    },
+    "label": "\"أليس\"@ar--rtl",
+    "langdir": "rtl",
+    "ask": true,
+    "union_ask": true
+  },
+  "remove": {
+    "memberships": 4,
+    "default": 1,
+    "union": 4,
+    "named": {
+      "urn:empty": 0,
+      "urn:survey": 2,
+      "urn:x-rdflib:default": 1
+    },
+    "label": "\"أليس\"@ar--rtl",
+    "langdir": "rtl",
+    "ask": false,
+    "union_ask": true
+  },
+  "insert": {
+    "memberships": 5,
+    "default": 2,
+    "union": 5,
+    "named": {
+      "urn:empty": 0,
+      "urn:survey": 2,
+      "urn:x-rdflib:default": 1
+    },
+    "label": "\"أليس\"@ar--rtl",
+    "langdir": "rtl",
+    "ask": false,
+    "union_ask": true
+  },
+  "reopen": {
+    "memberships": 5,
+    "default": 2,
+    "union": 5,
+    "named": {
+      "urn:empty": 0,
+      "urn:survey": 2,
+      "urn:x-rdflib:default": 1
+    },
+    "label": "\"أليس\"@ar--rtl",
+    "langdir": "rtl",
+    "ask": false,
+    "union_ask": true
+  },
+  "native_empty_preserved": false,
+  "checks": {
+    "read_only": true,
+    "format": true,
+    "sibling": true,
+    "malformed": true,
+    "atomic": true,
+    "lossy_engine_declined": true
+  }
+}

@@ -1,0 +1,12 @@
+VERSION "1.2"
+<urn:alice> <urn:name> "Alice"@en .
+_:reviewer <urn:reviews> <urn:item> .
+<urn:survey> {
+  <urn:alice> <urn:name> "Alice"@en .
+  <urn:item> <urn:claim> <<( _:reviewer <urn:reports> <<( <urn:alice> <urn:name> "أليس"@ar--rtl )>> )>> .
+}
+<urn:empty> {
+}
+<urn:x-rdflib:default> {
+  <urn:other> <urn:name> "Other" .
+}

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where does a statement live? · RDFLib v8</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5f1;color:#183937;margin:0;font:16px/1.5 system-ui,sans-serif}main{max-width:950px;padding:32px 22px;margin:auto}small,footer{color:#516a67;font-size:13px}small{letter-spacing:.12em;font-weight:700}h1{margin:8px 0;font-size:clamp(28px,5vw,42px);line-height:1.13;letter-spacing:-.04em}h2{font-size:19px;margin:0 0 8px}p{margin:8px 0 14px;max-width:78ch}section{background:white;border:1px solid #d3e0da;border-radius:14px;padding:20px;margin:16px 0}nav,#steps{display:flex;gap:6px;flex-wrap:wrap}button{color:inherit;background:white;border:1px solid #afc9be;border-radius:7px;padding:7px 11px;font:inherit;font-size:14px;cursor:pointer}button[aria-pressed=true],button.next{background:#12675d;color:white}button:disabled{color:#637570;cursor:default;background:#f1f4f2}#summary{display:flex;flex-wrap:wrap;gap:9px;font-weight:650}#summary span{background:#eaf3ee;border-radius:6px;padding:6px 9px}.graph{display:grid;grid-template-columns:minmax(140px,1fr) 2.2fr;padding:10px 0;border-bottom:1px solid #e3ebe7;gap:5px;overflow-wrap:anywhere}#message{color:#125249;border-left:4px solid #12675d;padding:6px 12px;background:#f2f9f5}footer{padding-bottom:12px}@media(max-width:550px){main{padding:18px 10px}section{padding:14px}.graph{grid-template-columns:1fr}button{padding:7px}}
+</style>
+<main><small>RDFLIB V8 · DESIGN EXERCISE</small>
+<h1>Where does a statement live?</h1>
+<p>Two graphs give Alice the same name. Can we remove one copy, keep the survey intact and still find Alice? Try the proposed rules on a small catalogue. This simulation starts after the TriG import.</p>
+<nav id="tabs" aria-label="Guided examples"></nav>
+<section><h2 id="title"></h2><p id="story"></p><div id="steps"></div></section>
+<section aria-live="polite"><div id="summary"></div><div id="graphs"></div><p id="message"></p><div id="find"></div></section>
+<h2>Try any operation</h2><nav id="free" aria-label="Free play"></nav>
+<footer><p>In-memory simulation · A new scenario resets the catalogue. The separate Python exercise runs a real SPARQL engine and reopens SQLite in a new process.</p></footer>
+</main>
+<script>
+const title='Alice has the name “Alice”', review='A reviewer assessed the item', claim='The reviewer reports an Arabic name “أليس” (right to left). The name is embedded, not asserted.', other='Another person has the name “Other”', status='The item is marked reviewed'
+const start=()=>({graphs:{'Default':[title,review],'urn:survey':[title,claim],'urn:empty':[],'urn:x-rdflib:default':[other]},message:'Loaded five graph memberships. The union counts the shared name once.'})
+const labels=['Remove default copy','Remove all copies','Write to union','Mark reviewed','Clear default','Drop survey','Write through survey view','Restore default copy','Reset']
+function change(previous,id){
+ if(id===8)return start()
+ const g=structuredClone(previous.graphs)
+ let msg
+ switch(id){
+ case 0:g.Default=g.Default.filter(t=>t!==title);msg='Three positions select the default graph.';break
+ case 1:for(let n in g)g[n]=g[n].filter(t=>t!==title);msg='A fourth wildcard selects all occurrences. Graph names survive.';break
+ case 2:msg='Rejected before writing. The union is read-only.';break
+ case 3:g.Default=[...new Set([...g.Default,status])];msg='The unqualified insert targets the default graph.';break
+ case 4:g.Default=[];msg='CLEAR DEFAULT leaves every named graph unchanged.';break
+ case 5:delete g['urn:survey'];msg='The survey slot has gone. A previously held view reads as empty.';break
+ case 6:g['urn:survey']=[...new Set([...(g['urn:survey']||[]),title])];msg='Writing through a held view restores an absent slot. Dropped claims stay gone.';break
+ case 7:g.Default=[...new Set([...g.Default,title])];msg='Adding a duplicate does not add another copy in the same graph.';break
+ }
+ return {graphs:g,message:msg}
+}
+</script>
+<script>
+const tasks=[
+ ['Copies','One name, two memberships','Remove just the published name. Then use a wildcard to remove the survey copy too.',[0,1,7]],
+ ['Update','Read across graphs, write to one','An unqualified update always writes to the stored default. Try writing through the union itself.',[0,3,2,4]],
+ ['Graph lifetime','What survives a drop?','Drop the survey, then use a view you still hold. Notice which facts come back.',[5,6,1]]]
+let active=0,index=0,state=start()
+const el=s=>document.querySelector(s),node=(tag,text)=>{let n=document.createElement(tag);n.textContent=text;return n}
+function btn(label,fn){const b=node('button',label);b.onclick=fn;return b}
+function draw(){
+ const [,heading,story,steps]=tasks[active]
+ el('#tabs').replaceChildren(...tasks.map(([t],i)=>{let b=btn(t,()=>{active=i;index=0;state=start();draw()});b.setAttribute('aria-pressed',i===active);return b}))
+ el('#title').textContent=heading;el('#story').textContent=story
+ el('#steps').replaceChildren(...steps.map((id,i)=>{let b=btn((i+1)+'. '+labels[id],()=>{state=change(state,id);index++;draw()});b.disabled=i!==index;if(i===index)b.className='next';return b}))
+ const flat=Object.values(state.graphs).flat()
+ el('#summary').replaceChildren(...[flat.length+' memberships',new Set(flat).size+' distinct triples',(Object.keys(state.graphs).length-1)+' named graphs'].map(t=>node('span',t)))
+ el('#graphs').replaceChildren(...Object.entries(state.graphs).map(([n,items])=>{let r=node('div','');r.className='graph';let body=node('div','');for(let t of items)body.append(node('div',t));if(!items.length)body.append(node('em','Empty graph'));r.append(node('b',n),body);return r}))
+ el('#message').textContent=state.message
+ el('#find').textContent='Find Alice’s English name · Default '+(state.graphs.Default.includes(title)?'yes':'no')+' · Union '+(flat.includes(title)?'yes':'no')
+}
+el('#free').replaceChildren(...labels.map((t,i)=>btn(t,()=>{state=change(state,i);index=i===8?0:tasks[active][3].length;draw()})));draw()
+</script></html>
