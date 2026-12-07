@@ -44,8 +44,9 @@ assert alice in ds.default_graph
 ### Keep operations within the selected graph
 
 - `add_many(triples)` consumes a triple iterable and supplies the receiving
-  graph to the bulk writer. Use the same path for `+=`. Deprecate the
-  graph-level `addN` quad filter. Callers with mixed input must explicitly
+  graph to the bulk writer. Return the receiving graph. Use the same path
+  for `+=`. Retain the v7 `addN` quad filter as a [deprecated adapter](20261207-v8-migration.md#bulk-addition)
+  in v8 and remove it in v9. Callers with mixed input must explicitly
   select their triples or send quads to a Dataset.
 - Validate a complete `set((s, p, o))` before removing old values. Reject
   an invalid replacement without mutation, including under optimised

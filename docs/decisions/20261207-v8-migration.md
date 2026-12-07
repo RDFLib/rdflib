@@ -31,6 +31,28 @@ Keep decisions about physical data independent from Python API versions.
 | External access | Propose grants for indirect retrieval and separate authority for remote execution. | Inventory JSON-LD contexts, redirects, federation, dataset clauses and remote updates. |
 | Persistent data | Document backend-specific compatibility and verify a copy first. | Record Python and backend versions. Reconcile graph names, memberships, lexical forms and exact keys. |
 
+### What compatibility means in v8
+
+Apply the [public interface policy](20261207-public-api.md) to each
+operation. The compatibility goal is a usable migration period for
+specific calls. Applications crossing a major release still need an audit.
+
+| Case | Example | Action |
+|---|---|---|
+| Equivalent name | `Literal.toPython()` | Warn and forward to `to_python()` throughout v8. |
+| Compatible legacy call with different inputs | `Graph.addN()` | Warn and retain a dedicated v7 adapter while callers migrate. |
+| Same spelling with changed meaning | `Dataset.remove((s, p, o))` | Explain the v8 break and audit call sites. Use a fourth `None` for deletion across graphs. |
+
+Do not warn on every valid three-term v8 removal. A caller's intent
+cannot be inferred from the arguments. Include the change in upgrade
+notes even if the application runs without warnings.
+
+[Python filters most DeprecationWarning messages by default](https://docs.python.org/3/library/warnings.html#default-warning-filter).
+Publish migration examples alongside runtime warnings. Run downstream
+tests with `python -m pytest -W default::DeprecationWarning` to expose
+warnings, then promote remaining deprecations to errors in a migration
+job. A clean run still requires checking graph scope and data round trips.
+
 ### Python names
 
 Use [PEP 8 naming conventions](https://peps.python.org/pep-0008/#naming-conventions)
@@ -43,17 +65,19 @@ language tag and base direction in their documentation.
 
 | Old spelling | Preferred spelling in v8 |
 |---|---|
-| `toPython()` on terms and graph objects that support it | `to_python()` |
+| `toPython()` on existing RDF terms | `to_python()` |
+| `Graph.addN()`, `Dataset.addN()` | `add_many()` with the appropriate input shape, as described below |
 | `prepareQuery()`, `prepareUpdate()`, `processUpdate()` | `prepare_query()`, `prepare_update()`, `process_update()` |
 | `initNs=`, `initBindings=` | `init_ns=`, `init_bindings=` |
 | `publicID=` on RDF input | `public_id=` |
-| `NamespaceManager.normalizeUri()` | `normalize_iri()` |
+| `bind(..., override=..., replace=...)` | Choose the [conflict policy](20261207-namespaces.md#binding-conflicts) explicitly. |
 | `result.askAnswer` | `result.answer` on ASK results |
 | `Dataset(default_union=True)` and `False` | `default_graph_scope="all_union"` and `"stored"` respectively |
 
-For each replacement, keep a deprecated forwarding path throughout v8
-where semantics can be preserved. Emit `DeprecationWarning` at the
-caller's use of the old spelling, name its replacement and specify
+Keep pure renames as forwarding aliases throughout v8. For changes
+in behaviour, follow the adapter or migration rules for the operation.
+Emit `DeprecationWarning` at the caller's use of a deprecated spelling,
+name its replacement and specify
 removal in v9. Preserve import paths, positional calls, keyword binding,
 return values, exceptions and override dispatch. Reject both spellings
 of one argument in the same call, including when one has an explicit
@@ -72,6 +96,42 @@ belongs in its adapter. A change of behaviour such as replacing the
 
 See [SPARQL results](20261207-sparql-results.md), [namespace management](20261207-namespaces.md)
 and [datatype conversion](20261207-datatypes.md) for changes to behaviour.
+
+### Bulk addition
+
+In v8 keep the two `addN()` methods for v7 callers, with a caller-facing
+`DeprecationWarning` and removal in v9. Neither is a simple alias.
+Leave the legacy Store plugin hook on its own compatibility schedule.
+
+- [Graph.addN in 7.6](https://github.com/RDFLib/rdflib/blob/7.6.0/rdflib/graph.py#L633-L643)
+  filters quads by Graph context and identifier object identity. Preserve
+  the filter in the adapter only. Even an equal, separately constructed
+  identifier can be skipped. Use `g.add_many(triples)` for triples already
+  selected for this graph. Blindly discarding contexts can import
+  unrelated statements.
+- [Dataset's inherited addN](https://github.com/RDFLib/rdflib/blob/7.6.0/rdflib/graph.py#L2267-L2290)
+  routes quads using legacy context objects or identifiers. Preserve
+  routing on the deprecated path. In particular, translate a legacy
+  default context as the default slot. Keep the old reserved identifier
+  convention confined to legacy inputs. On the new path an ordinary
+  graph name always denotes a named graph. Pass v8 graph keys to
+  `ds.add_many(quads)`, or use triples for the default graph.
+
+```python
+# Migrate a batch whose every triple belongs to the receiving graph.
+g.add_many(triples)
+
+# Retain all memberships, including default graph statements.
+target.add_many(source.quads())
+```
+
+Test one-shot iterables, mixed contexts, an equal but distinct identifier,
+default and named destinations, return identity, warning location and a
+late failure. Use the same cases against v7.6 and the v8 adapters.
+Coordinate with [issue #3353](https://github.com/RDFLib/rdflib/issues/3353)
+and [the v8 tracker](https://github.com/RDFLib/rdflib/issues/3302).
+The tracker mentions changing the shape of `addN` itself. This proposal
+gives the new operation a distinct name to preserve existing calls.
 
 ### Audit the calls that can succeed with different results
 

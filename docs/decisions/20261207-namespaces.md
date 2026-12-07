@@ -43,20 +43,79 @@ Separate three responsibilities.
    Scope cached splits to that snapshot or invalidate them on rebinding,
    including through another graph sharing the store.
 
+### Binding conflicts
+
+Give `Graph.bind` and `NamespaceManager.bind` one keyword-only option,
+`on_conflict`. A conflict occurs when the **same prefix** already
+denotes a different namespace. Repeating a binding is a no-op. Different
+prefixes for the same IRI are valid aliases. Keep all aliases for lookup.
+Prefer the first surviving explicit binding when choosing between aliases
+for output. If a Store cannot persist aliases, keep them in the active
+manager and disclose that limitation. Never drop them during parsing.
+
+| `on_conflict` | When the prefix is taken |
+|---|---|
+| `"error"` (proposed default) | Raise `ValueError` before changing bindings. |
+| `"keep"` | Retain the current binding. |
+| `"replace"` | Change only that prefix. Preserve unrelated aliases and invalidate cached spellings. |
+
+```python
+from rdflib import Graph, Namespace
+
+g = Graph(bind_namespaces="none")
+old = Namespace("https://old.example/")
+new = Namespace("https://new.example/")
+g.bind("ex", old)
+g.bind("archive", old)
+g.bind("ex", new, on_conflict="replace")
+assert g.namespace_manager.expand_prefixed_name("archive:item") == old.item
+assert g.namespace_manager.expand_prefixed_name("ex:item") == new.item
+```
+
+This deliberately changes a two-argument call that used to invent an
+alternate label such as `ex1`. Document the break and ask callers who
+want another label to supply it. In v8, explicit legacy `override` or
+`replace` arguments, including positional uses, select the old behaviour
+with a deprecation warning. Reject mixing old options and `on_conflict`.
+Remove legacy arguments in v9. No automatic rewrite can infer whether
+an application wanted to keep a label, replace it or generate a new one.
+Keep parser declarations and generated writer prefixes out of this policy.
+
+The design addresses [query aliases #2077](https://github.com/RDFLib/rdflib/issues/2077),
+[Turtle aliases #2768](https://github.com/RDFLib/rdflib/issues/2768) and
+[parser overrides #1997](https://github.com/RDFLib/rdflib/issues/1997).
+[Removing a binding #2862](https://github.com/RDFLib/rdflib/issues/2862)
+is a separate operation. Do not give `bind(prefix, None)` undocumented
+deletion semantics.
+
 ### Public names
 
-Use **prefixed name** for Turtle and SPARQL. Propose
-`NamespaceManager.prefixed_name(iri)` for a side-effect-free rendering
-using existing bindings and the shared Turtle and SPARQL grammar. Return
-`None` if no legal rendering is available. A writer can use a full IRI
-or generate a private label. Verify expansion recovers the exact input.
+Use **prefixed name** for [Turtle §2.5](https://www.w3.org/TR/2026/WD-rdf12-turtle-20261111/),
+[TriG](https://www.w3.org/TR/2026/WD-rdf12-trig-20261126/) and
+[SPARQL §4.1.1.1](https://www.w3.org/TR/2026/WD-sparql12-query-20261201/).
+Give `NamespaceManager` two operations using the shared syntax.
 
-Keep `qname()`, `qname_strict()` and `curie()` for their distinct
-contracts. For an empty prefix `qname()` can return `item` where a
-prefixed name must retain `:item`. A CURIE may use a generated binding.
-Conflating them would change caller-visible behaviour. Follow the
-[Python naming policy](20261207-v8-migration.md#python-names) for
-`normalize_iri()` and the deprecated `normalizeUri()` spelling.
+- `prefixed_name(iri)` uses existing bindings and returns a legal
+  spelling or `None`. Never bind a prefix as a side effect.
+- `expand_prefixed_name(text)` returns the resolved IRI. Reject malformed
+  syntax with `ValueError` and an unknown prefix with `KeyError`.
+  Respect local escapes and preserve percent escapes. Require
+  `expand_prefixed_name(prefixed_name(iri)) == iri` whenever rendering
+  succeeds. Each syntax reader still checks its own grammar.
+
+An empty prefix requires the colon in `:item`. A local part can begin
+with a digit or contain a colon, as in `ex:123` or `ex:a:b`. Neither
+can use that spelling as an [XML QName](https://www.w3.org/TR/xml-names/#ns-qualnames).
+Reserve QName terminology for XML namespace processing and
+[CURIE](https://www.w3.org/TR/curie/) for host languages using that
+grammar. Keep the XML writer's strict namespace splitting independent.
+
+Retain existing `qname`, `compute_qname`, strict variants, `curie`,
+`expand_curie` and `normalizeUri` for compatibility in v8. Keep them
+out of the preferred Turtle, TriG and SPARQL workflow. A mechanical
+rename would conflate prefix generation, XML validation, full IRI
+fallbacks, variable rendering and prefixed names. Audit each use before
+scheduling removal. Avoid a new public `normalize_iri()` for rendering.
 
 ## Consequences and checks
 
@@ -64,5 +123,8 @@ Callers relying on writer-generated labels must bind them explicitly.
 Test alias expansion in queries and updates, Turtle rebinding, empty
 prefixes, escaped local names, reserved XML names and stable bindings
 before and after writing. Round-trip both RDF/XML writers after warming
-each cache and replacing a binding from a sibling view. Compare graphs
-by isomorphism and check the exact predicate IRIs.
+each cache and replacing a binding from a sibling view. Verify all three
+conflict policies, invalid policy values, legacy flag combinations and
+unmodified bindings after failed operations. Include the XML digit
+case from [#3690](https://github.com/RDFLib/rdflib/issues/3690).
+Compare graphs by isomorphism and check the exact predicate IRIs.

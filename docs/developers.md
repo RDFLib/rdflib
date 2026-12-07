@@ -5,7 +5,7 @@
 This document describes the process and conventions to follow when
 developing RDFLib code.
 
-* Please be as Pythonic as possible ([PEP 8](https://www.python.org/dev/peps/pep-0008/)).
+* Follow [PEP 8](https://peps.python.org/pep-0008/) and [design idiomatic Python interfaces](#designing-python-interfaces).
 * Code should be formatted using [Ruff](https://docs.astral.sh/ruff/formatter/), using the version and config pinned in `pyproject.toml`.
 * Code should also pass [Ruff](https://docs.astral.sh/ruff/) linting and import sorting
   and [mypy](http://mypy-lang.org/) type checking.
@@ -13,6 +13,28 @@ developing RDFLib code.
 * RDFLib uses [uv](https://docs.astral.sh/uv/) for dependency management and packaging.
 
 If you add a new cool feature, consider also adding an example in `./examples`.
+
+## Designing Python interfaces
+
+Start with the code a caller would write. Show a common operation and
+one edge case in the proposed interface. See the [public API proposal](decisions/20261207-public-api.md)
+for the proposed compatibility policy.
+
+* Use ordinary Python protocols where their meaning is clear. Explain
+  what iteration yields and what `len()` counts. Use explicit methods
+  when an operation can create, replace or delete data.
+* Use `is None` for absence when an empty graph, `False`, zero or an
+  empty string can be a legitimate value. Preserve the distinction in
+  return types and exceptions.
+* Prefer a named, keyword-only choice to interacting booleans. Make
+  expensive work such as materialization or network access visible.
+  Accept iterables for one-pass work and document resource ownership.
+* Before adding a shortcut, compare it with the existing expression.
+  Check whether it protects a useful guarantee, avoids repeated queries
+  or substantially clarifies a frequent task. Test empty inputs, partial
+  failure and the effects of mutation on other views.
+* Keep externally specified spellings intact. A Python method name
+  and a vocabulary term or a field on the wire have different audiences.
 
 ## Branch targets
 

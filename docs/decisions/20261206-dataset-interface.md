@@ -66,10 +66,23 @@ position. The same pattern selects the same memberships for `quads`,
 | `(None, None, None, None)` | All statements in the dataset |
 
 `quads()` without a pattern and iteration over the dataset enumerate all
-asserted quads. `len(ds)` counts them. `add`, `addN` and `+=` accept
-concrete statements under the same three- or four-position rule. A wildcard
-in a statement to insert raises `TypeError`. A caller can feed an emitted
-quad straight back to any quad operation, including removal.
+asserted quads. `len(ds)` counts them. Use `add` for one statement and
+`add_many` or `+=` for an iterable. Apply the three- or four-position
+rule to each item. A wildcard in a statement to insert raises `TypeError`.
+A caller can feed an emitted quad straight back to any quad operation,
+including removal.
+
+```python
+ds.add_many([
+    (ex.bob, ex.name, Literal("Bob")),
+    (ex.carol, ex.name, Literal("Carol"), ex.survey),
+])
+```
+
+Use the streaming batch rules of the [Store](20261206-store-interface.md).
+Return the receiving dataset. Retain the v7 quad-routing behaviour of
+`Dataset.addN()` as a [deprecated adapter](20261207-v8-migration.md#bulk-addition)
+in v8 and remove it in v9.
 
 `DEFAULT_GRAPH` is a public, pickle-stable singleton outside the RDF term
 space. `ds.default_graph.identifier is DEFAULT_GRAPH` and the same marker
@@ -146,7 +159,7 @@ ex:survey {
 graph. Dataset inputs retain graph membership. A single input document,
 copy or isomorphism check uses one blank-node mapping across graph names,
 triples and nested terms. Independent document imports allocate fresh
-blank nodes. A complete copy includes empty names. `addN(other.quads())`
+blank nodes. A complete copy includes empty names. `add_many(other.quads())`
 alone copies only statements. Dataset equality and hashing use object
 identity. Content comparison uses dataset isomorphism.
 
@@ -203,8 +216,7 @@ graphs gives an empty named union. A triple that is also in a named graph
 remains visible there even if the stored default contains another copy.
 
 ```python
-# Continue the survey example. Only the named copy of Alice's name remains.
-ds.add((ex.bob, ex.name, Literal("Bob")))
+# Continue the examples. Alice is in the survey and Bob is in the default.
 alice = "ASK { <https://example.org/alice> ?p ?o }"
 bob = "ASK { <https://example.org/bob> ?p ?o }"
 assert not ds.query(alice)

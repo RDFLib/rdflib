@@ -32,6 +32,7 @@ For questions about decision records please reach out to the RDFLib maintainers 
 
 ## Decisions list
 
+- [The public interface of RDFLib](decisions/20261207-public-api.md) (proposed)
 - [SPARQL results in RDFLib 8](decisions/20261207-sparql-results.md) (proposed)
 - [Namespace bindings and prefixed names in RDFLib 8](decisions/20261207-namespaces.md) (proposed)
 - [Datatype interpretation and Python conversion in RDFLib 8](decisions/20261207-datatypes.md) (proposed)

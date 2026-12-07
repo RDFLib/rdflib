@@ -49,6 +49,11 @@ RDFLib will provide public type aliases under the `rdflib.typing` package, for e
 
 ## Versioning, Compatibility and Stability
 
+The [public API proposal](decisions/20261207-public-api.md) would make
+the supported interface explicit from v8. The description below explains
+the existing policy. Runtime type aliases and annotation corrections
+have different compatibility rules.
+
 RDFLib attempts to adhere to [semver 2.0](https://semver.org/spec/v2.0.0.html) which is concerned with the public API of software.
 
 Ignoring type hints, the public API of RDFLib exists implicitly as a consequence of the code of RDFLib and the actual behaviour this entails, the relevant standards that RDFLib is trying to implement, and the documentation of RDFLib, with some interplay between all three of these. RDFLib's public API includes public type aliases, as these are normal python variables and not annotations.

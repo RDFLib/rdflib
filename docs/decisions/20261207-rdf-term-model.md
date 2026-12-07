@@ -257,12 +257,32 @@ additions with [PR #3525](https://github.com/RDFLib/rdflib/pull/3525)
 and [PR #3526](https://github.com/RDFLib/rdflib/pull/3526). Keep the
 existing vocabulary IRIs and the names defined by those vocabularies.
 
+### One conversion operation for RDF terms
+
+Keep `to_python()` on the four concrete RDF term kinds. A caller
+processing a heterogeneous result can request a Python representation
+without branching on each term. Preserve `toPython()` on existing term
+classes with a deprecation warning throughout v8 and remove it in v9.
+
+| Term | Proposed result |
+|---|---|
+| `IRI` | The IRI string, without angle brackets |
+| `BlankNode` | The identifier string, without a syntax prefix |
+| `Literal` | The [interpreted value](20261207-datatypes.md) where available, otherwise the literal |
+| `TripleTerm` | The immutable term itself, preserving nested RDF kinds and identity |
+
+Returning the term itself for a triple term is a proposal for review.
+Recursively converting components to strings would conflate IRIs, blank
+nodes and literal text. Conversion can lose information. Use the original
+terms for comparisons, graph keys and RDF interchange. A blank node's
+string is meaningful only within its identity scope. Query variables,
+graphs and sequences are outside this contract.
+
 ### Literal access and conversion
 
 Expose the decoded lexical form as a read-only `lexical_form` and
-preserve `str(literal)`. Use `to_python()` for interpretation. Retain
-`toPython()` as a [deprecated alias until v9](20261207-v8-migration.md#python-names).
-See [datatype handling](20261207-datatypes.md) for invalid and unknown values.
+preserve `str(literal)`. Use `to_python()` for interpretation. See
+[Python names](20261207-v8-migration.md#python-names) for the migration.
 
 ```python
 from rdflib import Literal, XSD
