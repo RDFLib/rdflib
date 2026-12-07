@@ -23,7 +23,7 @@ and [query context](https://github.com/RDFLib/rdflib/blob/7.6.0/rdflib/plugins/s
 
 Give `Dataset` its own interface. A dataset contains one permanent unnamed
 default graph and zero or more named graphs. A graph name is an `IRI` or
-`BNode`. A quad records one asserted triple's membership in one graph.
+`BlankNode`. A quad records one asserted triple's membership in one graph.
 The dataset also records empty named graphs, which contribute zero quads.
 These are the semantics a caller can request from RDFLib. The
 [Store proposal](20261206-store-interface.md) describes how plugins provide

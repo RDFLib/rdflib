@@ -83,14 +83,34 @@ graphs. Keep the default slot distinct from every legal name. Formula
 membership and query variables need their own representations where
 supported. No third-party store must adopt a common byte layout.
 
+### Class name compatibility
+
 Keep ordinary Python copy and pickle support for immutable terms. Use a
 stable, versioned reconstruction function with primitive fields and no
-post-construction mutation. Test trusted v7 archives separately from
-registered Store records, including the old `rdflib.term.URIRef` name.
-Before its planned removal in v9, provide a trusted import path that maps
-that global to `IRI`. New term kinds cannot be promised to older readers.
+post-construction mutation. Test ordinary Python archives separately from
+registered Store records.
+
+During the [v8 alias window](20261207-rdf-term-model.md#iri-and-blank-node-naming),
+provide a trusted archive reader that handles both old class references
+without consulting deprecated exports. Keep that reader available after
+the public names disappear in v9.
+
+| Global recorded by older Python pickles | Resolve to |
+|---|---|
+| `rdflib.term.URIRef` | `rdflib.term.IRI` |
+| `rdflib.term.BNode` | `rdflib.term.BlankNode` |
+
+An archive can reference these names indirectly through a typed literal,
+a graph name, a quad or a dictionary key. Preserve shared references.
+For a trusted archive, migrate a copy in v8 and test that the ordinary v9
+reader can reconstruct it. Keep the original if a v7 reader still needs
+access. Calling a deprecated alias in v8 writes the new class name.
+Neither a public alias nor a private reader makes arbitrary calls to
+`pickle.loads` forward-compatible.
+
 [Python pickle can execute code](https://docs.python.org/3/library/pickle.html).
-Never infer consent to unpickle from a filename, header or failed decode.
+Mapping two globals is no security boundary. Never infer consent to
+unpickle from a filename, header or failed decode.
 
 ### Upgrading a legacy store
 
@@ -127,6 +147,24 @@ preserved the test spellings through an exact reader. On rollback, v7.4.0
 and v7.6.0 found all nine keys but returned `1`, `1`, `2` in place of
 `01`, `1`, `002`. The v7.1.4 cursor failed on iteration. Only direct
 lookup succeeded with that reader.
+
+The paired rename experiment in `prototypes/term_interning/rdf12/paired.py`
+at `209ef8bf` on the same branch used three released v7 writers, six
+fixtures and protocols 0 through 5 on CPython 3.14.0. All 108 ordinary
+pickles loaded through the v8 aliases when warnings were ignored. With
+deprecation warnings promoted to exceptions, 90 failed. The ordinary
+v9 simulation also failed on those 90 after alias removal. Only the
+language-tagged literal was independent of both globals. Explicit name
+mapping restored all 108 cases even with warnings treated as errors.
+All 108 re-saved cases then loaded directly in the v9 simulation.
+
+At a fixed protocol of 5, all six registered samples retained their
+bytes. The Store kept the short IDs `U` and `B`. Each BerkeleyDB fixture
+used a blank node as a graph name and shared it with an IRI-named graph.
+Both candidates read the fixtures. The original v7 readers found the
+two initial triples and one added by v8 through exact lookup. These
+results isolate the class renames. They do not address a change of
+pickle protocol or establish compatibility for arbitrary plugins.
 
 A separate SQLite copy of each homogeneous fixture reconciled eight
 memberships to six. Plain and explicit `xsd:string` literals accounted for

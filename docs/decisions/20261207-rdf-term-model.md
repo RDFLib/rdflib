@@ -84,15 +84,15 @@ classes from `rdflib` and `rdflib.term`.
 
 ```python
 from typing import TypeAlias
-from rdflib import BNode, IRI, Literal, TripleTerm
+from rdflib import IRI, BlankNode, Literal, TripleTerm
 
-BasicRDFTerm: TypeAlias = IRI | BNode | Literal
+BasicRDFTerm: TypeAlias = IRI | BlankNode | Literal
 RDFTerm: TypeAlias = BasicRDFTerm | TripleTerm
 
-Subject: TypeAlias = IRI | BNode
+Subject: TypeAlias = IRI | BlankNode
 Predicate: TypeAlias = IRI
 Object: TypeAlias = RDFTerm
-GraphName: TypeAlias = IRI | BNode
+GraphName: TypeAlias = IRI | BlankNode
 Triple: TypeAlias = tuple[Subject, Predicate, Object]
 ```
 
@@ -178,8 +178,8 @@ entry = CatalogueEntry(IRI("urn:catalogue:42"), "Field guide")
 g.add((entry.iri, ex.title, Literal(entry.label)))
 ```
 
-This breaks existing subclasses, including a class derived through the
-deprecated `URIRef` alias. For example,
+This breaks existing subclasses, including classes derived through the
+deprecated `URIRef` or `BNode` aliases. For example,
 [glypy](https://github.com/mobiusklein/glypy/blob/8d129a8c950e8635165cda9b4b1af392d4e7289e/src/glypy/io/glyspace.py#L399-L426)
 attaches a client to an IRI. A wrapper requires callers to select the
 IRI when constructing a triple. Move the in-tree skolem helpers to IRI
@@ -208,31 +208,53 @@ are in `prototypes/term_interning/v8_review` at `04c729a3` on
 The separate runtime guard covered all four standalone term kinds.
 These small probes do not establish ecosystem-wide compatibility.
 
-### IRI naming and migration
+### IRI and blank node naming
 
-Make `IRI` the canonical class in v8. Deprecate `URIRef` at both
-`rdflib` and `rdflib.term` and remove both old exports in v9.
-An old import issues `DeprecationWarning` and returns the same class.
-This preserves `isinstance`, dictionary lookups and namespace-produced
-IRIs. Use a private import name in generated vocabularies where an
-attribute such as `SH.IRI` already exists.
+Use `IRI` and `BlankNode` as the canonical class names in v8. Together
+with `Literal` and `TripleTerm`, these names follow the four kinds in
+[RDF 1.2 Concepts](https://www.w3.org/TR/rdf12-concepts/#section-rdf-terms).
+`BNode` is a familiar abbreviation. Spelling it out lets new users find
+the class by its specification name and gives both renames one migration
+window.
 
-A separate rename on RDFLib `3b32b155` passed library type checking and
-9,167 offline tests. Three failures expected the former class name in
-representations or an error message. They passed in a focused rerun with
-the expected text updated. This result measures the rename alone.
+| Canonical name in v8 | Deprecated alias in v8 | Removal in v9 |
+|---|---|---|
+| `IRI` | `URIRef` | `rdflib.URIRef` and `rdflib.term.URIRef` |
+| `BlankNode` | `BNode` | `rdflib.BNode` and `rdflib.term.BNode` |
 
-The registered Store pickler retained identical bytes for four sample
-keys, including an IRI and a typed literal. Ordinary Python pickles can
-record `rdflib.term.URIRef` by name. The v8 alias read these pickles.
-After its removal in the v9 simulation, the IRI and typed literal needed
-a reader that mapped the old name to `IRI`. The [persistence proposal](20261207-term-persistence.md) covers trusted
-archives, stored keys and the risk of changing Python versions.
+Export the new names from both modules. Accessing an old name issues
+`DeprecationWarning` and returns the same class. This preserves type
+checks, dictionary lookups and the identity of terms produced by parsers
+and namespaces. A call through an alias still creates an instance of the
+canonical class. Expect the new names in representations and diagnostics.
+
+```python
+from rdflib import BNode, BlankNode, IRI, URIRef
+
+assert BNode is BlankNode
+assert URIRef is IRI
+assert {BNode("a"): 1}[BlankNode("a")] == 1
+assert BlankNode() != BlankNode()
+```
+
+Use the canonical names in new examples, annotations, library code and
+generated vocabularies. Preserve vocabulary terms such as `SH.IRI` and
+`SH.BlankNode` by giving conflicting imports private names. Keep the
+SPARQL `BNODE()` function, blank node syntax and result format labels
+unchanged. The rename does not alter blank node scope or identity.
+
+The paired experiment at `209ef8bf` on `edmond/prototype-term-interning`
+applied both renames to RDFLib `3b32b155`. All 136 library modules passed
+type checking. The unmodified offline suite passed 9,167 tests and failed
+three that expected old display strings. Updating four expected strings
+in those three tests in a temporary checkout yielded 9,170 passes. The
+[persistence proposal](20261207-term-persistence.md#class-name-compatibility)
+covers trusted archives, warnings and registered Store keys.
 
 ## Open decision on string inheritance
 
 **Preferred option for review.** Remove string inheritance from
-`Literal` and retain it for `IRI` and `BNode`. A literal combines
+`Literal` and retain it for `IRI` and `BlankNode`. A literal combines
 text with metadata that an ordinary string API can silently discard.
 Use `str(literal)` for the lexical form, `literal.toPython()` for the
 interpreted value and `term.n3()` for RDF syntax. The [integration experiment](#compatibility-with-the-existing-hierarchy)
@@ -286,10 +308,10 @@ The partial wrapper also missed a SPARQL lookup when the query parser
 created an existing-class URIRef. A migration must coordinate equality
 across all producers.
 
-### Literal and BNode results
+### Literal and blank node results
 
-**Provisional recommendation.** Retain string inheritance for `BNode` in
-v8. Advance a non-string `Literal` to downstream compatibility testing.
+**Provisional recommendation.** Retain string inheritance for
+`BlankNode` in v8. Advance a non-string `Literal` to downstream compatibility testing.
 Its main advantage is making accidental loss of metadata visible. The
 JSON example above raises `TypeError` with the wrapper. Callers still need
 an explicit encoding for RDF terms.
@@ -310,7 +332,7 @@ with the result live. Hash time covers a second pass over the list.
 values, a wrapper can use the same string for the lexical form and the
 Python value. Separate runs with 250,000 distinct literals found little
 difference for integers and a memory increase for an unregistered
-datatype. `BNode` currently benefits from native string hashing.
+datatype. The existing `BNode` class benefits from native string hashing.
 
 Keep parser reuse independent of this decision. On 578,073 synthetic
 quads across three named graphs, the existing classes used 904.7 MiB.
@@ -318,7 +340,7 @@ Reusing the parser's mapped blank nodes and caching up to 4,096 literals
 per parse reduced that to 761.5 MiB. Changing both classes to wrappers
 with the same reuse policy brought it to 756.9 MiB. Keep blank node labels
 local to their input scope, including when a node spans named graphs.
-Always allocate a fresh identifier for `BNode()`. Before caching literals,
+Always allocate a fresh identifier for `BlankNode()`. Before caching literals,
 check conversion settings, mutable custom values, language, direction,
 datatype and lexical spelling.
 

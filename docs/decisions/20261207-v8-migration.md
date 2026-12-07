@@ -25,7 +25,7 @@ Keep decisions about physical data independent from Python API versions.
 | Dataset | Separate it from Graph. Three positions select the default graph consistently. | Audit every three-position dataset scan and removal. Add a fourth `None` for all graphs. |
 | Graph views | Select a graph explicitly. Use a read-only union for distinct triples. | Replace `graph(name)` with `get_or_create_graph(name)` when creation was intended. Use `get_graph(name)` for lookup alone. |
 | Empty graphs | Keep declarations separate from quads. | Use TriG for complete interchange. Review statement-only exports and backend support. |
-| Terms | Introduce `IRI`, retain `URIRef` as a deprecated alias until v9 and retain the three legacy base classes in v8. | Audit concrete subclasses, lexical normalization, generic JSON encoding and implicit string operations. Final classes and literal representation await review. |
+| Terms | Introduce `IRI` and `BlankNode`. Deprecate `URIRef` and `BNode` in v8 and remove them in v9. Keep the three legacy base classes in v8. | Audit concrete subclasses, lexical normalization, generic JSON encoding and implicit string operations. Final classes and literal representation await review. |
 | Stores | Introduce the dataset-aware interface alongside a legacy adapter. | Verify exact reads and writes, empty graphs, scoped identities and atomic operations. Review retirement after downstream adoption. |
 | Parsing and plugins | Preserve the public entry points and existing plugin roles. | Check graph isolation, streaming requirements, plugin collisions and profile metadata. |
 | External access | Propose grants for indirect retrieval and separate authority for remote execution. | Inventory JSON-LD contexts, redirects, federation, dataset clauses and remote updates. |
@@ -49,6 +49,18 @@ wanted a default occurrence or every occurrence. Start with a report of
 candidate call sites. Automate an edit only where intent is established.
 A deprecation cycle is suitable for a true alias. Carrying two implicit
 meanings for one removal call would make reviews and examples ambiguous.
+
+### Update term imports and trusted archives
+
+Replace `URIRef` with `IRI` and `BNode` with `BlankNode` in imports from
+both `rdflib` and `rdflib.term`. The [v8 aliases](20261207-rdf-term-model.md#iri-and-blank-node-naming)
+refer to the same classes. Review diagnostics, representations and code
+that inspects class names. Keep SPARQL `BNODE()` and wire labels unchanged.
+
+Before removing the aliases in v9, provide a [trusted archive reader](20261207-term-persistence.md#class-name-compatibility)
+for both old names. Use it to re-save trusted v7 archives during the v8
+migration. Ordinary loading through the aliases can fail if deprecation
+warnings are errors. Preserve the originals for applications still on v7.
 
 ### Keep backend limitations visible
 
