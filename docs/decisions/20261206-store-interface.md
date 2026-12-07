@@ -9,8 +9,9 @@
 The [Dataset decision](20261206-dataset-interface.md) defines which
 statements a caller can see or change. A store must be able to answer two
 different questions about a triple shared by two graphs. Which graphs
-assert it? How many times does it occur in the union? The first answer
-contains two graph keys. The second is one.
+assert it? How many matches does a single SPARQL triple pattern produce
+over their union? The first answer contains two graph keys. The second
+is one.
 
 Today `Store.triples` pairs each triple with an iterator of contexts.
 Some stores report every context even on a scoped lookup. Others yield
@@ -42,7 +43,8 @@ a whole. See [plugin binding](20261207-plugin-architecture.md).
 ### The minimum vocabulary
 
 An exact graph key is an IRI, a blank node or the distinguished default
-key. `None` is a wildcard in patterns. A union is a read operation.
+key. `None` is a wildcard in patterns. A scan across all keys preserves
+each matching graph membership.
 The storage interface takes keys and RDF terms directly. RDFLib resolves
 public shorthands and constructs graph views above this interface.
 
@@ -79,12 +81,12 @@ may already have a method called `quads` with different semantics.
 | Pattern deletion | Remove exactly the memberships visible to the equivalent scan. Preserve registered graph names on clear. |
 | Create and drop | Create fails on an existing name. Drop removes the name and its memberships. Both take named keys only. |
 
-Allow native `quad_count`, graph existence, graph-local triple scans and
-distinct union scans. A fallback can count an exact quad stream, project
-one graph's triples or deduplicate the union by RDF term identity. The
-last fallback needs memory proportional to the distinct matches. A
-stream of union triples cannot recover which graphs asserted them.
-Preserve that distinction in result types and cost documentation.
+Allow native `quad_count`, graph existence and graph-local triple scans.
+An adapter can derive these from exact quad scans and the graph catalogue.
+For SPARQL union matching, an executor can deduplicate the selected
+triples by RDF term identity or use a native optimization. A set-based
+fallback needs memory proportional to the distinct matches. Never use
+deduplicated triples to reconstruct graph memberships.
 
 ### RDF 1.2 term identity
 
@@ -250,9 +252,10 @@ readable. Keep the disk reader independently versioned.
 
 ## Acceptance checks
 
-1. Put the same triple in the default and a named graph. Verify two quads,
-   one union triple, one result per exact scan and an unaffected named
-   copy after default removal. Repeat with a graph named by the old IRI.
+1. Put the same triple in the default and a named graph. Verify two quads
+   and one result per exact scan. A single matching SPARQL triple pattern
+   under `"all_union"` yields one solution. Remove the default copy and
+   verify the named copy remains. Repeat with a graph named by the old IRI.
 2. Reopen a persistent store with an empty graph, a shared blank node
    and nested directional terms. Check graph existence, exact lookup,
    isomorphism, counts, clearing and dropping independently.

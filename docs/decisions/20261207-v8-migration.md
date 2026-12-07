@@ -23,7 +23,7 @@ Keep decisions about physical data independent from Python API versions.
 | Area | Proposed v8 treatment | What to review before moving |
 |---|---|---|
 | Dataset | Separate it from Graph. Three positions select the default graph consistently. | Audit every three-position dataset scan and removal. Add a fourth `None` for all graphs. |
-| Graph views | Select a graph explicitly. Use a read-only union for distinct triples. | Replace `graph(name)` with `get_or_create_graph(name)` when creation was intended. Use `get_graph(name)` for lookup alone. |
+| Graph views | Select the default or a named graph. For distinct triples across graphs, collect the first three positions of each quad in a set. | Replace `graph(name)` with `get_or_create_graph(name)` when creation was intended. Use `get_graph(name)` for lookup alone. |
 | Empty graphs | Keep declarations separate from quads. | Use TriG for complete interchange. Review statement-only exports and backend support. |
 | Terms | Introduce `IRI` and `BlankNode`. Deprecate `URIRef` and `BNode` in v8 and remove them in v9. Keep the three legacy base classes in v8. | Audit concrete subclasses, lexical normalization, generic JSON encoding and implicit string operations. Final classes and literal representation await review. |
 | Stores | Introduce the dataset-aware interface alongside a legacy adapter. | Verify exact reads and writes, empty graphs, scoped identities and atomic operations. Review retirement after downstream adoption. |

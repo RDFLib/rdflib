@@ -66,11 +66,9 @@ assert alice in ds.default_graph
   `team.update("CLEAR DEFAULT")` clears only the team. Reject requests
   requiring named targets or store-wide management before execution,
   even if a target is computed or the native engine accepts the request.
-  An update through the union always fails.
-- The union view provides the read operations, including paths and graph
-  serialization. Reject mutations before any effect. Store lifecycle
-  operations such as committing a shared transaction have wider scope.
-  Document that ownership separately from triple operations.
+- Store lifecycle operations such as committing a shared transaction
+  have wider scope. Document that ownership separately from triple
+  operations.
 
 ### Distinguish graph nodes, nested terms and reification
 
@@ -118,8 +116,9 @@ migrating plugins and dataset consumers.
 Identifier-only equality is cheap but conflates graphs in different stores.
 Content-based equality can scan remote data and makes mutable graphs
 difficult dictionary keys. Applications that group by name should key on
-the identifier explicitly. Callers passing a Dataset to a graph algorithm
-should choose its default, a named view or the read-only union.
+the identifier explicitly. For a graph algorithm, choose the dataset's
+default graph or a named graph. To run it over all distinct triples,
+[copy the triples into a separate graph](20261206-dataset-interface.md#rdf-12-data-and-interchange).
 
 ## Acceptance checks
 

@@ -42,13 +42,14 @@ survey = ds.get_or_create_graph(ex.survey)
 survey.add(t)
 
 assert len(ds) == 2
-assert len(ds.union_graph) == 1
-assert set(ds.quads((*t, None))) == {(*t, DEFAULT_GRAPH), (*t, ex.survey)}
+matches = set(ds.quads((*t, None)))
+assert matches == {(*t, DEFAULT_GRAPH), (*t, ex.survey)}
+assert {(s, p, o) for s, p, o, _ in matches} == {t}
 
 ds.remove(t)
 assert t in survey
 assert t not in ds.default_graph
-assert t in ds.union_graph
+assert (*t, None) in ds
 ```
 
 **Three positions select the default graph. A fourth position selects
@@ -81,7 +82,6 @@ default graph using its own syntax. The marker never appears as RDF data.
 | Operation | Contract |
 |---|---|
 | `ds.default_graph` | A live, writable view that always exists |
-| `ds.union_graph` | A live, read-only view of distinct triples across the default and all named graphs |
 | `ds.get_graph(name)` | Return the named view, or `None` when absent. Lookup has no side effects. |
 | `ds.has_graph(name)` | Test existence, including a recorded empty graph |
 | `ds.create_graph(name)` | Register an empty graph and return its view. Raise `ValueError` if present. |
@@ -94,7 +94,7 @@ default graph using its own syntax. The marker never appears as RDF data.
 Named operations take names. Pass `g.identifier` to select a named graph
 and pass `g` as a source to copy its contents. A graph object in a name
 position raises `TypeError`. The default marker is only a selector in quad
-operations. The union is a read view and has no writable graph key.
+operations.
 If a plugin cannot retain empty graphs, an operation that would create
 one raises an unsupported-operation error. Callers can still add a named
 quad directly when the plugin supports it. If a removal would empty a
@@ -108,11 +108,11 @@ Dropping it makes an existing view read as empty. Writing a triple through
 that view establishes the name again. The default view supports
 `ds.default_graph += triples` and `-=` by accepting the write-back of
 the view itself. Assigning a different graph raises `AttributeError`.
-Union writes, including parse and update, fail before mutation.
 
 Use `g = ds.get_or_create_graph(name)` followed by `g += source` to append.
 Replacement accepts a graph or iterable of triples. It must handle a source
-that reads the target, including a filtered generator or the union.
+that reads the target, including a generator filtering the dataset's quads
+and yielding triples.
 Replacement is atomic. A confirmed failure preserves the previous contents
 and earlier edits in the caller's transaction. A lost reply may leave the
 caller unsure which complete version is visible. Report that uncertainty
@@ -158,7 +158,19 @@ an empty dataset. A caller chooses the graph explicitly.
 ds.serialize(format="trig")
 ds.default_graph.serialize(format="turtle")
 survey.serialize(format="nt")
-ds.union_graph.serialize(format="turtle")
+```
+
+For a single graph containing all distinct triples, copy the first
+three positions of each quad into a separate graph. This discards graph
+membership and empty graph names. Later edits to the dataset do not
+change the copy.
+
+```python
+from rdflib import Graph
+
+snapshot = Graph()
+snapshot.add_many((s, p, o) for s, p, o, _ in ds.quads())
+snapshot.serialize(format="turtle")
 ```
 
 Follow the [RDF I/O contract](20261207-rdf-io.md) for graph declarations
@@ -182,7 +194,7 @@ and write targets unchanged.
 |---|---|---|---|
 | `"stored"` (default) | Stored default graph | Visible | Hidden |
 | `"named_union"` | Union of all named graphs | Hidden | Visible |
-| `"all_union"` | Union of the stored default and all named graphs, like `ds.union_graph` | Visible | Visible |
+| `"all_union"` | Union of the stored default and all named graphs | Visible | Visible |
 
 The last two columns refer to triples present only in the indicated
 part of the dataset. Both unions collapse duplicate triples and preserve
@@ -245,6 +257,13 @@ its own tests. [SPARQL 1.2 Query](https://www.w3.org/TR/2026/WD-sparql12-query-2
 and [SPARQL 1.2 Update](https://www.w3.org/TR/2026/WD-sparql12-update-20261125/).
 
 ## Alternatives and consequences
+
+Expose live graph handles only for the default graph and named graphs.
+A wildcard quad scan already covers every graph. Callers can stream
+each membership or collect distinct triples when they need them. A live
+combined graph would also need rules for mutation, paths and serialization.
+SPARQL can still combine graphs for matching without exposing another
+graph handle.
 
 Keeping inheritance lets a graph algorithm receive quads unexpectedly.
 A mutable mapping hides creation behind `setdefault` and copying behind
