@@ -245,6 +245,27 @@ class SPARQLStore(SPARQLConnector, Store):
             ]
         )
 
+    def _prepared_to_string(
+        self, query: Union[str, Query, Update], init_ns: Mapping[str, Any] | None
+    ) -> tuple[str, Mapping[str, Any] | None]:
+        """Turn a prepared query or update back into the text it was made from.
+
+        Returns the text and the namespaces to declare in front of it. Namespaces
+        given at preparation time take precedence over `init_ns`.
+        """
+        if isinstance(query, str):
+            return query, init_ns
+        original_args = getattr(query, "_original_args", None)
+        if original_args is None:
+            raise TypeError(
+                f"{type(self).__name__} needs a string, or an object made by "
+                "prepareQuery() or prepareUpdate()"
+            )
+        text, prepared_ns, base = original_args
+        if base is not None:
+            text = f"BASE <{base}>\n{text}"
+        return text, {**(init_ns or {}), **(prepared_ns or {})}
+
     # type error: Signature of "query" incompatible with supertype "SPARQLConnector"
     # type error: Signature of "query" incompatible with supertype "Store"
     def query(  # type: ignore[override]
@@ -256,10 +277,10 @@ class SPARQLStore(SPARQLConnector, Store):
         DEBUG: bool = False,  # noqa: N803
     ) -> Result:
         self.debug = DEBUG
-        assert isinstance(query, str)
+        query, init_ns = self._prepared_to_string(query, initNs)
 
-        if initNs is not None and len(initNs) > 0:
-            query = self._inject_prefixes(query, initNs)
+        if init_ns:
+            query = self._inject_prefixes(query, init_ns)
 
         if initBindings:
             if not self.sparql11:
@@ -873,8 +894,8 @@ class SPARQLUpdateStore(SPARQLStore):
             raise Exception("Update endpoint is not set!")
 
         self.debug = DEBUG
-        assert isinstance(query, str)
-        query = self._inject_prefixes(query, initNs)
+        query, init_ns = self._prepared_to_string(query, initNs)
+        query = self._inject_prefixes(query, init_ns or {})
 
         if self._is_contextual(queryGraph):
             if TYPE_CHECKING:
