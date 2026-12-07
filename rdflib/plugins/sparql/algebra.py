@@ -353,6 +353,8 @@ def _inScopeVars(part: CompValue) -> set[Variable]:
             return set()
         if inner.name == "values":
             return {v for row in inner.res or () for v in row}
+        if inner._inScope is not None:
+            return set(inner.PV or ()) & inner._inScope
         return set(inner.PV or ())
     return set()
 
@@ -700,6 +702,7 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
 
     # depth-first recursive generation of mapped query tree
     M = translateGroupGraphPattern(q.where)
+    where_scope = _inScopeVars(M)
 
     aggregate = False
     if q.groupby:
@@ -725,6 +728,26 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
         # if any aggregate is used, implicit group by
         M = Group(p=M)
         aggregate = True
+
+    # https://www.w3.org/TR/sparql11-query/#variableScope: the variable of a
+    # SELECT (expr AS ?v) must not be in scope there. With grouping, only
+    # the GROUP BY variables are; otherwise the WHERE clause's are. Each
+    # (expr AS ?v) puts ?v in scope for the expressions after it.
+    if aggregate:
+        scope = {
+            c
+            for c in (q.groupby.condition if q.groupby else [])
+            if isinstance(c, Variable)
+        }
+    else:
+        scope = set(where_scope)
+    for x in q.projection or []:
+        if x.evar:
+            if x.evar in scope:
+                raise ValueError(
+                    f"Variable {x.evar.n3()} used in SELECT expression is already in scope"
+                )
+            scope.add(x.evar)
 
     if aggregate:
         M, aggregateAliases = translateAggregates(q, M)
@@ -783,6 +806,14 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
 
     # PROJECT
     M = Project(M, PV)
+    if not q.projection:
+        # PV of SELECT * also holds variables that only appear in FILTER,
+        # MINUS or EXISTS, which are not in scope outside the subquery.
+        M["_inScope"] = where_scope | set(
+            _inScopeVars(ToMultiSet(translateValues(q.valuesClause)))
+            if q.valuesClause
+            else ()
+        )
 
     if q.modifier:
         if q.modifier == "DISTINCT":

@@ -112,6 +112,10 @@ def test_bind_to_variable_already_in_scope_is_rejected(query: str) -> None:
         ),
         pytest.param("SELECT * { VALUES ?x { } BIND(1 AS ?y) }", id="ok-empty-values"),
         pytest.param(
+            "SELECT * { { SELECT * { ?s ?p ?o FILTER(?x = 1) } } BIND(1 AS ?x) }",
+            id="ok-select-star-filter-only",
+        ),
+        pytest.param(
             "SELECT * { { SELECT ?s { ?s ?p ?x } LIMIT 1 } BIND(1 AS ?x) }",
             id="ok-subselect-limit-hidden",
         ),
@@ -124,3 +128,53 @@ def test_bind_to_variable_not_in_scope_is_accepted(query: str) -> None:
 def test_bind_to_variable_already_in_scope_in_update_is_rejected() -> None:
     with pytest.raises(ValueError, match="already in scope"):
         Graph().update("INSERT { ?s ?p ?x } WHERE { ?s ?p ?x BIND(1 AS ?x) }")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param("SELECT (1 AS ?X) (1 AS ?X) {}", id="duplicate-alias"),
+        pytest.param("SELECT (1 AS ?X) { SELECT (2 AS ?X) {} }", id="subselect"),
+        pytest.param("SELECT (1 AS ?x) { ?s ?p ?x }", id="where"),
+        pytest.param(
+            "SELECT (1 AS ?x) { ?s ?p ?o OPTIONAL { ?s ?q ?x } }", id="optional"
+        ),
+        pytest.param("SELECT (2 AS ?x) { BIND(1 AS ?x) }", id="bind"),
+        pytest.param(
+            "SELECT (COUNT(?o) AS ?s) { ?s ?p ?o } GROUP BY ?s", id="group-key"
+        ),
+        pytest.param("SELECT (1 AS ?o) { SELECT * { ?s ?p ?o } }", id="select-star"),
+    ],
+)
+def test_select_expression_variable_already_in_scope_is_rejected(query: str) -> None:
+    with pytest.raises(ValueError, match="already in scope"):
+        prepareQuery(query)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param("SELECT (1 AS ?x) { ?s ?p ?o FILTER(?x) }", id="filter-only"),
+        pytest.param("SELECT (1 AS ?a) (?a + 1 AS ?b) {}", id="use-earlier-alias"),
+        pytest.param(
+            "SELECT (COUNT(?x) AS ?x) { ?s ?p ?x }", id="implicit-group-hides-where"
+        ),
+        pytest.param(
+            "SELECT ?s (COUNT(?o) AS ?o) { ?s ?p ?o } GROUP BY ?s",
+            id="ungrouped-var",
+        ),
+        pytest.param(
+            "SELECT (1 AS ?y) { SELECT ?s { ?s ?p ?y } }", id="subselect-hidden"
+        ),
+        pytest.param(
+            "SELECT (1 AS ?x) { SELECT * { ?s ?p ?o FILTER(?x = 1) } }",
+            id="select-star-filter-only",
+        ),
+        pytest.param(
+            "SELECT (1 AS ?x) { SELECT * { ?s ?p ?o MINUS { ?s ?q ?x } } }",
+            id="select-star-minus-only",
+        ),
+    ],
+)
+def test_select_expression_variable_not_in_scope_is_accepted(query: str) -> None:
+    prepareQuery(query)
