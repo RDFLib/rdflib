@@ -53,8 +53,10 @@ assert alice in ds.default_graph
   Python. Document separately whether a backend failure can interrupt
   a multi-step write. Streaming batches may retain a successful prefix.
 - Keep reads and diagnostics within the graph. With `any=False`,
-  `Graph.value()` raises on the second match, even if a path reaches
-  the same term twice. Use the same [match rule and default as
+  `Graph.value()` raises `MultipleMatchesError` on the second match,
+  even if a path reaches the same term twice. Use only the first two
+  matches for diagnostics. Never rescan the store for an error message.
+  Use the same [match rule and default as
   Resource](20261208-resource-interface.md#how-many-matches-are-allowed).
   The default remains under review.
 - Send dedicated dataset syntaxes such as N-Quads and TriG to Dataset
@@ -137,7 +139,10 @@ default graph or a named graph. To run it over all distinct triples,
 Run the example with independent handles for the same name. Verify
 bulk insertion with equal but separately constructed IRIs, isolation
 after an invalid replacement, and unchanged sibling data after rejected
-input. Exercise quoted formulas separately. Check that two independent
+input. Give a sibling graph a third matching object. Verify that a
+strict lookup sees only local matches and that the exception cannot
+mention the sibling object or trigger another store scan.
+Exercise quoted formulas separately. Check that two independent
 stores with the same graph name compare unequal and that changing a
 predicate in a blank-node graph makes isomorphism fail.
 

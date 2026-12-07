@@ -99,7 +99,7 @@ Use `.identifier` in raw triples and SPARQL bindings.
 | `r.objects(p)` | Follow outgoing links. Omitting the predicate selects all outgoing objects. |
 | `r.subjects(p)` | Follow incoming links. With an ordinary predicate the results are resources. |
 | `r.predicate_objects()` | Iterate outgoing predicate and object pairs. Iterating `r` yields outgoing triples. |
-| `r.value(p, any=False)` | Require at most one match. Return the caller's default unchanged for no match and raise `UniquenessError` on a second match. |
+| `r.value(p, any=False)` | Require at most one match. Return the caller's default unchanged for no match and raise `MultipleMatchesError` on a second match. |
 | `r.add(p, o)`, `r.set(p, o)`, `r.remove(p, o)` | Add one edge, replace all values for that predicate or remove that edge. Return `None`. |
 | `r.remove(p)` | Remove all values of that predicate on this subject only. |
 
@@ -112,17 +112,17 @@ accordingly. Keep SPARQL evaluation on Graph and Dataset.
 ### How many matches are allowed?
 
 Keep `Graph.value()` and `Resource.value()` consistent. Both currently
-default to `any=True`. With one position open, their behaviour is as
-follows, subject to the wrapping rule above.
+default to `any=True`. For one open position the proposed v8 behaviour
+is as follows. Wrap matched references as described above.
 
 | Matches | `any=True` | `any=False` |
 |---|---|---|
 | None | Caller’s default, normally `None` | Same |
 | One | The match | Same |
-| Two or more | Any one match, with no ordering guarantee | Raise `UniquenessError` on the second match |
+| Two or more | Any one match, with no ordering guarantee | Raise `MultipleMatchesError` on the second match |
 
-The existing exception name refers to the caller's assumption that
-there is at most one match. Two different authors violate that assumption.
+The current exception, `UniquenessError`, refers to the caller's
+assumption that there is at most one match. Two different authors violate that assumption.
 Two routes to the same answer can also violate it. In the catalogue
 example, both authors might live in Australia.
 
@@ -131,15 +131,20 @@ g.add((ex.alice, ex.country, ex.australia))
 g.add((ex.bob, ex.country, ex.australia))
 path = ex.author / ex.country
 assert list(g.objects(ex.book, path)) == [ex.australia, ex.australia]
-assert set(g.objects(ex.book, path)) == {ex.australia}
+assert list(g.objects(ex.book, path, unique=True)) == [ex.australia]
 ```
 
 Both `g.value(ex.book, path, any=False)` and `book.value(path, any=False)`
 raise today. Checking for a single distinct country would require examining
-the remaining matches for a different term. For the existing check,
-consider the name `MultipleMatchesError` and the message “Expected at most
-one match, found at least two.” If renamed, preserve `UniquenessError`
-as a deprecated alias through v8 so existing exception handlers still work.
+the remaining matches for a different term.
+
+Use `rdflib.exceptions.MultipleMatchesError` for a second match. Keep
+`rdflib.exceptions.UniquenessError` as a deprecated alias of the same
+class in v8, scheduled for removal in v9. Warn on access to the old
+name. Existing `except UniquenessError` clauses must catch the new
+exception. Raising or catching via the new name alone must stay quiet.
+Use a message such as “Expected at most one match, found at least two.”
+Build diagnostics from the original iterator within the selected graph.
 
 Keep the current default in the proposal pending review. A strict default
 would catch accidental selection of one answer. It would also break
@@ -147,9 +152,10 @@ existing lookups that accept any answer, including paths that reach one
 term twice. Use `any=False` when a second match would be a mistake and
 `objects()` when all answers matter.
 
-Preserve zero, false and empty literals. Never wrap a caller-supplied
-default. A reifier
-can have multiple `rdf:reifies` values. Use `objects(RDF.reifies)` to
+Preserve zero, false and empty literals. Returning a supplied default
+unchanged would change current Resource behaviour for an IRI or blank
+node fallback, which is wrapped today. Review this independently of
+the match policy. A reifier can have multiple `rdf:reifies` values. Use `objects(RDF.reifies)` to
 retrieve them. Reading or adding a triple term leaves the described
 triple's assertion status unchanged.
 
@@ -202,6 +208,7 @@ Test the example through two handles for the same graph and two
 independent stores with identical names. Verify subclass propagation,
 wrapped predicate round trips, cross-graph blank nodes, inverse and
 duplicate paths, unchanged default objects, and invalid replacements
-under optimized Python. Compare all graph memberships before and after
+under optimized Python. Test exception alias identity, warnings and
+handlers imported under either name. Compare graph memberships before and after
 rejection. Exercise unasserted triple terms and directional literals
 when the underlying graph supports them.

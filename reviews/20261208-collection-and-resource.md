@@ -51,7 +51,9 @@ measurements of user preferences.
   `any=True`. Sol preferred raising on a second match by default.
   The review left the default open for Graph and Resource together.
   Distinguish a second match from a second distinct term when comparing
-  the alternatives.
+  the alternatives. A [follow-up investigation](20261208-single-result-lookups.md)
+  covers history, downstream callers, behavioural probes and six fresh
+  reviews of single-result lookup.
 
 ## Baseline observations
 

@@ -141,6 +141,27 @@ list structure and retains the original member terms.
 
 ### Open question about empty lists
 
+Could a blank node with just a rest link stand for an empty list?
+
+```turtle
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+_:list rdf:rest rdf:nil .
+```
+
+This is valid RDF. The **tail** is empty. [RDF Schema 1.1 §5.2.4](https://www.w3.org/TR/rdf-schema/#ch_nil)
+and the [RDF 1.2 Schema draft §4.4](https://www.w3.org/TR/rdf12-schema/#ch_nil)
+use this exact pattern for a one-item list whose item is unspecified.
+That convention imposes no formal cardinality constraint on RDF graphs.
+Adding `_:list rdf:first "Tea" .` in the same document completes the cell.
+
+Today RDFLib skips the missing item and yields no values. Treating
+that as an empty list would hide incomplete data. Under the proposed
+[SHACL list convention](https://www.w3.org/TR/shacl/#dfn-shacl-list),
+traversal raises `MalformedCollectionError` at this cell. Ordinary
+graph operations can still read or write the triple. Use `rdf:nil`
+itself for an empty list, written `()` in [Turtle](https://www.w3.org/TR/rdf12-turtle/#collection).
+
 Every list ends at `rdf:nil`, which also represents every empty list.
 If Alice and Bob both point to `rdf:nil`, the graph cannot tell us
 whether they intend to share future additions. Writing a first item
