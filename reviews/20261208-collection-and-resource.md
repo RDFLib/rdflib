@@ -30,8 +30,9 @@ measurements of user preferences.
   from construction. A list head identifies a chain, but cannot identify
   the referring statement a caller wants to change. Rebuilding and
   relinking one edge preserves aliases, at the cost of retaining old cells.
-  The proposal makes in-place editing a v8 break. Test a migration of
-  InfixOWL and pySHACL before accepting that timing.
+  Following review, the revised proposal supports direct list mutations
+  through a selected property. Compare that design with edits through a
+  bare head when testing migration of InfixOWL and pySHACL.
 - **How strict should traversal be?** Three designs checked for first
   or rest arcs on `rdf:nil`. Three stopped at nil. The proposal adopts
   [SHACL's strict convention](https://www.w3.org/TR/shacl/#syntax-rule-SHACL-list)

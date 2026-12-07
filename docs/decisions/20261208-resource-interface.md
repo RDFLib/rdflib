@@ -14,6 +14,43 @@ graph and insert its replacement in the default graph. See the
 [Resource delegation](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/resource.py#L406-L446)
 and [aggregate removal](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/graph.py#L2291-L2311).
 
+### What a Resource does today
+
+A Resource remembers the graph and the thing we are looking at. Suppose
+the graph says a book has an author, Alice, and Alice has a name.
+
+```python
+from rdflib import Graph, Literal, Namespace
+
+ex = Namespace("https://example.org/")
+g = Graph()
+g.add((ex.book, ex.author, ex.alice))
+g.add((ex.alice, ex.name, Literal("Alice")))
+
+# Graph returns the author's IRI. Supply it to the next lookup.
+author_id = g.value(ex.book, ex.author)
+assert g.value(author_id, ex.name) == Literal("Alice")
+
+# Resource remembers the graph while we follow the author link.
+book = g.resource(ex.book)
+author = book.value(ex.author)
+assert author.identifier == ex.alice
+assert author.value(ex.name) == Literal("Alice")
+```
+
+Both styles work today. The proposed v8 interface keeps both. If we
+add a second author, the question is how many answers the caller expects.
+
+```python
+book.add(ex.author, ex.bob)
+assert {a.identifier for a in book.objects(ex.author)} == {ex.alice, ex.bob}
+```
+
+Here `book.value(ex.author)` can give either author. Calling
+`book.value(ex.author, any=False)` raises `UniquenessError`. With no
+authors either call returns the supplied default, normally `None`.
+This is an at-most-one check. It does not require an author to exist.
+
 ## Proposed decision
 
 ### Bind one subject to one graph
