@@ -32,6 +32,8 @@ For questions about decision records please reach out to the RDFLib maintainers 
 
 ## Decisions list
 
+- [The Collection interface in RDFLib 8](decisions/20261208-collection-interface.md) (proposed)
+- [The Resource interface in RDFLib 8](decisions/20261208-resource-interface.md) (proposed)
 - [The public interface of RDFLib](decisions/20261207-public-api.md) (proposed)
 - [SPARQL results in RDFLib 8](decisions/20261207-sparql-results.md) (proposed)
 - [Namespace bindings and prefixed names in RDFLib 8](decisions/20261207-namespaces.md) (proposed)

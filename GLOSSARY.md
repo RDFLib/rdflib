@@ -42,6 +42,18 @@ An **IRI** or **blank node** paired with a graph in a dataset. The default graph
 
 A placeholder in a query pattern that may be bound to an **RDF term** in a solution.
 
+**List cell**
+
+An **IRI** or **blank node** in a linear RDF list with one `rdf:first` value and one `rdf:rest` link to the next cell or `rdf:nil`. A cell can appear in more than one list.
+
+**List head**
+
+The first **list cell** of a nonempty list, or `rdf:nil` for the empty list.
+
+**Shared tail**
+
+A sequence of **list cells** reached from different **list heads**. Changing one of these cells affects every list that reaches it.
+
 **Graph union**
 
 The set of triples in at least one input graph. Shared **blank nodes** keep their identity.

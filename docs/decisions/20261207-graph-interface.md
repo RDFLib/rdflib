@@ -71,6 +71,14 @@ assert alice in ds.default_graph
   have wider scope. Document that ownership separately from triple
   operations.
 
+### Bind convenience views to one graph
+
+Use `g.collection(head)` to read an [RDF list](20261208-collection-interface.md)
+and `g.resource(subject)` to [navigate references](20261208-resource-interface.md).
+Both bind the selected graph without inserting any triples. On a Dataset,
+first select the default graph or a named graph. Neither view inherits
+the SPARQL default graph scope.
+
 ### Distinguish graph nodes, nested terms and reification
 
 Follow [Concepts §§3.1–3.2](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/).
