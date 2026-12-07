@@ -52,8 +52,11 @@ assert alice in ds.default_graph
   an invalid replacement without mutation, including under optimised
   Python. Document separately whether a backend failure can interrupt
   a multi-step write. Streaming batches may retain a successful prefix.
-- Reads, uniqueness errors and diagnostic output must stay within the
-  graph. A lookup that finds two local answers needs no scan of siblings.
+- Keep reads and diagnostics within the graph. With `any=False`,
+  `Graph.value()` raises on the second match, even if a path reaches
+  the same term twice. Use the same [match rule and default as
+  Resource](20261208-resource-interface.md#how-many-matches-are-allowed).
+  The default remains under review.
 - Send dedicated dataset syntaxes such as N-Quads and TriG to Dataset
   for parsing. For formats such as JSON-LD that can express either shape,
   restrict the parser to a graph sink and reject named graph output.
@@ -73,7 +76,7 @@ assert alice in ds.default_graph
 
 ### Bind convenience views to one graph
 
-Use `g.collection(head)` to read an [RDF list](20261208-collection-interface.md)
+Use `g.collection(head)` to read and edit an [RDF list](20261208-collection-interface.md)
 and `g.resource(subject)` to [navigate references](20261208-resource-interface.md).
 Both bind the selected graph without inserting any triples. On a Dataset,
 first select the default graph or a named graph. Neither view inherits

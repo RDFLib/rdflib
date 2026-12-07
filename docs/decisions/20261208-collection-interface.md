@@ -1,14 +1,19 @@
 # The Collection interface in RDFLib 8
 
 !!! note "Status"
-    Proposed on 8 December 2026. Support mutation. The spelling of the
-    editing interface and how edits handle shared lists remain open.
+    Proposed on 8 December 2026. Edit shared lists in place. How to
+    handle transitions to and from the empty list remains open.
 
 ## Context
 
-Two reading lists share their final cell. Removing the last book from
-one list should leave the other list and the librarian's note intact.
-Given a head alone, RDFLib cannot tell which references the caller owns.
+Alice and Bob share a reading list. They both refer to the same first
+cell in the same graph. When Alice adds a book, Bob should see it too.
+Two separately constructed lists can have identical contents without
+sharing any cells.
+
+Sharing can also start partway through a list. If two lists share a
+final cell, unlinking it from one predecessor should preserve the
+other link and any notes on the cell.
 The [current deletion code](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/collection.py#L189-L213)
 can remove every statement about that cell. Even an unshared list changes
 head when it becomes empty. Every empty list uses `rdf:nil`.
@@ -20,16 +25,14 @@ shape with ordinary [Graph](20261207-graph-interface.md) operations.
 
 ## Proposed decision
 
-Support list edits through the property that refers to the list.
-For example, Alice and Bob may point to the same two books. Appending
-a third book to Alice's reading list should update her property while
-Bob still sees two books. The caller supplies the property once.
-RDFLib handles the change of head when the list becomes empty or shared.
+A Collection follows the cells starting at its head. Edits change
+those cells in the graph. Every traversal through an edited link sees
+the change. Creating an independent list is an explicit operation.
 
 ### Open an existing list without writing
 
 Keep `Collection(graph, head)` and `graph.collection(head)`. Both give a
-live, read-only sequence bound to exactly one graph and one IRI or blank
+live, mutable sequence bound to exactly one graph and one IRI or blank
 node. Expose `.graph` and `.head` as read-only properties. Opening a view
 checks the arguments without reading or changing the graph. Each new
 traversal follows the current graph. Capture `tuple(iter(view))` for a
@@ -94,65 +97,65 @@ unchanged. A backend failure can leave partial writes without a suitable
 transaction. The [Store](20261206-store-interface.md) determines those
 guarantees.
 
-### Mutate the list on a selected property
+### Edit a shared list in place
 
-Propose `Collection.for_property(graph, subject, predicate)` for an
-editable view. It remembers the subject and predicate, so each operation
-can follow their current list head. The first example above attached
-the same list to Alice and Bob.
+Continue the example above. Each reader opens the list independently.
 
 ```python
-alice = Collection.for_property(g, ex.alice, ex.reading)
-bob = Collection.for_property(g, ex.bob, ex.reading)
-assert alice.head == bob.head
+alice_books = g.collection(g.value(ex.alice, ex.reading, any=False))
+bob_books = g.collection(g.value(ex.bob, ex.reading, any=False))
+assert alice_books.head == bob_books.head == books.head
 
-alice.append(ex.third)
-assert tuple(alice) == (ex.first, ex.second, ex.third)
-assert tuple(bob) == (ex.first, ex.second)
+alice_books.append(ex.third)
+assert tuple(bob_books) == (ex.first, ex.second, ex.third)
 
-alice.clear()
-assert alice.head == RDF.nil
-alice.append(ex.fourth)
-assert tuple(alice) == (ex.fourth,)
-assert tuple(bob) == (ex.first, ex.second)
+bob_books[0] = ex.fourth
+assert tuple(alice_books) == (ex.fourth, ex.second, ex.third)
 ```
 
-Require one existing value of the property. Raise `KeyError` on absence
-and `UniquenessError` on multiple values. Initialize an empty property
-explicitly with `g.add((subject, predicate, RDF.nil))`. Opening a view
-never creates a triple. Check the binding on opening and on each new
-operation. Capture one head per traversal. A view opened directly on
-the original head continues to read that chain.
-
-Support `append`, `extend`, `+=`, item assignment, deletion and `clear`
-on the editable view. Follow Python list bounds and negative indexing.
+Support `append`, `extend`, `+=`, item assignment and deletion through
+the same view. Follow Python list bounds and negative indexing.
 Validate the chain, all inputs and the proposed edit before writing.
 An invalid index, malformed list or failed input iterator leaves the
-graph unchanged. Clearing keeps the property and points it to `rdf:nil`.
-Removing the property is a separate graph operation.
+graph unchanged. Skip writes for unchanged values. Backend failures
+have the same transaction limits as construction.
 
-### What changes in the graph
+- Appending links the last cell to fresh cells. Both reading properties
+  still point to the original head. Lists sharing the last cell also
+  see the addition.
+- Assignment replaces the selected cell's `rdf:first`. Every list
+  containing that cell sees the replacement.
+- Deleting a later item redirects its predecessor's `rdf:rest`. Only
+  traversals through that predecessor follow the new link. A second
+  predecessor can still lead to the removed cell.
+- To delete the first item while keeping a nonempty list, copy the
+  successor's first and rest values into the head. Other references to
+  the successor still see its original values. The two cells now have
+  independent first values. Metadata stays with its original cell.
 
-For Alice's append, the proposed implementation builds a new three-cell
-chain, then changes only the triple that points from Alice to her list.
-The original two-cell chain stays in place for Bob. The caller performs
-one ordinary list operation. No application code needs to copy cells or
-remove and reinsert triples.
+Change only the required structural triples. Never delete all statements
+about a cell or automatically reclaim detached cells. A caller who wants
+an independent chain can use `Collection.create(g, list(books))` and
+explicitly point the desired reference at the new head. This copies the
+list structure and retains the original member terms.
 
-Use fresh cells for a changed sequence, even if the original chain looks
-unshared. Skip writes for an unchanged sequence. Never modify `rdf:nil`,
-delete old cells or copy their annotations onto newly created cells.
-This preserves references and metadata at the cost of linear writes and
-potentially unreachable triples. Prefer `extend` to repeated appends.
-Use explicit graph edits when shared cell identity is itself significant.
+### Open question about empty lists
 
-Publish the new reference only after the replacement chain is complete.
-Check that the selected property still points to the expected head when
-publishing. Require an atomic conditional switch or an isolated transaction
-for that step. Decline before writing if neither is available. Without a
-transaction covering construction, a backend failure or concurrent edit
-may leave unreferenced cells. Never publish an incomplete list or retry
-an uncertain write automatically.
+Every list ends at `rdf:nil`, which also represents every empty list.
+If Alice and Bob both point to `rdf:nil`, the graph cannot tell us
+whether they intend to share future additions. Writing a first item
+on `rdf:nil` would also change the terminator of every unrelated list.
+
+Clearing a nonempty list or deleting its sole item poses the reverse
+problem. The old head cannot become `rdf:nil` in place. Redirecting
+every incoming triple could change unrelated statements about that node.
+
+For review, keep a head fixed and reject edits that require a different
+head before writing. Clearing an already empty list is a no-op. To cross
+the boundary, callers could explicitly relink the intended references
+to `rdf:nil` or to a newly created list. Decide whether these operations
+warrant a convenience method. Ordinary shared edits need no referring
+property and never copy the whole chain automatically.
 
 ## Alternatives and migration
 
@@ -166,13 +169,10 @@ materialization for repeated random access.
 Deprecate `.uri` and the `uri=` constructor keyword in v8 for removal in
 v9. Use `.head` and `head=`. For legacy construction with a fresh head and
 nonempty initial sequence, warn and delegate to the factory through v8.
-Reject conflicting spellings. A view opened with only a head, including
-one returned by `create`, cannot know which reference to update. Reject
-mutations there before writing and point callers to `for_property`.
-This changes v7 code that edits by head, appends during construction
-or uses an undescribed node as an empty list. Review that migration with
-downstream maintainers. The choice between retaining a separate shared
-edit operation and requiring direct graph writes is open.
+Reject conflicting spellings. Existing callers can continue to edit
+nonempty lists by head while the head remains stable. Audit code that
+appends during construction, treats an undescribed node as an empty list
+or relies on destructive cleanup of detached cells.
 
 Migrate [SHACL construction](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/extras/shacl.py#L133-L176)
 and the [InfixOWL list proxy](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/extras/infixowl.py#L1474-L1548).
@@ -184,12 +184,13 @@ identity, metadata or sharing. See [issue #3736](https://github.com/RDFLib/rdfli
 ## Acceptance checks
 
 Compare exact triples before and after reading, empty creation, invalid
-inputs, failure mid-iteration, replacing one of two references and editing
-one list with a shared annotated tail. Exercise clearing and appending
-from nil, a missing or ambiguous property, a concurrent rebind, backend
-failure before publication and a no-op edit. Exercise long chains, malformed
-links, duplicate and false-valued members, external edits and sibling
-graph isolation. Test RDF/XML and Turtle round trips. Keep [SPARQL 1.2
+inputs, failure mid-iteration and a no-op edit. Exercise two views on one
+head, two independent chains with equal members, two predecessors of an
+annotated tail and deletion at the head. Check both readers after each
+edit. Cover transitions to and from empty, unrelated uses of `rdf:nil`,
+backend failures, long chains, malformed links, duplicate and false-valued
+members, external edits and sibling graph isolation. Test RDF/XML and
+Turtle round trips. Keep [SPARQL 1.2
 collection patterns and property paths](https://www.w3.org/TR/2026/WD-sparql12-query-20261201/)
 separate. Patterns can contain variables and the path
 `rdf:rest*/rdf:first` gives no list-order guarantee.

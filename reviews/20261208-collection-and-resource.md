@@ -27,12 +27,11 @@ measurements of user preferences.
 ## Decisions that need judgement
 
 - **Which reference changes?** Every reviewer separated collection reads
-  from construction. A list head identifies a chain, but cannot identify
-  the referring statement a caller wants to change. Rebuilding and
-  relinking one edge preserves aliases, at the cost of retaining old cells.
-  Following review, the revised proposal supports direct list mutations
-  through a selected property. Compare that design with edits through a
-  bare head when testing migration of InfixOWL and pySHACL.
+  from construction. The design review settled on editing shared cells
+  in place. Rebuilding a list and relinking one property would silently
+  split a shared list. Reserve that operation for an explicit copy.
+  The open question is how callers select references when crossing
+  the boundary between a nonempty list and `rdf:nil`.
 - **How strict should traversal be?** Three designs checked for first
   or rest arcs on `rdf:nil`. Three stopped at nil. The proposal adopts
   [SHACL's strict convention](https://www.w3.org/TR/shacl/#syntax-rule-SHACL-list)
@@ -41,18 +40,18 @@ measurements of user preferences.
 - **Why use Resource?** The three Astra proposals retained automatic
   navigation. All three Sol proposals preferred raw terms. The former
   keeps the documented mapper workflow. The latter simplifies reuse
-  in triples and queries. Test representative chained reads and raw
-  exports with users before settling this choice.
+  in triples and queries. The review retained automatic
+  navigation and kept Graph as the route to raw terms.
 - **What does equality mean?** Four reviewers used exact Python graph
   identity to avoid collisions between stores. The v8 [graph handle
   proposal](../docs/decisions/20261207-graph-interface.md#distinguish-a-handle-from-its-contents)
   already fixes those collisions, so the synthesis uses it to preserve
   equality across repeated handles for one graph.
 - **What if a property has two values?** The Astra designs retained
-  `any=True`. Sol chose uniqueness by default. The proposal retains
-  Graph's current convention and documents `any=False` where uniqueness
-  matters. Change the default for both together if stricter cardinality
-  is preferred.
+  `any=True`. Sol preferred raising on a second match by default.
+  The review left the default open for Graph and Resource together.
+  Distinguish a second match from a second distinct term when comparing
+  the alternatives.
 
 ## Baseline observations
 
@@ -61,6 +60,8 @@ and migration costs. The proposed interfaces have yet to be implemented.
 
 | Probe | Observed behaviour |
 |---|---|
+| Append through one of two references to the same head | Traversal through the other reference included the new item. |
+| Follow two authors to the same country | Two matches yielded one distinct term. Both Graph and Resource raised `UniquenessError` with `any=False`. |
 | Delete the final cell of one of two lists sharing a labelled tail | The [deletion](../rdflib/collection.py#L189-L213) erased its label and shortened the other list. |
 | Assign at `len(c)` on a singleton | The [indexer](../rdflib/collection.py#L143-L149) wrote `rdf:first` on `rdf:nil`. |
 | Extend with an iterable that yields once then raises | The [extension](../rdflib/collection.py#L258-L274) left the chain without a terminator. |

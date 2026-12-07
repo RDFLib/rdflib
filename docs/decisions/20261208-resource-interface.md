@@ -1,8 +1,9 @@
 # The Resource interface in RDFLib 8
 
 !!! note "Status"
-    Proposed on 8 December 2026. The main choice for review is what
-    callers receive when they follow a reference.
+    Proposed on 8 December 2026. Keep automatic navigation for IRIs
+    and blank nodes. The default for multiple matches in `value()`
+    remains open for Graph and Resource together.
 
 ## Context
 
@@ -46,10 +47,9 @@ book.add(ex.author, ex.bob)
 assert {a.identifier for a in book.objects(ex.author)} == {ex.alice, ex.bob}
 ```
 
-Here `book.value(ex.author)` can give either author. Calling
-`book.value(ex.author, any=False)` raises `UniquenessError`. With no
-authors either call returns the supplied default, normally `None`.
-This is an at-most-one check. It does not require an author to exist.
+Both authors are valid. The caller may want all authors, any one author,
+or a check that the book has at most one author. These are different
+questions about the same graph.
 
 ## Proposed decision
 
@@ -109,10 +109,46 @@ directional reads. A path may reverse direction. For example,
 `author.subjects(~ex.name)` can yield a literal. Type path endpoints
 accordingly. Keep SPARQL evaluation on Graph and Dataset.
 
-Continue to support `value(p=RDF.value, o=None, default=None, any=True)`
-with one open position. Use `any=False` in examples that expect a single
-answer. With `any=True` no particular match is promised. Preserve zero,
-false and empty literals. Never wrap a caller-supplied default. A reifier
+### How many matches are allowed?
+
+Keep `Graph.value()` and `Resource.value()` consistent. Both currently
+default to `any=True`. With one position open, their behaviour is as
+follows, subject to the wrapping rule above.
+
+| Matches | `any=True` | `any=False` |
+|---|---|---|
+| None | Caller’s default, normally `None` | Same |
+| One | The match | Same |
+| Two or more | Any one match, with no ordering guarantee | Raise `UniquenessError` on the second match |
+
+The existing exception name refers to the caller's assumption that
+there is at most one match. Two different authors violate that assumption.
+Two routes to the same answer can also violate it. In the catalogue
+example, both authors might live in Australia.
+
+```python
+g.add((ex.alice, ex.country, ex.australia))
+g.add((ex.bob, ex.country, ex.australia))
+path = ex.author / ex.country
+assert list(g.objects(ex.book, path)) == [ex.australia, ex.australia]
+assert set(g.objects(ex.book, path)) == {ex.australia}
+```
+
+Both `g.value(ex.book, path, any=False)` and `book.value(path, any=False)`
+raise today. Checking for a single distinct country would require examining
+the remaining matches for a different term. For the existing check,
+consider the name `MultipleMatchesError` and the message “Expected at most
+one match, found at least two.” If renamed, preserve `UniquenessError`
+as a deprecated alias through v8 so existing exception handlers still work.
+
+Keep the current default in the proposal pending review. A strict default
+would catch accidental selection of one answer. It would also break
+existing lookups that accept any answer, including paths that reach one
+term twice. Use `any=False` when a second match would be a mistake and
+`objects()` when all answers matter.
+
+Preserve zero, false and empty literals. Never wrap a caller-supplied
+default. A reifier
 can have multiple `rdf:reifies` values. Use `objects(RDF.reifies)` to
 retrieve them. Reading or adding a triple term leaves the described
 triple's assertion status unchanged.
