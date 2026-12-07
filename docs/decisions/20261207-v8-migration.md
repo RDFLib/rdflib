@@ -31,6 +31,48 @@ Keep decisions about physical data independent from Python API versions.
 | External access | Propose grants for indirect retrieval and separate authority for remote execution. | Inventory JSON-LD contexts, redirects, federation, dataset clauses and remote updates. |
 | Persistent data | Document backend-specific compatibility and verify a copy first. | Record Python and backend versions. Reconcile graph names, memberships, lexical forms and exact keys. |
 
+### Python names
+
+Use [PEP 8 naming conventions](https://peps.python.org/pep-0008/#naming-conventions)
+throughout the public Python interface. Use CapWords for classes and
+type aliases, snake_case for methods, functions, attributes and arguments,
+and uppercase with underscores for constants. Keep established acronyms
+such as `IRI` and `SPARQL`. Prefer clear domain names to mechanical
+conversion. Retain `Literal.language` and `Literal.direction`. Explain
+language tag and base direction in their documentation.
+
+| Old spelling | Preferred spelling in v8 |
+|---|---|
+| `toPython()` on terms and graph objects that support it | `to_python()` |
+| `prepareQuery()`, `prepareUpdate()`, `processUpdate()` | `prepare_query()`, `prepare_update()`, `process_update()` |
+| `initNs=`, `initBindings=` | `init_ns=`, `init_bindings=` |
+| `publicID=` on RDF input | `public_id=` |
+| `NamespaceManager.normalizeUri()` | `normalize_iri()` |
+| `result.askAnswer` | `result.answer` on ASK results |
+| `Dataset(default_union=True)` and `False` | `default_graph_scope="all_union"` and `"stored"` respectively |
+
+For each replacement, keep a deprecated forwarding path throughout v8
+where semantics can be preserved. Emit `DeprecationWarning` at the
+caller's use of the old spelling, name its replacement and specify
+removal in v9. Preserve import paths, positional calls, keyword binding,
+return values, exceptions and override dispatch. Reject both spellings
+of one argument in the same call, including when one has an explicit
+default value. Translate once at the public boundary. Never retry an
+operation after a plugin raises `TypeError`. Exercise legacy subclasses
+and plugins that override only the old spelling.
+
+Inventory exported names, documented attributes and accepted keywords
+before release. Include aliases in type information and migration docs.
+Test old calls with warnings captured, new calls with warnings promoted
+to errors, and internal calls for accidental warnings. Keep external
+contracts such as SAX callbacks, vocabulary IRIs, query functions,
+wire fields and plugin identifiers intact. A legacy Store signature
+belongs in its adapter. A change of behaviour such as replacing the
+`addN` quad filter with `add_many` needs migration guidance of its own.
+
+See [SPARQL results](20261207-sparql-results.md), [namespace management](20261207-namespaces.md)
+and [datatype conversion](20261207-datatypes.md) for changes to behaviour.
+
 ### Audit the calls that can succeed with different results
 
 ```python

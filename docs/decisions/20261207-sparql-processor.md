@@ -22,9 +22,9 @@ or the evaluation clock from one call to another.
 ## Proposed decision
 
 Keep the Python processor, `Graph.query`, `Dataset.query`, their update
-counterparts, `prepareQuery`, `prepareUpdate` and the existing result
-entry points. Separate preparation, execution and store selection behind
-these calls.
+counterparts, [`prepare_query` and `prepare_update`](20261207-v8-migration.md#python-names)
+and the [result entry points](20261207-sparql-results.md). Separate
+preparation, execution and store selection behind these calls.
 
 ### Resolve the read dataset and the write destinations independently
 
@@ -49,10 +49,10 @@ team.add(t)
 
 ds.update(
     "INSERT { ?s ?p ?o } WHERE { ?s ?p ?o }",
-    default_union=True,
+    default_graph_scope="named_union",
 )
 assert t in ds.default_graph
-ds.update("CLEAR DEFAULT", default_union=True)
+ds.update("CLEAR DEFAULT", default_graph_scope="named_union")
 assert t not in ds.default_graph and t in team
 ```
 
@@ -71,6 +71,21 @@ the available store cannot meet the requirement. Resolve graph variables
 according to the selected profile and operation. A value disallowed in a
 graph position must never redirect a write to the default graph.
 
+### Resolve graph selection before delegation
+
+Keep the source of the selection. Never turn an implicit local preference
+into HTTP parameters that override explicit query clauses. Retain repeated
+graph parameters. Reject protocol `using-graph-uri` or `using-named-graph-uri`
+combined with any `WITH`, `USING` or `USING NAMED` in the request before
+dispatch. A service must return a 4xx response for that combination.
+See [Protocol §§2.2.4 and 2.3.3](https://www.w3.org/TR/2026/WD-sparql12-protocol-20261120/).
+
+A graph name bound by `GRAPH ?g` may be a blank node. Under the dated
+[Update §4.2.3](https://www.w3.org/TR/2026/WD-sparql12-update-20261125/)
+draft a substituted `GRAPH ?g` template contributes a named graph only
+for an IRI. Omit an ineligible block and retain valid siblings. Test
+this asymmetry again at release, including on native stores.
+
 ### Give each execution fresh state
 
 Preparation captures source, base, resolved prefixes, the selected
@@ -88,6 +103,19 @@ algebra calls for deduplication. A solution with no bound variables is
 still one solution. Iteration, length and result writers must agree.
 Keep [RDF term identity](20261207-rdf-term-model.md) distinct from
 SPARQL value operations, including inside nested patterns.
+
+Use `TriplePattern` for query patterns with variable positions, including
+nested patterns. A concrete `TripleTerm` is an RDF value and contains
+no variables. In the 1.2 algebra translate blank node labels in basic
+graph patterns to fresh hidden variables excluded from `SELECT *`.
+Expand reifier shorthand before validating DELETE templates. An implicit
+blank node there is forbidden. See [Query §§4 and 18](https://www.w3.org/TR/2026/WD-sparql12-query-20261201/)
+and [Update example 8](https://www.w3.org/TR/2026/WD-sparql12-update-20261125/).
+
+Include escaped delimiters, surrogate rejection, duplicate VALUES
+variables, implicit grouping, correlated EXISTS, triple term ordering
+and the triple term and direction functions in profile tests. Compare
+[datatype operations](20261207-datatypes.md) across executors too.
 
 ### Choose an executor before side effects
 
@@ -126,8 +154,8 @@ trusted endpoint examples in the migration guide.
 
 ## Acceptance checks
 
-Run the example against local and delegated execution with both instance
-preferences. Include missing and empty graphs, a two-row duplicate join,
+Run the example against local and delegated execution under all three
+instance scopes and with a per-call override. Include missing and empty graphs, a two-row duplicate join,
 one empty solution, overlapping delete and insert sets, repeated prepared
 updates and concurrent calls. Inject an error after a remote write and
 verify a single attempt. Denied resource access must issue no request.

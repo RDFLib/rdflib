@@ -32,6 +32,9 @@ For questions about decision records please reach out to the RDFLib maintainers 
 
 ## Decisions list
 
+- [SPARQL results in RDFLib 8](decisions/20261207-sparql-results.md) (proposed)
+- [Namespace bindings and prefixed names in RDFLib 8](decisions/20261207-namespaces.md) (proposed)
+- [Datatype interpretation and Python conversion in RDFLib 8](decisions/20261207-datatypes.md) (proposed)
 - [Compatibility and migration for RDFLib 8](decisions/20261207-v8-migration.md) (proposed)
 - [Parsing and serializing RDF in RDFLib 8](decisions/20261207-rdf-io.md) (proposed)
 - [Resource access in RDFLib 8](decisions/20261207-resource-access.md) (proposed)

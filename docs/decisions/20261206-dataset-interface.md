@@ -171,25 +171,60 @@ and [N-Quads 1.2 draft](https://www.w3.org/TR/2026/WD-rdf12-n-quads-20261120/).
 
 ### SPARQL 1.2 query and update
 
-`Dataset(default_union=False)` starts an unqualified query in the stored
-default graph. `True` selects the live union. Both `query` and `update`
-accept a keyword-only `default_union: bool | None = None`. An omitted
-override inherits the instance preference. Capture it once per call.
-This setting affects SPARQL matching only.
+An unqualified pattern reads the stored default graph unless the caller
+chooses another scope. Set `default_graph_scope` on `Dataset` or override
+it by keyword on `query` or `update`. Omission inherits the instance
+setting. Capture the choice once per execution. This affects matching,
+including an update's `WHERE`. It leaves graph access, quads, exports
+and write targets unchanged.
+
+| `default_graph_scope` | Initial default graph for matching | Stored default only | Named only |
+|---|---|---|---|
+| `"stored"` (default) | Stored default graph | Visible | Hidden |
+| `"named_union"` | Union of all named graphs | Hidden | Visible |
+| `"all_union"` | Union of the stored default and all named graphs, like `ds.union_graph` | Visible | Visible |
+
+The last two columns refer to triples present only in the indicated
+part of the dataset. Both unions collapse duplicate triples and preserve
+the identity of a blank node shared across graphs. An empty set of named
+graphs gives an empty named union. A triple that is also in a named graph
+remains visible there even if the stored default contains another copy.
 
 ```python
-ask = "ASK { ?s <https://example.org/name> ?o }"
-assert not ds.query(ask)                       # Only the survey copy remains
-assert ds.query(ask, default_union=True)
-assert not ds.query(ask)                       # The override was local
+# Continue the survey example. Only the named copy of Alice's name remains.
+ds.add((ex.bob, ex.name, Literal("Bob")))
+alice = "ASK { <https://example.org/alice> ?p ?o }"
+bob = "ASK { <https://example.org/bob> ?p ?o }"
+assert not ds.query(alice)
+assert ds.query(alice, default_graph_scope="named_union")
+assert not ds.query(bob, default_graph_scope="named_union")
+assert ds.query(bob, default_graph_scope="all_union")
+assert ds.query(bob)  # The override was local.
 ```
 
-- Explicit query dataset clauses take precedence. `FROM` builds an RDF
-  merge with blank nodes kept distinct between source graphs. The live
-  union preserves shared blank nodes. `FROM NAMED` alone gives an empty
-  query default. `GRAPH ?g` ranges over existing named graphs, including
-  blank-node names in SPARQL 1.2. A missing graph fails to match even
-  an empty graph pattern.
+[SPARQL Query §13](https://www.w3.org/TR/2026/WD-sparql12-query-20261201/)
+allows different dataset arrangements. [Protocol §2.2.4](https://www.w3.org/TR/2026/WD-sparql12-protocol-20261120/)
+leaves the dataset to the implementation in the absence of an explicit
+selection. Only `"named_union"` corresponds to the feature
+[`sd:UnionDefaultGraph` in Service Description §4.4.7](https://www.w3.org/TR/2026/WD-sparql12-service-description-20261202/).
+This matches [Jena TDB](https://jena.apache.org/documentation/tdb/datasets.html)
+on which graphs participate. The inclusive option supports callers
+accustomed to [RDF4J's unconfigured statement matching](https://github.com/eclipse-rdf4j/rdf4j/blob/main/core/queryalgebra/evaluation/src/main/java/org/eclipse/rdf4j/query/algebra/evaluation/impl/evaluationsteps/StatementPatternQueryEvaluationStep.java#L688-L732).
+These comparisons concern graph selection alone.
+
+A **union** lets a query join facts about a shared blank node. An
+[RDF merge](https://www.w3.org/TR/2026/CRD-rdf12-semantics-20260924/)
+separates the blank nodes from different source graphs. Test this by
+putting `(_:b, :p, :a)` in one graph and `(_:b, :q, :c)` in another
+using the same blank node. `ASK { ?x :p :a . ?x :q :c }` succeeds over
+either union and fails over a merge of those two sources.
+
+- Explicit query dataset clauses override the local scope. `FROM` builds
+  the default by RDF merge. `FROM NAMED` alone gives an empty query
+  default in every mode. An explicit protocol dataset takes precedence
+  over conflicting query clauses. `GRAPH ?g` ranges over the selected
+  named graphs, including blank-node names in SPARQL 1.2. A missing
+  graph fails to match even an empty graph pattern.
 - A SPARQL 1.2 pattern such as `?claim rdf:reifies <<( ?s ?p ?o )>>`
   can bind the components of the term above. `LANGDIR(?o)` yields
   `"ltr"`. Query results and update templates retain term identity.
@@ -226,9 +261,20 @@ view when needed. A library accepting a graph must choose a view or support
 datasets explicitly. Move callers off `ConjunctiveGraph` and the global
 union switch before removing them in v8.
 
-Before release, run the two-graph example under both union preferences
+Preserve the old Dataset constructor option in v8 with a deprecation
+warning. Map `default_union=True` to `"all_union"` and `False` to
+`"stored"`. Reject both keywords together. Keep the deprecated boolean
+property for those two scopes. Reading it under `"named_union"` raises
+a clear error pointing to `default_graph_scope` because neither boolean
+represents that scope. Remove the legacy option and property in v9.
+The per-call interface is new and needs only the explicit scope.
+
+Before release, run the two-graph example under all three read scopes
 and verify that matching and removing each pattern touch exactly the same
-quads. Exercise empty graphs, the old default IRI as a real name, a blank
+quads. Test a stored-only triple, a named-only triple and a duplicate
+across the two, including a dataset with no named graphs. Verify the
+legacy boolean mappings, warnings and conflicting-keyword error.
+Exercise empty graphs, the old default IRI as a real name, a blank
 node shared across graph and term positions, and the reification example
 through parse, query, update, copy and serialization. Repeat the same
 observations on each supported execution path.

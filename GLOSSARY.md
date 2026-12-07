@@ -41,3 +41,35 @@ An **IRI** or **blank node** paired with a graph in a dataset. The default graph
 **Query variable**
 
 A placeholder in a query pattern that may be bound to an **RDF term** in a solution.
+
+**Graph union**
+
+The set of triples in at least one input graph. Shared **blank nodes** keep their identity.
+
+**RDF merge**
+
+The **graph union** after separating **blank nodes** shared between input graphs.
+
+**Reifying triple**
+
+A triple with predicate `rdf:reifies` and a **triple term** as its object.
+
+**Reifier**
+
+The subject of a **reifying triple**. Several reifiers may refer to the same proposition and one reifier may refer to several propositions.
+
+**Triple annotation**
+
+Triples about a **reifier** when the triple it reifies is also asserted in the same graph.
+
+**Triple pattern**
+
+A query pattern with subject, predicate and object positions that can contain **query variables**. A nested pattern can match the components of a **triple term**.
+
+**Solution mapping**
+
+A partial mapping from **query variables** to **RDF terms**. A mapping with no bound variables is still one solution.
+
+**Prefixed name**
+
+A prefix label and a local part separated by a colon, expanded using the label's in-scope IRI binding.

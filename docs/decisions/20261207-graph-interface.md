@@ -72,6 +72,24 @@ assert alice in ds.default_graph
   operations such as committing a shared transaction have wider scope.
   Document that ownership separately from triple operations.
 
+### Distinguish graph nodes, nested terms and reification
+
+Follow [Concepts §§3.1–3.2](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/).
+Keep `all_nodes()` limited to subjects and objects of asserted triples.
+A triple term in object position counts as one node. Its nested blank
+nodes still matter for groundness, skolemization and isomorphism.
+Traverse nested terms for these operations with one blank-node mapping
+across the input, including graph names for a dataset.
+
+Model [reification](https://www.w3.org/TR/2026/WD-rdf12-schema-20261123/)
+with ordinary triples. Use `g.subjects(RDF.reifies, term)` to find
+reifiers and `g.objects(reifier, RDF.reifies)` to inspect their objects.
+Both directions may have multiple answers. Check assertion in the
+specific graph. Avoid a single reifier or assertion flag on a term.
+Retain the legacy `rdf:Statement` vocabulary. Test that descriptions
+using it survive independently of `rdf:reifies`. Keep `cbd()`'s legacy
+reification traversal separate until a 1.2 expansion policy is specified.
+
 ### Distinguish a handle from its contents
 
 For `g == h` and hashing, use the same Store instance and the same

@@ -136,9 +136,15 @@ Explicit SPARQL clauses control their respective scopes. The evaluator
 resolves variable graph targets for each solution. It must keep an
 unbound variable distinct from a wildcard deletion.
 
-- A union read includes the stored default and all named graphs. Keep
-  `GRAPH ?g` access to the named graphs and support blank-node bindings
-  in SPARQL 1.2. A bare insert still targets the stored default graph.
+- Carry the [requested read scope](20261206-dataset-interface.md#sparql-12-query-and-update)
+  explicitly. Distinguish the stored default, the named union and the
+  inclusive union. To derive the named union, exclude the default key
+  before deduplicating triples. Subtracting default triples afterwards
+  loses statements shared with named graphs. Preserve shared blank nodes.
+  Keep `GRAPH ?g` access to named graphs, including blank-node names in
+  SPARQL 1.2. Bare inserts still target the stored default in the absence
+  of `WITH`. A service advertising `sd:UnionDefaultGraph` describes the
+  named union alone. Require separate evidence for the other scopes.
 - A native engine must preserve the request's scope, version, bindings
   and term semantics. An endpoint can choose its own default dataset.
   A generic endpoint query therefore cannot prove that a statement
@@ -252,7 +258,7 @@ readable. Keep the disk reader independently versioned.
    isomorphism, counts, clearing and dropping independently.
 3. Run the Dataset examples through Memory, a reopened persistent store,
    an audit wrapper and a remote adapter. Check local and delegated
-   results and update destinations under both union preferences.
+   results and update destinations under all three read scopes.
 4. Inject an invalid late source term and a confirmed write failure.
    Verify the old graph and earlier uncommitted edits survive both.
    Lose the reply to a remote replacement and verify that the caller

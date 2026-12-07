@@ -41,7 +41,7 @@ interchange version. Choose compatibility per operation.
 
 | Operation | Behaviour without a caller constraint | Explicit constraint |
 |---|---|---|
-| Read RDF | Accept supported input, including supported features without a version announcement. | Validate the requested RDF profile and reject incompatible input. |
+| Read RDF | Accept supported input subject to the syntax’s announcement rules. | Validate the requested RDF profile and reject incompatible input. |
 | Write RDF | Preserve all terms. Prefer syntax usable by older readers when the data permits it. | Report an incompatibility if a term cannot be expressed in the requested format and profile. |
 | Prepare or execute SPARQL | Use 1.1 as the compatibility baseline for unversioned operations during draft development. Recognise supported announcements. | Capture the requested language and semantics at preparation. Reject unsupported features or conflicting caller requirements. |
 | Read or write results | Preserve the actual bindings, including nested terms and direction. | Reject output that cannot represent those bindings within the target profile. |
@@ -81,11 +81,25 @@ choice independent of result transport.
 
 ### Announcements and capability checks
 
+Use one public format name with a separate profile, for example
+`format="turtle", rdf_version="1.2"`. The [implementation tracker](https://github.com/RDFLib/rdflib/issues/3524)
+proposes separate versioned plugins. Allow the registry to dispatch to
+different implementations. If versioned names such as `turtle12` ship,
+treat them as explicit profile selections and reject contradictory
+arguments. Publish the accepted input and default output for each format.
+
 Follow each format's rules for inline and transport announcements. The
 [Turtle draft §2.4](https://www.w3.org/TR/2026/WD-rdf12-turtle-20261111/)
 treats announcements as hints and allows directives to change during a
 document. An explicit caller constraint is stricter. Identify the format,
 requested profile and unsupported feature in diagnostics.
+
+[RDF/XML §§2.19 and 3](https://www.w3.org/TR/2026/WD-rdf12-xml-20261025/)
+requires an appropriate in-scope version for 1.2 features. Reject missing
+or incompatible announcements for these features. Test local overrides.
+For `rdf:parseType="Triple"`, deliver a triple term or report the error
+before that statement reaches the sink. The legacy XML literal fallback
+would silently change the data.
 
 Send consistent SPARQL announcements. Recheck conflicting-input behaviour
 before release. The Query draft consults the media type in the absence of

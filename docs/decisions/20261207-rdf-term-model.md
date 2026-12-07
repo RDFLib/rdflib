@@ -251,12 +251,43 @@ in those three tests in a temporary checkout yielded 9,170 passes. The
 [persistence proposal](20261207-term-persistence.md#class-name-compatibility)
 covers trusted archives, warnings and registered Store keys.
 
+Expose `RDF.reifies`, `RDFS.Proposition` and `RDF.dirLangString` in the
+strict namespaces alongside the term features. Coordinate these
+additions with [PR #3525](https://github.com/RDFLib/rdflib/pull/3525)
+and [PR #3526](https://github.com/RDFLib/rdflib/pull/3526). Keep the
+existing vocabulary IRIs and the names defined by those vocabularies.
+
+### Literal access and conversion
+
+Expose the decoded lexical form as a read-only `lexical_form` and
+preserve `str(literal)`. Use `to_python()` for interpretation. Retain
+`toPython()` as a [deprecated alias until v9](20261207-v8-migration.md#python-names).
+See [datatype handling](20261207-datatypes.md) for invalid and unknown values.
+
+```python
+from rdflib import Literal, XSD
+
+number = Literal("01", datatype=XSD.integer)
+assert number.lexical_form == str(number) == "01"
+assert number.to_python() == 1
+label = Literal("مرحبا", lang="ar", direction="rtl")
+assert label.language == "ar" and label.direction == "rtl"
+```
+
+Keep `language` for the language tag and `direction` for the explicit
+base direction. A tag can include script and region. Base direction
+does not describe every character or imply that RDFLib infers a value
+from the script. When unspecified, each property returns `None`. These
+short names already identify the two fields unambiguously on a literal.
+Use the full [Concepts §3.4](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/)
+terms in documentation. No additional aliases are needed for these fields.
+
 ## Open decision on string inheritance
 
 **Preferred option for review.** Remove string inheritance from
 `Literal` and retain it for `IRI` and `BlankNode`. A literal combines
 text with metadata that an ordinary string API can silently discard.
-Use `str(literal)` for the lexical form, `literal.toPython()` for the
+Use `str(literal)` for the lexical form, `literal.to_python()` for the
 interpreted value and `term.n3()` for RDF syntax. The [integration experiment](#compatibility-with-the-existing-hierarchy)
 below tests this option.
 Review the string behaviour of `Variable` separately.
