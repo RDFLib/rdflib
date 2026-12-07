@@ -34,7 +34,10 @@ Keep graph-only storage available to `Graph`. A plugin can support selected
 dataset operations without implementing a SPARQL engine, transactions or
 an empty-graph catalogue. An operation that the plugin and its adapter
 cannot implement faithfully raises an explicit unsupported-operation error.
-Report the operation and the missing capability before starting a write.
+Report known capability gaps before starting a write. In a streaming
+batch, check each item before admitting it. An unsupported late item can
+leave a prefix unless atomicity was requested. Check atomic operations as
+a whole. See [plugin binding](20261207-plugin-architecture.md).
 
 ### The minimum vocabulary
 
@@ -47,10 +50,11 @@ The following signatures describe the proposed responsibilities. A
 concrete plugin can offer optimised implementations of derived operations.
 
 ```python
-GraphName = URIRef | BNode
+from rdflib.typing import GraphName, Object, Predicate, Subject
+
 GraphKey = GraphName | DefaultGraph       # DEFAULT_GRAPH is the sole value of DefaultGraph
-Quad = tuple[Subject, URIRef, Object, GraphKey]
-QuadPattern = tuple[Subject | None, URIRef | None, Object | None, GraphKey | None]
+Quad = tuple[Subject, Predicate, Object, GraphKey]
+QuadPattern = tuple[Subject | None, Predicate | None, Object | None, GraphKey | None]
 
 class DatasetStore(Protocol):
     def quads(self, pattern: QuadPattern) -> Iterator[Quad]: ...
@@ -103,7 +107,10 @@ deletion and a reopen preserve these properties.
 - Keep N3 formula membership separate from asserted data, even when a
   formula and an asserted graph share an identifier. A formula-aware
   extension supplies that distinction. A scan of asserted quads excludes
-  formula-only statements.
+  formula-only statements. An asserted N3 implication can itself have
+  formula operands. Carry those assertions through an extended N3 path
+  outside the standard RDF positions. Reject an unsupported formula
+  import before presenting it as an ordinary dataset.
 
 For example, replacing `"Alice"@en--ltr` with `"Alice"@en--rtl` inside a
 triple term produces a distinct term. After indexing both, deleting one
@@ -141,7 +148,18 @@ unbound variable distinct from a wildcard deletion.
   and writes where possible. Decline before execution if neither path
   can satisfy the request. Once a remote write might have executed,
   propagate an uncertain outcome to the caller. Retrying locally could
-  apply the update twice.
+  apply the update twice. Quarantine a pending batch with an unknown
+  outcome. Later reads, commits and close operations cannot resubmit it.
+
+An exact remote scan also needs reusable blank-node identities. A
+[SPARQL result label](https://www.w3.org/TR/sparql12-query/#BlankNodes)
+can be meaningful only within one result. Combining independent scans
+can invent joins or miss real ones. Require a stable backend mapping for
+bound lookups, removals and reusable graph names. A single coherent
+snapshot can suffice for a read-only local join. It cannot by itself
+address a later remote deletion. Delegate the complete operation where
+possible or decline the affected contract. Preserve audit and transaction
+wrappers when delegating.
 
 For native results, preserve the term kind, recursively encoded components
 and string direction through result decoding. Validate with `LANGDIR`,
@@ -162,10 +180,15 @@ One `graph_aware` flag cannot describe these cases.
 
 On a backend without empty-graph retention, a named quad can still be
 inserted directly. A request to register an empty graph must report the
-limitation. SPARQL graph management follows its own rules for stores
+limitation. For ordinary pattern removal, prove that all affected named
+slots will survive or decline before any mutation. A preliminary count
+without isolation cannot provide that guarantee under concurrent writes.
+SPARQL graph management follows its own rules for stores
 that discard empty graphs, including successful `CREATE` of a missing name
 and successful `CLEAR` or `DROP` of a missing graph in that case.
 
+Each SPARQL update operation needs an atomic execution path, including
+multi-graph inserts and clears. A streaming batch alone is insufficient.
 Atomic replacement needs a native operation, a staged swap or an isolated
 transaction scope such as a savepoint. A store-wide rollback could erase
 earlier caller edits. Validate the source and handle aliasing before
@@ -198,7 +221,11 @@ for exact reconstruction and version checks. A lookup miss must leave
 the dictionary unchanged. Verify the storage format before using any
 legacy operation that can allocate IDs, including reads. Reconcile
 physical memberships when migrating a store with multiple encodings
-for the same graph name.
+for the same graph name. Where distinct legacy keys denote one RDF
+term, exact lookup and deletion must cover every matching ID. Decline
+operations that cannot meet this guarantee until the data is migrated.
+Test false, zero and empty literals as bound values. Only `None` is a
+wildcard.
 
 ## Alternatives and rollout
 

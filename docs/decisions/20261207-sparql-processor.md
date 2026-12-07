@@ -33,7 +33,10 @@ per-call override to select the initial default for matching. Keep named
 graphs available for `GRAPH`. Respect explicit query datasets and the
 different roles of `WITH` and `USING` in updates. For a single
 [Graph](20261207-graph-interface.md), supply that graph as the default
-without implicitly exposing its store's other graphs.
+without implicitly exposing its store's other graphs. Resolve bare writes
+to that graph. Reject named destinations and store-wide operations on
+a graph handle before any part of the request executes. A native engine
+that can change only the read default cannot implement this isolation.
 
 ```python
 from rdflib import Dataset, Namespace
@@ -60,6 +63,14 @@ before inserting the new statements. Preserve the effects of completed
 operations for later operations in a request. Document the store's
 transaction guarantees and the handling of uncertain remote outcomes.
 
+Require an atomic path for each [update operation](https://www.w3.org/TR/sparql12-update/),
+including operations affecting several graphs. A failed operation leaves
+the pre-operation state intact, including earlier caller edits. This does
+not promise rollback of a whole multi-operation request. Decline when
+the available store cannot meet the requirement. Resolve graph variables
+according to the selected profile and operation. A value disallowed in a
+graph position must never redirect a write to the default graph.
+
 ### Give each execution fresh state
 
 Preparation captures source, base, resolved prefixes, the selected
@@ -68,7 +79,9 @@ Keep the plan read-only during execution. Give each call its own
 bindings, active graph, clock, blank-node allocations, extension settings
 and resource permissions. In particular, every `NOW()` in one query
 uses the same instant. Executing a prepared `INSERT DATA` twice allocates
-fresh blank nodes on the second call.
+fresh blank nodes on the second call. In an INSERT template, allocate
+one blank node per label per solution. Reuse it across graph blocks in
+that solution. Test a two-row insertion spanning default and named graphs.
 
 Preserve solution multiplicity through joins and projections unless the
 algebra calls for deduplication. A solution with no bound variables is
@@ -84,8 +97,12 @@ result contract. Otherwise use local evaluation over suitable store
 operations, or report the limitation. An explicit request for a particular
 executor should fail if it cannot be honoured. A late exception from an
 executor is never permission to replay a potentially completed update.
+A subsequent read must not flush an uncertain write. A local join across
+remote scans requires coherent blank-node identity across the inputs.
 
-For local evaluation, propose explicit permission for indirect file and
+Apply the [resource access proposal](20261207-resource-access.md),
+including admission checks for updates containing `SERVICE SILENT`.
+For local evaluation, require explicit permission for indirect file and
 network reads through dataset resolution, `LOAD` or `SERVICE`. Looking up
 a registered empty graph should not fetch its name. Keep permission to
 contact a chosen endpoint separate from permission to retrieve arbitrary
@@ -104,8 +121,8 @@ Introduce execution-local state behind the current entry points. Adapt
 existing processors and extensions incrementally. A typed, immutable
 algebra is a candidate implementation. Benchmark preparation, first row,
 completion and memory before committing to a full rewrite. The proposed
-external access default affects existing federation users and warrants a
-separate review of resource access across RDFLib.
+external access default affects existing federation users. Include
+trusted endpoint examples in the migration guide.
 
 ## Acceptance checks
 

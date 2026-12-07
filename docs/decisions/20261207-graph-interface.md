@@ -61,7 +61,12 @@ assert alice in ds.default_graph
 - An ordinary [SPARQL](20261207-sparql-processor.md) call on a graph sees
   that graph as its initial default. It cannot reach sibling graphs by
   knowing their names. Use Dataset for multi-graph operations. External
-  resolution requires a separate policy.
+  resolution requires a separate [policy](20261207-resource-access.md).
+  The receiving graph is also the sole write destination. For example,
+  `team.update("CLEAR DEFAULT")` clears only the team. Reject requests
+  requiring named targets or store-wide management before execution,
+  even if a target is computed or the native engine accepts the request.
+  An update through the union always fails.
 - The union view provides the read operations, including paths and graph
   serialization. Reject mutations before any effect. Store lifecycle
   operations such as committing a shared transaction have wider scope.
@@ -107,6 +112,7 @@ input. Exercise quoted formulas separately. Check that two independent
 stores with the same graph name compare unequal and that changing a
 predicate in a blank-node graph makes isomorphism fail.
 
-Before acceptance, settle whether mixed-format graph parsing should stage
-the entire document before publishing any triples. The minimum guarantee
-here is that it can never write outside the receiving graph.
+For ordinary [streaming parsing](20261207-rdf-io.md), permit a valid
+prefix in the receiving graph on late failure. Test a mixed-format
+document with a final named graph. It must never write to a sibling.
+Require staging or an equivalent atomic path for SPARQL loads.

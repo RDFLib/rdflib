@@ -32,6 +32,10 @@ For questions about decision records please reach out to the RDFLib maintainers 
 
 ## Decisions list
 
+- [Compatibility and migration for RDFLib 8](decisions/20261207-v8-migration.md) (proposed)
+- [Parsing and serializing RDF in RDFLib 8](decisions/20261207-rdf-io.md) (proposed)
+- [Resource access in RDFLib 8](decisions/20261207-resource-access.md) (proposed)
+- [Plugin discovery and selection in RDFLib 8](decisions/20261207-plugin-architecture.md) (proposed)
 - [RDF term persistence and reconstruction in RDFLib 8](decisions/20261207-term-persistence.md) (proposed)
 - [The RDF term model in RDFLib 8](decisions/20261207-rdf-term-model.md) (proposed)
 - [The Graph interface in RDFLib 8](decisions/20261207-graph-interface.md) (proposed)

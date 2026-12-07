@@ -25,6 +25,11 @@ Two further problems survive a protocol pin. An exact lookup can find
 Conversely, `"chat"@FR` and `"chat"@fr` compare equal but produce distinct
 keys. An upgrade must preserve both the data and the ability to find it.
 
+The dependency on the selected Python protocol is a property of this
+store implementation. See the [compatibility guidance](../persistence.md#pickle-compatibility-across-python-versions)
+for existing stores. This proposal concerns future formats and migration.
+It does not change a released backend.
+
 ## Proposed decision
 
 Specify exact construction in the [term model](20261207-rdf-term-model.md)
@@ -139,5 +144,6 @@ terms against 34 ms for the registered pickler. SQLite lookup of
 pre-encoded keys took about 105 ms in both cases. These medians cover
 three warm runs with different constructors. Before selecting a format,
 test cold reads, nested terms, real migrations, interrupted cutover,
-malformed records and multiple supported Python versions. Recovery of
-mixed stores remains a release check.
+malformed records and multiple supported Python versions. A migration tool must detect mixed
+stores and either reconcile them by physical ID or refuse with a clear
+diagnostic. Do not promise recovery from an ordinary export.

@@ -22,7 +22,7 @@ and [query context](https://github.com/RDFLib/rdflib/blob/7.6.0/rdflib/plugins/s
 ## Decision
 
 Give `Dataset` its own interface. A dataset contains one permanent unnamed
-default graph and zero or more named graphs. A graph name is a `URIRef` or
+default graph and zero or more named graphs. A graph name is an `IRI` or
 `BNode`. A quad records one asserted triple's membership in one graph.
 The dataset also records empty named graphs, which contribute zero quads.
 These are the semantics a caller can request from RDFLib. The
@@ -73,7 +73,7 @@ quad straight back to any quad operation, including removal.
 `DEFAULT_GRAPH` is a public, pickle-stable singleton outside the RDF term
 space. `ds.default_graph.identifier is DEFAULT_GRAPH` and the same marker
 occupies the fourth position of its quads. Every legal graph name remains available, including
-`URIRef("urn:x-rdflib:default")`. An interchange format represents the
+`IRI("urn:x-rdflib:default")`. An interchange format represents the
 default graph using its own syntax. The marker never appears as RDF data.
 
 ### Working with graphs
@@ -97,7 +97,11 @@ position raises `TypeError`. The default marker is only a selector in quad
 operations. The union is a read view and has no writable graph key.
 If a plugin cannot retain empty graphs, an operation that would create
 one raises an unsupported-operation error. Callers can still add a named
-quad directly when the plugin supports it.
+quad directly when the plugin supports it. If a removal would empty a
+named graph and the backend cannot retain that slot, decline the removal
+before writing. This includes wildcard removal across multiple graphs.
+When the caller intends to drop the graph, use `remove_graph` explicitly.
+SPARQL graph management follows its own language rules.
 
 Views follow their graph's slot. Clearing its triples retains the slot.
 Dropping it makes an existing view read as empty. Writing a triple through
@@ -157,8 +161,10 @@ survey.serialize(format="nt")
 ds.union_graph.serialize(format="turtle")
 ```
 
-Preserve registered empty graphs in TriG. N-Quads encodes statements and
-cannot carry an empty graph declaration. Document that loss. A writer
+Follow the [RDF I/O contract](20261207-rdf-io.md) for graph declarations
+and streaming failures. Preserve registered empty graphs in TriG. N-Quads encodes statements and
+cannot carry an empty graph declaration. Choosing N-Quads requests a
+statement-only export. Document that loss. A writer
 unable to encode a term must report the limitation before emitting a lossy
 substitute. [TriG 1.2 draft](https://www.w3.org/TR/2026/WD-rdf12-trig-20261126/)
 and [N-Quads 1.2 draft](https://www.w3.org/TR/2026/WD-rdf12-n-quads-20261120/).

@@ -62,6 +62,23 @@ An RDF compatibility target must coexist with format-specific options.
 For example, the [JSON-LD parser](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/plugins/parsers/jsonld.py#L132-L163)
 already uses `version` to select JSON-LD processing rules.
 
+### Unversioned operations and deliberate loss
+
+Use 1.1 syntax as the unversioned SPARQL baseline during draft development.
+Ordinary patterns over extended data may still bind complete 1.2 terms.
+For an unversioned `GRAPH ?g`, propose the IRI-named graph domain of
+[SPARQL 1.1](https://www.w3.org/TR/sparql11-query/#rdfDataset). Select
+1.2 explicitly to include blank-node graph names. This leaves the Python
+dataset catalogue unchanged. An explicit strict 1.1 request must fail
+when the active dataset or executor cannot guarantee 1.1 semantics.
+Check this before an update can change data.
+
+Distinguish faithful result transport from presentation. An explicit
+[CSV export](https://www.w3.org/TR/sparql12-results-csv-tsv/) requests
+a lossy table. Never choose CSV for a faithful result exchange or a
+fallback requiring RDF identity. Keep the [RDF writer](20261207-rdf-io.md)
+choice independent of result transport.
+
 ### Announcements and capability checks
 
 Follow each format's rules for inline and transport announcements. The
@@ -97,10 +114,9 @@ partial output. Never silently discard the incompatible value.
 
 ## Open questions and checks
 
-- Decide what a caller asking for strict SPARQL 1.1 execution on data
-  containing 1.2-only terms should receive. Checking the query grammar
-  alone cannot guarantee portable 1.1 evaluation. Until defined, report
-  an unsupported combination when strict execution cannot be guaranteed.
+- Review the proposed unversioned graph domain against v7 applications.
+  Compare local and remote evaluation with blank-node graph names and
+  directional bindings. Test strict refusal before the first mutation.
 - Check plain 1.1 documents with legacy readers. Test missing, conflicting
   and unknown announcements, and explicit 1.1 output for a late triple term.
 - Run the catalogue example and round-trip its binding through the

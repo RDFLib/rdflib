@@ -370,6 +370,15 @@ keys. Reading without normalisation preserved all four sampled keys and
 spellings. Verify a migration path for old data before changing defaults.
 Keep live term identity stable throughout.
 
+### Exact construction at the input boundary
+
+Use the same exact construction path for [RDF parsers](20261207-rdf-io.md),
+result codecs and [persistent readers](20261207-term-persistence.md).
+A normalization switch alone may still permit datatype-specific lexical
+rewrites. Test whitespace in `xsd:token`, long doubles, signed numeric
+tokens and unknown datatypes. A writer may quote a typed lexical form
+when a compact token would change the value's spelling.
+
 ## Consequences and acceptance checks
 
 Preserving lexical forms can increase graph counts and change exact joins.
