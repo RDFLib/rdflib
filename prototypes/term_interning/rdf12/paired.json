@@ -1,0 +1,509 @@
+{
+  "python": "3.14.0",
+  "runs": {
+    "7.1.4": [
+      {
+        "reader": "v8",
+        "writer": "7.1.4",
+        "ordinary_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "warnings_as_errors": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "mapped_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "v8_resaved_passes": {},
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      },
+      {
+        "reader": "v9",
+        "writer": "7.1.4",
+        "ordinary_passes": {
+          "blank": 0,
+          "iri": 0,
+          "typed": 0,
+          "lang": 6,
+          "quad": 0,
+          "index": 0
+        },
+        "warnings_as_errors": {},
+        "mapped_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "v8_resaved_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      },
+      {
+        "reader": "v9",
+        "writer": "v8",
+        "ordinary_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "warnings_as_errors": {},
+        "mapped_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "v8_resaved_passes": {},
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      },
+      {
+        "reader": "7.1.4",
+        "writer": "v8",
+        "ordinary_passes": {
+          "blank": 0,
+          "iri": 0,
+          "typed": 0,
+          "lang": 6,
+          "quad": 0,
+          "index": 0
+        },
+        "warnings_as_errors": {},
+        "mapped_passes": {},
+        "v8_resaved_passes": {},
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      }
+    ],
+    "7.4.0": [
+      {
+        "reader": "v8",
+        "writer": "7.4.0",
+        "ordinary_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "warnings_as_errors": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "mapped_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "v8_resaved_passes": {},
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      },
+      {
+        "reader": "v9",
+        "writer": "7.4.0",
+        "ordinary_passes": {
+          "blank": 0,
+          "iri": 0,
+          "typed": 0,
+          "lang": 6,
+          "quad": 0,
+          "index": 0
+        },
+        "warnings_as_errors": {},
+        "mapped_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "v8_resaved_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      },
+      {
+        "reader": "v9",
+        "writer": "v8",
+        "ordinary_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "warnings_as_errors": {},
+        "mapped_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "v8_resaved_passes": {},
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      },
+      {
+        "reader": "7.4.0",
+        "writer": "v8",
+        "ordinary_passes": {
+          "blank": 0,
+          "iri": 0,
+          "typed": 0,
+          "lang": 6,
+          "quad": 0,
+          "index": 0
+        },
+        "warnings_as_errors": {},
+        "mapped_passes": {},
+        "v8_resaved_passes": {},
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      }
+    ],
+    "7.6.0": [
+      {
+        "reader": "v8",
+        "writer": "7.6.0",
+        "ordinary_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "warnings_as_errors": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "mapped_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "v8_resaved_passes": {},
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      },
+      {
+        "reader": "v9",
+        "writer": "7.6.0",
+        "ordinary_passes": {
+          "blank": 0,
+          "iri": 0,
+          "typed": 0,
+          "lang": 6,
+          "quad": 0,
+          "index": 0
+        },
+        "warnings_as_errors": {},
+        "mapped_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "v8_resaved_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      },
+      {
+        "reader": "v9",
+        "writer": "v8",
+        "ordinary_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "warnings_as_errors": {},
+        "mapped_passes": {
+          "blank": 6,
+          "iri": 6,
+          "typed": 6,
+          "lang": 6,
+          "quad": 6,
+          "index": 6
+        },
+        "v8_resaved_passes": {},
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      },
+      {
+        "reader": "7.6.0",
+        "writer": "v8",
+        "ordinary_passes": {
+          "blank": 0,
+          "iri": 0,
+          "typed": 0,
+          "lang": 6,
+          "quad": 0,
+          "index": 0
+        },
+        "warnings_as_errors": {},
+        "mapped_passes": {},
+        "v8_resaved_passes": {},
+        "identical_store_keys": [
+          "blank",
+          "iri",
+          "typed",
+          "lang",
+          "quad",
+          "index"
+        ],
+        "berkeley_lookups": 3,
+        "protocols": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "store_protocol": 5
+      }
+    ]
+  }
+}

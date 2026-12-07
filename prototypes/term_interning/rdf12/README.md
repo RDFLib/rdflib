@@ -73,7 +73,81 @@ The [migration script](migration.py) isolates this change on RDFLib `3b32b155`. 
 - Both simulated releases passed namespace creation, a property path, a SPARQL query and a Turtle round trip. The old and new imports shared type checks and dictionary keys in v8. Warning frequency and dynamic import tooling need review.
 - Four keys written with `Store().node_pickler` were byte-identical across the rename. RDFLib registers the class under a stable short ID. Old ordinary Python pickles of an IRI and a typed integer literal loaded through the v8 alias. They failed under v9's ordinary reader and succeeded using a reader that maps the old qualified class name. A v9 library cannot transparently fix arbitrary calls to `pickle.loads` once that name is gone. Provide migration tooling before removing it. Only locally generated trusted pickles were read. No BerkeleyDB files were opened.
 
-## Reproduce
+## Rename both IRI and blank node classes
+
+[Paired experiment](paired.py) · [Cross-version results](paired.json) · [Offline suite](paired-suite.json)
+
+Extend the original experiment with `BNode` → `BlankNode`. Both canonical
+classes are exported by `rdflib` and `rdflib.term`. The v8 simulation
+warns on legacy access and returns the exact canonical classes. The v9
+simulation removes both aliases. The tests verify class identity, key
+lookup, independent blank-node generation and SPARQL `BNODE()`. The
+standalone model above and the original IRI-only run retain their
+historical spelling.
+
+Each released writer (7.1.4, 7.4.0, 7.6.0) runs in its own process on
+CPython 3.14.0. Each writes six ordinary pickle fixtures with protocols
+0 through 5. The cases cover a blank node, an IRI, a typed literal, a
+language-tagged literal, a quad using one blank node as subject, object
+and graph name, and a dictionary keyed by that node. Reconstruction
+checks equality, type and shared references. All input is locally
+generated and trusted.
+
+| Reading the 108 v7 cases | Successful |
+|---|---:|
+| Simulated v8, deprecation warnings ignored | 108 |
+| Simulated v8, deprecation warnings raised as exceptions | 18 |
+| Simulated v9, ordinary loader | 18 |
+| Either candidate, explicit legacy reader with warnings raised as exceptions | 108 |
+| Simulated v9, ordinary loader after v8 migration and re-save | 108 |
+
+The language-tagged literal was the only fixture independent of both
+renamed globals. Under v8, ordinary loading of the other five fixtures
+consulted deprecated aliases. In v9, they were absent. Mapping only
+`rdflib.term.BNode` and `rdflib.term.URIRef` to the new classes restored
+all cases. New ordinary v8 pickles also loaded directly in the v9
+simulation. Only the language-tagged fixture could be read directly
+back in the v7 releases. The experiment uses Python's general unpickler.
+Mapping two names provides no protection against malicious input.
+
+The registered Store codec used protocol 5 throughout. All six encoded
+samples retained identical bytes for each release. For each version,
+a disposable BerkeleyDB store held one blank-node-named graph and one
+IRI-named graph sharing the node. The v8 candidate read both, added a
+triple to the blank-node-named graph and closed it. The v9 candidate
+read the data, and the original v7 reader found all three triples by
+exact lookup. This isolates the renames at a fixed protocol. It does
+not cover Python upgrades or every store plugin. See the earlier
+[interpreter upgrade](../v8_review/README.md) for that separate risk.
+
+Both simulated releases derive from `3b32b155` with only the naming
+changes. The full v8 run passed type checking for 136 library files
+and initially failed three display tests. Updating the IRI expectations
+exposed a second assertion in the namespace test that expected BNode.
+The run adjusting all four expected strings passed 9,170 tests.
+The library's own tests were changed only inside temporary copies.
+
+### Reproduce the paired run
+
+From the prototype branch root, use its CPython 3.14 development
+environment, uv and Berkeley DB development headers. The two full
+runs use loopback for local test servers and write only temporary
+source trees. The first intentionally reports the unmodified failures.
+
+```sh
+export PATH="$PWD/.venv/bin:$PATH"
+d=$(mktemp -d)
+for v in 7.1.4 7.4.0 7.6.0; do
+  uv pip install --python "$PWD/.venv/bin/python" --target "$d/$v" "rdflib==$v" pyparsing==3.3.3
+done
+uv pip install --python "$PWD/.venv/bin/python" --target "$d/db" berkeleydb==18.1.20
+probe=prototypes/term_interning/rdf12/paired.py
+python -B "$probe" "$d"
+python -B "$probe" --full
+python -B "$probe" --full --display
+```
+
+## Reproduce the original experiments
 
 Use the prototype branch with its development environment and a local copy of the pinned commit. From the repository root run the following commands. The full run takes about a minute and needs loopback access for mock servers.
 

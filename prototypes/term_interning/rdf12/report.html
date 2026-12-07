@@ -27,14 +27,17 @@ main{max-width:940px}section{padding:20px 24px}h3{font-size:15px;margin:16px 0 8
 </section>
 <details open><summary>Why use a union for RDFTerm?</summary>
 <p>The type checker can tell that four cases cover every RDF term. Both a basic term and a triple term work in the object position. An open base class also admits a new subclass outside those four kinds.</p>
-<pre>BasicRDFTerm = IRI | BNode | Literal
+<pre>BasicRDFTerm = IRI | BlankNode | Literal
 RDFTerm = BasicRDFTerm | TripleTerm
-Subject = IRI | BNode
+Subject = IRI | BlankNode
 Predicate = IRI
 Object = RDFTerm
-GraphName = IRI | BNode</pre>
+GraphName = IRI | BlankNode</pre>
 </details>
-<details><summary>What happens to URIRef?</summary><p>In the v8 experiment both imports warn and return the IRI class. In the v9 simulation the old imports fail. Store keys stayed identical for the four examples. Old ordinary pickles naming URIRef needed a compatibility reader after removal.</p></details>
+<details><summary>What happens to URIRef and BNode?</summary>
+<p>Use <code>IRI</code> and <code>BlankNode</code> in v8. The two old names warn and return the same classes. The v9 simulation removes both aliases.</p>
+<p>Of 108 ordinary v7 pickle samples, all loaded in v8 with warnings ignored. Only 18 loaded directly in v9. A trusted reader mapping both old class names restored all 108. Re-saving in v8 also made all 108 readable in v9.</p>
+<p>The six registered Store samples kept identical keys at a fixed protocol. Changing Python’s pickle protocol is a separate compatibility risk.</p></details>
 <footer>Standalone experiment · The position rules and example values come from the Python prototype. The preview shows the current statement and optional graph name. No graph is written. The small set of examples is independent of parser or serializer support.</footer>
 </main>
 <script>
