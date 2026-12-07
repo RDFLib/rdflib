@@ -193,6 +193,13 @@ that already merged two graphs needs the original source or an operator's
 decision to recover provenance. Opening a store must never trigger an
 implicit destructive migration.
 
+Follow the [term persistence proposal](20261207-term-persistence.md)
+for exact reconstruction and version checks. A lookup miss must leave
+the dictionary unchanged. Verify the storage format before using any
+legacy operation that can allocate IDs, including reads. Reconcile
+physical memberships when migrating a store with multiple encodings
+for the same graph name.
+
 ## Alternatives and rollout
 
 | Option | Tradeoff |

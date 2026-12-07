@@ -1,8 +1,8 @@
 # The RDF term model in RDFLib 8
 
 !!! note "Status"
-    Proposed on 7 December 2026. Whether to remove Python string inheritance
-    in v8 remains open. The term identity rules can be reviewed independently.
+    Proposed on 7 December 2026. Concrete subclassing, the compatibility
+    classes and string inheritance remain open for review.
 
 ## Context
 
@@ -110,10 +110,8 @@ mypy accepted a generic RDF term in that position and verified exhaustive
 handling of the four kinds. Both designs supported `term.n3()`.
 
 The design requires no public `StringIdentifier`. Keep any shared
-implementation private. Existing `Node`, `Identifier` and `IdentifiedNode`
-checks require a migration audit. For example, `Node` also admits graphs,
-and `Identifier` admits query variables and excludes triple terms in the
-tested draft. A global substitution would change behaviour.
+implementation private. The public aliases describe which terms can occur
+in a position independently of the compatibility classes below.
 
 The standalone experiment in `prototypes/term_interning/rdf12` at
 `77a719dd` on `edmond/prototype-term-interning` combined a directional
@@ -122,6 +120,93 @@ identity. Six samples retained their spelling and dictionary lookup
 behaviour after copy and pickle round trips. This model implements a
 subset of lexical validation and Python conversion. It has no parser,
 query engine or persistent store.
+
+### Existing base classes
+
+Retain `Node`, `Identifier` and `IdentifiedNode` as runtime classes in v8
+at their existing import locations. Preserve the membership of existing
+types. Use the position aliases above for new standard RDF APIs. A caller
+can migrate an annotation as soon as its intended meaning is known.
+
+| Existing check | What it admits today | Guidance for new code |
+|---|---|---|
+| `Node` | Terms, variables and graphs, including quoted graphs | Use `RDFTerm` for RDF data. Specify formula, path and pattern roles separately. |
+| `Identifier` | IRIs, blank nodes, literals and variables | Use `BasicRDFTerm` for the first three, or `RDFTerm` when triple terms are legal. Include variables explicitly in query patterns. |
+| `IdentifiedNode` | The IRI and blank-node families, plus the base itself | Use `GraphName` or `Subject` according to the position. |
+
+A triple term should satisfy `Node` for common operations such as `n3()`.
+Keep it outside `Identifier` and `IdentifiedNode`. An extension of a legacy
+base alone gives no right to occupy an RDF position. Validate concrete
+kinds at runtime, including on bulk writes. Preserve separate checks for
+N3 formulas and generalized RDF. The existing inheritance tree can evolve
+internally. In particular, retaining `Identifier` membership for a
+non-string literal would end the assumption that every identifier is a
+Python string.
+
+The library inventory found 43 direct `isinstance` checks across 13 files.
+[pySHACL](https://github.com/RDFLib/pySHACL/blob/df57bd4390bd397811d7c2d3b7cf0e49cd21c189/pyshacl/shape.py#L637-L648)
+uses the hierarchy to distinguish a single focus node from an iterable.
+[Oxrdflib](https://github.com/oxigraph/oxrdflib/blob/c86633d678ca55c9b40de12a6599574ea82f29dc/src/oxrdflib/store.py#L135-L153)
+uses it when selecting the query graph. Hiding the exports from consumers
+broke imports in pySHACL, Oxrdflib and OWL-RL. Returning the original
+classes with warnings passed the same limited probes. Keep the real
+classes while these roles are being separated. Reconsider each name on
+its own merits before any deprecation.
+
+### Extending concrete terms
+
+**Preferred option for review.** Make the four concrete RDF term classes
+final in v8. Use static declarations and a runtime subclass guard.
+[Python's final decorator](https://docs.python.org/3/library/typing.html#typing.final)
+alone leaves runtime subclassing possible. Factories can validate and
+construct terms. Wrappers can carry clients, provenance or display rules.
+Datatype converters interpret a lexical form. None of that application
+state participates in RDF identity.
+
+```python
+from dataclasses import dataclass
+from rdflib import Graph, IRI, Literal, Namespace
+
+@dataclass(frozen=True)
+class CatalogueEntry:
+    iri: IRI
+    label: str
+
+g = Graph()
+ex = Namespace("https://example.org/")
+entry = CatalogueEntry(IRI("urn:catalogue:42"), "Field guide")
+g.add((entry.iri, ex.title, Literal(entry.label)))
+```
+
+This breaks existing subclasses, including a class derived through the
+deprecated `URIRef` alias. For example,
+[glypy](https://github.com/mobiusklein/glypy/blob/8d129a8c950e8635165cda9b4b1af392d4e7289e/src/glypy/io/glyspace.py#L399-L426)
+attaches a client to an IRI. A wrapper requires callers to select the
+IRI when constructing a triple. Move the in-tree skolem helpers to IRI
+operations and the RDF/XML bag counter to parser state before enforcement.
+Publish examples and exercise consumer migrations in a prerelease. The
+timing of enforcement remains open if those migrations cannot ship in v8.
+
+The strongest alternative permits subclasses with inherited identity,
+compares by RDF kind and converts to built-ins at every graph, query and
+storage boundary. It preserves domain methods. It worked for cooperating
+IRI subclasses in the prototype. It also requires a policy for method
+overrides, mixins, nested components and loss of subclass state. A hash
+override produced two dictionary entries before any RDFLib guard ran.
+
+On the original snapshot, adding a subclass instance and an ordinary IRI
+with the same spelling as subjects produced two triples in Memory and
+one in BerkeleyDB. A SPARQL `sameTerm` check against the ordinary IRI
+failed for the subclass. Conversion on insertion repaired graph behaviour
+but left earlier dictionary lookups inconsistent. Both equality by kind
+with conversion and a factory returning the ordinary IRI passed the
+cooperating example. The factory needs fewer rules for users to learn.
+
+The audits, six independent extension reviews and executable comparisons
+are in `prototypes/term_interning/v8_review` at `04c729a3` on
+`edmond/prototype-term-interning`. The subclass comparison exercised IRIs.
+The separate runtime guard covered all four standalone term kinds.
+These small probes do not establish ecosystem-wide compatibility.
 
 ### IRI naming and migration
 
@@ -141,8 +226,8 @@ The registered Store pickler retained identical bytes for four sample
 keys, including an IRI and a typed literal. Ordinary Python pickles can
 record `rdflib.term.URIRef` by name. The v8 alias read these pickles.
 After its removal in the v9 simulation, the IRI and typed literal needed
-a reader that mapped the old name to `IRI`. Provide an upgrade path for
-trusted archives before removing the alias.
+a reader that mapped the old name to `IRI`. The [persistence proposal](20261207-term-persistence.md) covers trusted
+archives, stored keys and the risk of changing Python versions.
 
 ## Open decision on string inheritance
 
@@ -295,7 +380,7 @@ tag casing differs. Document how older pickles and persisted keys are read.
 
 Before accepting the inheritance change, resolve the remaining tests and
 type errors, and exercise nested directional terms through parsers and SPARQL.
-Check representative third-party subclasses and real store upgrades.
+Check downstream migrations and the remaining [store upgrade cases](20261207-term-persistence.md#evidence-and-alternatives).
 Compare peak memory, construction and lookup on the same large graph.
 Publish the source changes required of users and plugin authors.
 If the migration cost outweighs the safety benefit for v8, retain the

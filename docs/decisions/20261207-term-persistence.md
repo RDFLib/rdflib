@@ -1,0 +1,143 @@
+# RDF term persistence and reconstruction in RDFLib 8
+
+!!! note "Status"
+    Proposed on 7 December 2026. The contract and migration policy are
+    open for review. The experiments do not select a binary format.
+
+## Context
+
+A graph written with RDFLib 7.6.0 on Python 3.13.8 contained seven
+triples. Opening a copy with the **same RDFLib release** on Python
+3.14.0 listed the graph but returned zero triples from it. Writing two
+more triples on a disposable copy created a second entry with the same
+graph name. One reader saw seven triples and the other saw two.
+
+[BerkeleyDB](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/plugins/stores/berkeleydb.py#L662-L680)
+maps serialized keys to integer IDs and back. Even an unsuccessful lookup
+can allocate an ID. The [registered pickler](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/store.py#L95-L130)
+uses Python's default [pickle protocol](https://docs.python.org/3/library/pickle.html#pickle.DEFAULT_PROTOCOL),
+which changed from 4 to 5 in Python 3.14. The old bytes could still be
+decoded. Newly encoded lookup keys differed. Pinning protocol 4 recovered
+the seven original rows in this fixture.
+
+Two further problems survive a protocol pin. An exact lookup can find
+`"01"^^xsd:integer` while a scan reconstructs `"1"^^xsd:integer`.
+Conversely, `"chat"@FR` and `"chat"@fr` compare equal but produce distinct
+keys. An upgrade must preserve both the data and the ability to find it.
+
+## Proposed decision
+
+Specify exact construction in the [term model](20261207-rdf-term-model.md)
+and observable behaviour in the [Store contract](20261206-store-interface.md).
+Give each backend ownership of its physical encoding and version history.
+An interface adapter alone cannot migrate an on-disk representation.
+
+### Identity and reconstruction
+
+Within one store and identity scope, two terms must resolve to the same
+logical key **if and only if** they are RDF term-equal. Compare full identity
+on hash collisions. Store-local IDs may change across a verified migration.
+Python object identity, process hashes, class names and interpreted Python
+values have no place in the durable identity of a term.
+
+| Kind | Information required on reopen |
+|---|---|
+| IRI | The exact resolved IRI string. |
+| Blank node | A stable, scoped identity shared across graph names, assertions and nested terms. Allocate fresh identities for independent imports. |
+| Literal | Exact lexical form, effective datatype IRI, optional language tag and optional base direction. Compare language tags with ASCII case folding. A payload may retain the original casing. |
+| Triple term | The three components recursively, with their roles preserved. Storing the term creates no assertion. |
+
+Expose an exact lexical construction path to parsers, result readers and
+plugins. For example, `Literal.from_lexical("01", datatype=XSD.integer)`
+would always preserve the two characters. The spelling of this API remains
+open. Validate the structure, including language and direction, independently
+of datatype interpretation. Restore ill-typed lexical forms unchanged.
+Avoid consulting user conversion callbacks or current normalization settings
+during reconstruction. Derived values can be computed later.
+
+These rules follow [RDF 1.2 term equality](https://www.w3.org/TR/rdf12-concepts/#section-rdf-terms).
+A reopened store, delegated query and local evaluation must agree on
+[SPARQL 1.2 sameTerm](https://www.w3.org/TR/sparql12-query/#func-sameTerm),
+joins, distinct bindings and exact deletion. A numeric comparison can still
+match both integer spellings. Preserve unbound results separately from
+terms. A result document has its own blank node scope.
+
+### Storage and Python transport
+
+For new RDFLib-managed persistent formats, use versioned data records.
+Detect the storage version before lookup or mutation. Keep it independent
+of the selected RDF and SPARQL language versions. Reject unknown versions
+and corrupt records explicitly. Validate lengths, nesting, component roles
+and references, including cycles, before publishing a reconstructed value.
+
+For BerkeleyDB, retain the integer dictionary design as a candidate.
+Use tagged identity keys and allow distinct reconstruction payloads.
+Separate lookup from allocation. Compare inline triple terms with child
+IDs before choosing the layout. Preserve a graph catalogue including empty
+graphs. Keep the default slot distinct from every legal name. Formula
+membership and query variables need their own representations where
+supported. No third-party store must adopt a common byte layout.
+
+Keep ordinary Python copy and pickle support for immutable terms. Use a
+stable, versioned reconstruction function with primitive fields and no
+post-construction mutation. Test trusted v7 archives separately from
+registered Store records, including the old `rdflib.term.URIRef` name.
+Before its planned removal in v9, provide a trusted import path that maps
+that global to `IRI`. New term kinds cannot be promised to older readers.
+[Python pickle can execute code](https://docs.python.org/3/library/pickle.html).
+Never infer consent to unpickle from a filename, header or failed decode.
+
+### Upgrading a legacy store
+
+1. Identify the backend and format before opening for ordinary operations.
+   Where this is impossible, require an explicit legacy path. Keep untrusted
+   pickle stores closed. Do not fall back to pickle on a decoding error.
+2. For a trusted upgrade, quiesce writes, retain the original and work on
+   a consistent copy. Inventory physical dictionaries, IDs, graph catalogue,
+   memberships and backend metadata. A scan by reconstructed graph name
+   alone missed rows in the mixed-protocol experiment.
+3. Decode exact fields into a new destination. Map each old ID to a new
+   identity. Report duplicate terms and memberships per graph. Preserve
+   distinct lexical forms, empty graphs, shared blank nodes and supported
+   formula data. Stop on unexplained loss, unsupported records or ambiguous
+   graph provenance. An old default key cannot reveal two already merged
+   graphs. Request original data or an explicit operator decision.
+4. Reopen in a fresh process. Reconcile all source memberships with the
+   destination and the duplicate report. Compare scans, bound lookups,
+   graph names, SPARQL results and deletion on a test copy. Publish only
+   after verification. Leave the original available for rollback. Writes
+   after cutover need their own reconciliation before reverting.
+
+A verified single-format compatibility reader can help export older data.
+Avoid general in-place legacy writes. Successful v7 lookups after a v8
+write did not guarantee that the old reader returned the same spelling.
+
+## Evidence and alternatives
+
+The disposable experiments are in `prototypes/term_interning/v8_review`
+at `04c729a3` on `edmond/prototype-term-interning`. They use released
+RDFLib 7.1.4, 7.4.0 and 7.6.0, Berkeley DB 5.3.28 and selected changes
+to `3b32b155`. Both the IRI rename and a variant with non-string literals
+preserved the test spellings through an exact reader. On rollback, v7.4.0
+and v7.6.0 found all nine keys but returned `1`, `1`, `2` in place of
+`01`, `1`, `002`. The v7.1.4 cursor failed on iteration. Only direct
+lookup succeeded with that reader.
+
+A separate SQLite copy of each homogeneous fixture reconciled eight
+memberships to six. Plain and explicit `xsd:string` literals accounted for
+one duplicate, language-tag casing for the other. A fresh process verified
+the shared blank node, empty graph and both integer spellings. Added
+directional triple terms and a named graph using the old default IRI
+remained distinct from each other and the default slot. An injected
+transaction failure rolled back. This experiment did not implement a
+physical importer for a mixed BerkeleyDB store.
+
+Pinning pickle costs little but retains trust and reconstruction problems.
+A shared binary format would reduce duplication at the cost of constraining
+native stores. The data-only example took 42 ms to decode 20,000 basic
+terms against 34 ms for the registered pickler. SQLite lookup of
+pre-encoded keys took about 105 ms in both cases. These medians cover
+three warm runs with different constructors. Before selecting a format,
+test cold reads, nested terms, real migrations, interrupted cutover,
+malformed records and multiple supported Python versions. Recovery of
+mixed stores remains a release check.

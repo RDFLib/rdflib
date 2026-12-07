@@ -32,6 +32,7 @@ For questions about decision records please reach out to the RDFLib maintainers 
 
 ## Decisions list
 
+- [RDF term persistence and reconstruction in RDFLib 8](decisions/20261207-term-persistence.md) (proposed)
 - [The RDF term model in RDFLib 8](decisions/20261207-rdf-term-model.md) (proposed)
 - [The Graph interface in RDFLib 8](decisions/20261207-graph-interface.md) (proposed)
 - [The SPARQL processor in RDFLib 8](decisions/20261207-sparql-processor.md) (proposed)
