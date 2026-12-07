@@ -1,0 +1,228 @@
+{
+  "created": {
+    "python": "3.13.8",
+    "protocol": 4,
+    "literal_str": true,
+    "version": "7.6.0",
+    "count": 7,
+    "distinct": 5,
+    "numbers": [
+      "1",
+      "1"
+    ],
+    "matches": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ],
+    "shared": true,
+    "graphs": [
+      "urn:a",
+      "urn:b",
+      "urn:empty"
+    ],
+    "language_keys_equal": false,
+    "language_equal": true,
+    "same_term": false,
+    "spelled_01": false
+  },
+  "same_release": {
+    "python": "3.14.0",
+    "protocol": 5,
+    "literal_str": true,
+    "version": "7.6.0",
+    "count": 0,
+    "distinct": 0,
+    "numbers": [],
+    "matches": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "shared": false,
+    "graphs": [
+      "urn:a",
+      "urn:b",
+      "urn:empty"
+    ],
+    "language_keys_equal": false,
+    "language_equal": true,
+    "same_term": false,
+    "spelled_01": false
+  },
+  "candidate": {
+    "python": "3.14.0",
+    "protocol": 5,
+    "literal_str": true,
+    "version": "8.0.0a0",
+    "count": 0,
+    "distinct": 0,
+    "numbers": [],
+    "matches": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "shared": false,
+    "graphs": [
+      "urn:a",
+      "urn:b",
+      "urn:empty"
+    ],
+    "language_keys_equal": false,
+    "language_equal": true,
+    "same_term": false,
+    "spelled_01": false
+  },
+  "pinned": {
+    "python": "3.14.0",
+    "protocol": 4,
+    "literal_str": true,
+    "version": "8.0.0a0",
+    "count": 7,
+    "distinct": 5,
+    "numbers": [
+      "01",
+      "1"
+    ],
+    "matches": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ],
+    "shared": true,
+    "graphs": [
+      "urn:a",
+      "urn:b",
+      "urn:empty"
+    ],
+    "language_keys_equal": false,
+    "language_equal": true,
+    "same_term": true,
+    "spelled_01": true
+  },
+  "mixed_write": {
+    "python": "3.14.0",
+    "protocol": 5,
+    "literal_str": true,
+    "version": "8.0.0a0",
+    "count": 2,
+    "distinct": 2,
+    "numbers": [
+      "002"
+    ],
+    "matches": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ],
+    "shared": false,
+    "graphs": [
+      "urn:a",
+      "urn:a",
+      "urn:b",
+      "urn:empty"
+    ],
+    "language_keys_equal": false,
+    "language_equal": true,
+    "same_term": false,
+    "spelled_01": false
+  },
+  "mixed_p4": {
+    "python": "3.14.0",
+    "protocol": 4,
+    "literal_str": true,
+    "version": "8.0.0a0",
+    "count": 7,
+    "distinct": 5,
+    "numbers": [
+      "01",
+      "1"
+    ],
+    "matches": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ],
+    "shared": true,
+    "graphs": [
+      "urn:a",
+      "urn:a",
+      "urn:b",
+      "urn:empty"
+    ],
+    "language_keys_equal": false,
+    "language_equal": true,
+    "same_term": true,
+    "spelled_01": true
+  },
+  "mixed_p5": {
+    "python": "3.14.0",
+    "protocol": 5,
+    "literal_str": true,
+    "version": "8.0.0a0",
+    "count": 2,
+    "distinct": 2,
+    "numbers": [
+      "002"
+    ],
+    "matches": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ],
+    "shared": false,
+    "graphs": [
+      "urn:a",
+      "urn:a",
+      "urn:b",
+      "urn:empty"
+    ],
+    "language_keys_equal": false,
+    "language_equal": true,
+    "same_term": false,
+    "spelled_01": false
+  }
+}

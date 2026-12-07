@@ -1,0 +1,1483 @@
+{
+  "7.1.4": {
+    "create": {
+      "scan_error": "cannot unpack non-iterable builtin_function_or_method object",
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    "baseline": {
+      "scan_error": "cannot unpack non-iterable builtin_function_or_method object",
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    "rename": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 7,
+      "distinct": 4,
+      "numbers": [
+        "1",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "exact": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 7,
+      "distinct": 5,
+      "numbers": [
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "append": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "rollback_reader": {
+      "scan_error": "cannot unpack non-iterable builtin_function_or_method object",
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "reopen_exact": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "export": [
+      [
+        [
+          "I",
+          "urn:a"
+        ],
+        [
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "B",
+              "shared"
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "01",
+              "http://www.w3.org/2001/XMLSchema#integer",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "1",
+              "http://www.w3.org/2001/XMLSchema#integer",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "a",
+              "http://www.w3.org/2001/XMLSchema#string",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "a",
+              "http://www.w3.org/2001/XMLSchema#string",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "chat",
+              "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+              "FR",
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "chat",
+              "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+              "fr",
+              null
+            ]
+          ]
+        ]
+      ],
+      [
+        [
+          "I",
+          "urn:b"
+        ],
+        [
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "B",
+              "shared"
+            ]
+          ]
+        ]
+      ],
+      [
+        [
+          "I",
+          "urn:empty"
+        ],
+        []
+      ]
+    ],
+    "mixed_append": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": false,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "mixed_rollback": {
+      "scan_error": "cannot unpack non-iterable builtin_function_or_method object",
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "mixed_reopen": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": false,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "source_again": {
+      "scan_error": "cannot unpack non-iterable builtin_function_or_method object",
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    }
+  },
+  "7.4.0": {
+    "create": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.4.0",
+      "count": 7,
+      "distinct": 5,
+      "numbers": [
+        "1",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "baseline": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.4.0",
+      "count": 7,
+      "distinct": 5,
+      "numbers": [
+        "1",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "rename": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 7,
+      "distinct": 4,
+      "numbers": [
+        "1",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "exact": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 7,
+      "distinct": 5,
+      "numbers": [
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "append": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "rollback_reader": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.4.0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "1",
+        "1",
+        "2"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "reopen_exact": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "export": [
+      [
+        [
+          "I",
+          "urn:a"
+        ],
+        [
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "B",
+              "shared"
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "01",
+              "http://www.w3.org/2001/XMLSchema#integer",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "1",
+              "http://www.w3.org/2001/XMLSchema#integer",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "a",
+              "http://www.w3.org/2001/XMLSchema#string",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "a",
+              "http://www.w3.org/2001/XMLSchema#string",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "chat",
+              "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+              "FR",
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "chat",
+              "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+              "fr",
+              null
+            ]
+          ]
+        ]
+      ],
+      [
+        [
+          "I",
+          "urn:b"
+        ],
+        [
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "B",
+              "shared"
+            ]
+          ]
+        ]
+      ],
+      [
+        [
+          "I",
+          "urn:empty"
+        ],
+        []
+      ]
+    ],
+    "mixed_append": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": false,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "mixed_rollback": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.4.0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "1",
+        "1",
+        "2"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "mixed_reopen": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": false,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "source_again": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.4.0",
+      "count": 7,
+      "distinct": 5,
+      "numbers": [
+        "1",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    }
+  },
+  "7.6.0": {
+    "create": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.6.0",
+      "count": 7,
+      "distinct": 5,
+      "numbers": [
+        "1",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "baseline": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.6.0",
+      "count": 7,
+      "distinct": 5,
+      "numbers": [
+        "1",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "rename": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 7,
+      "distinct": 4,
+      "numbers": [
+        "1",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "exact": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 7,
+      "distinct": 5,
+      "numbers": [
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "append": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "rollback_reader": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.6.0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "1",
+        "1",
+        "2"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "reopen_exact": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "export": [
+      [
+        [
+          "I",
+          "urn:a"
+        ],
+        [
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "B",
+              "shared"
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "01",
+              "http://www.w3.org/2001/XMLSchema#integer",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "1",
+              "http://www.w3.org/2001/XMLSchema#integer",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "a",
+              "http://www.w3.org/2001/XMLSchema#string",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "a",
+              "http://www.w3.org/2001/XMLSchema#string",
+              null,
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "chat",
+              "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+              "FR",
+              null
+            ]
+          ],
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "L",
+              "chat",
+              "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+              "fr",
+              null
+            ]
+          ]
+        ]
+      ],
+      [
+        [
+          "I",
+          "urn:b"
+        ],
+        [
+          [
+            [
+              "I",
+              "urn:s"
+            ],
+            [
+              "I",
+              "urn:p"
+            ],
+            [
+              "B",
+              "shared"
+            ]
+          ]
+        ]
+      ],
+      [
+        [
+          "I",
+          "urn:empty"
+        ],
+        []
+      ]
+    ],
+    "mixed_append": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": false,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "mixed_rollback": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.6.0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "1",
+        "1",
+        "2"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    },
+    "mixed_reopen": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": false,
+      "version": "8.0.0a0",
+      "count": 9,
+      "distinct": 7,
+      "numbers": [
+        "002",
+        "01",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": true,
+      "spelled_01": true
+    },
+    "source_again": {
+      "python": "3.14.0",
+      "protocol": 5,
+      "literal_str": true,
+      "version": "7.6.0",
+      "count": 7,
+      "distinct": 5,
+      "numbers": [
+        "1",
+        "1"
+      ],
+      "matches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "shared": true,
+      "graphs": [
+        "urn:a",
+        "urn:b",
+        "urn:empty"
+      ],
+      "language_keys_equal": false,
+      "language_equal": true,
+      "same_term": false,
+      "spelled_01": false
+    }
+  }
+}

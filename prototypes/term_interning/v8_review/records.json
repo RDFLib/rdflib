@@ -1,0 +1,232 @@
+{
+  "probe": {
+    "pair_checks": 169,
+    "invalid_rejected": 12
+  },
+  "migrations": {
+    "7.1.4": {
+      "imported": 6,
+      "duplicate_rows": [
+        [
+          [
+            "I",
+            "urn:a"
+          ],
+          [
+            "L",
+            "a",
+            "http://www.w3.org/2001/XMLSchema#string",
+            null,
+            null
+          ]
+        ],
+        [
+          [
+            "I",
+            "urn:a"
+          ],
+          [
+            "L",
+            "chat",
+            "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+            "fr",
+            null
+          ]
+        ]
+      ],
+      "reopened": {
+        "graphs_including_default": 5,
+        "memberships": 8,
+        "terms": 13
+      },
+      "interruption_rolled_back": true,
+      "unknown_version_rejected": true
+    },
+    "7.4.0": {
+      "imported": 6,
+      "duplicate_rows": [
+        [
+          [
+            "I",
+            "urn:a"
+          ],
+          [
+            "L",
+            "a",
+            "http://www.w3.org/2001/XMLSchema#string",
+            null,
+            null
+          ]
+        ],
+        [
+          [
+            "I",
+            "urn:a"
+          ],
+          [
+            "L",
+            "chat",
+            "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+            "fr",
+            null
+          ]
+        ]
+      ],
+      "reopened": {
+        "graphs_including_default": 5,
+        "memberships": 8,
+        "terms": 13
+      },
+      "interruption_rolled_back": true,
+      "unknown_version_rejected": true
+    },
+    "7.6.0": {
+      "imported": 6,
+      "duplicate_rows": [
+        [
+          [
+            "I",
+            "urn:a"
+          ],
+          [
+            "L",
+            "a",
+            "http://www.w3.org/2001/XMLSchema#string",
+            null,
+            null
+          ]
+        ],
+        [
+          [
+            "I",
+            "urn:a"
+          ],
+          [
+            "L",
+            "chat",
+            "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+            "fr",
+            null
+          ]
+        ]
+      ],
+      "reopened": {
+        "graphs_including_default": 5,
+        "memberships": 8,
+        "terms": 13
+      },
+      "interruption_rolled_back": true,
+      "unknown_version_rejected": true
+    }
+  },
+  "bench": {
+    "registered": {
+      "trials": [
+        {
+          "encode_ms": 30.51,
+          "decode_ms": 34.62,
+          "insert_ms": 20.18,
+          "lookup_ms": 104.37,
+          "file_bytes": 1212416,
+          "key_bytes": 960560
+        },
+        {
+          "encode_ms": 31.01,
+          "decode_ms": 33.24,
+          "insert_ms": 20.33,
+          "lookup_ms": 104.26,
+          "file_bytes": 1212416,
+          "key_bytes": 960560
+        },
+        {
+          "encode_ms": 30.58,
+          "decode_ms": 33.93,
+          "insert_ms": 20.42,
+          "lookup_ms": 106.31,
+          "file_bytes": 1212416,
+          "key_bytes": 960560
+        }
+      ],
+      "median": {
+        "encode_ms": 30.58,
+        "decode_ms": 33.93,
+        "insert_ms": 20.33,
+        "lookup_ms": 104.37,
+        "file_bytes": 1212416,
+        "key_bytes": 960560
+      }
+    },
+    "tuple_pickle": {
+      "trials": [
+        {
+          "encode_ms": 12.29,
+          "decode_ms": 32.93,
+          "insert_ms": 21.39,
+          "lookup_ms": 106.04,
+          "file_bytes": 1581056,
+          "key_bytes": 1260560
+        },
+        {
+          "encode_ms": 12.1,
+          "decode_ms": 32.87,
+          "insert_ms": 21.16,
+          "lookup_ms": 105.56,
+          "file_bytes": 1581056,
+          "key_bytes": 1260560
+        },
+        {
+          "encode_ms": 12.15,
+          "decode_ms": 35.13,
+          "insert_ms": 21.01,
+          "lookup_ms": 106.19,
+          "file_bytes": 1581056,
+          "key_bytes": 1260560
+        }
+      ],
+      "median": {
+        "encode_ms": 12.15,
+        "decode_ms": 32.93,
+        "insert_ms": 21.16,
+        "lookup_ms": 106.04,
+        "file_bytes": 1581056,
+        "key_bytes": 1260560
+      }
+    },
+    "tagged_json": {
+      "trials": [
+        {
+          "encode_ms": 29.75,
+          "decode_ms": 46.43,
+          "insert_ms": 23.16,
+          "lookup_ms": 105.42,
+          "file_bytes": 1220608,
+          "key_bytes": 980560
+        },
+        {
+          "encode_ms": 29.32,
+          "decode_ms": 42.22,
+          "insert_ms": 22.98,
+          "lookup_ms": 105.39,
+          "file_bytes": 1220608,
+          "key_bytes": 980560
+        },
+        {
+          "encode_ms": 29.04,
+          "decode_ms": 42.14,
+          "insert_ms": 23.28,
+          "lookup_ms": 105.11,
+          "file_bytes": 1220608,
+          "key_bytes": 980560
+        }
+      ],
+      "median": {
+        "encode_ms": 29.32,
+        "decode_ms": 42.22,
+        "insert_ms": 23.16,
+        "lookup_ms": 105.39,
+        "file_bytes": 1220608,
+        "key_bytes": 980560
+      }
+    }
+  }
+}
