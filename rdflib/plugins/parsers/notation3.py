@@ -565,9 +565,11 @@ class SinkParser:
                 return -1  # No, this has neither keywords declaration nor "@"
 
         i_plus_len_tok = i + len(tok)
-        if (
-            argstr[i:i_plus_len_tok] == tok
-            and (argstr[i_plus_len_tok] in _notKeywordsChars)
+        if i_plus_len_tok < len(argstr) and (
+            (
+                argstr[i:i_plus_len_tok] == tok
+                and argstr[i_plus_len_tok] in _notKeywordsChars
+            )
             or (colon and argstr[i_plus_len_tok] == ":")
         ):
             return i_plus_len_tok
@@ -583,8 +585,10 @@ class SinkParser:
         assert tok[0] not in _notNameChars  # not for punctuation
 
         len_tok = len(tok)
-        if argstr[i : i + len_tok].lower() == tok.lower() and (
-            argstr[i + len_tok] in _notQNameChars
+        if (
+            i + len_tok < len(argstr)
+            and argstr[i : i + len_tok].lower() == tok.lower()
+            and argstr[i + len_tok] in _notQNameChars
         ):
             i += len_tok
             return i
