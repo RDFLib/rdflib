@@ -23,6 +23,7 @@ from urllib.parse import urljoin, urlsplit
 from rdflib.namespace import RDF
 
 from .errors import (
+    CYCLIC_IRI_MAPPING,
     INVALID_CONTEXT_ENTRY,
     INVALID_REMOTE_CONTEXT,
     RECURSIVE_CONTEXT_INCLUSION,
@@ -160,6 +161,8 @@ class Context:
         self.parent: Context | None = None
         self.propagate = True
         self._context_cache: dict[str, Any] = {}
+        # The terms whose definitions the current expansion reads.
+        self._defining: set[str] = set()
         if source:
             self.load(source)
 
@@ -699,7 +702,7 @@ class Context:
 
             coercion = dfn.get(TYPE, UNDEF)
             if coercion and coercion not in (ID, TYPE, VOCAB):
-                coercion = self._rec_expand(source, coercion)
+                coercion = self._expand_term_iri(source, name, coercion)
 
             idref = rev or dfn.get(ID, UNDEF)
             if idref == TYPE:
@@ -708,9 +711,11 @@ class Context:
             elif idref is not UNDEF:
                 # An @id equal to the term is read as the term's own name
                 # (Create Term Definition, steps 14 and 15).
-                idref = self._rec_expand(source, idref, term_name=idref == name)
+                idref = self._expand_term_iri(
+                    source, name, idref, term_name=idref == name
+                )
             elif ":" in name:
-                idref = self._rec_expand(source, name, term_name=True)
+                idref = self._expand_term_iri(source, name, name, term_name=True)
             elif self.vocab:
                 idref = self.vocab + name
 
@@ -734,7 +739,7 @@ class Context:
             if isinstance(dfn, str):
                 if not self._accept_term(dfn):
                     return
-                idref = self._rec_expand(source, dfn, term_name=dfn == name)
+                idref = self._expand_term_iri(source, name, dfn, term_name=dfn == name)
             # type error: Argument 2 to "add_term" of "Context" has incompatible type "Optional[str]"; expected "str"
             self.add_term(
                 name,
@@ -750,6 +755,34 @@ class Context:
             for v in self._alias.values():
                 if name in v:
                     v.remove(name)
+
+    def _expand_term_iri(
+        self,
+        source: dict[str, Any],
+        term: str,
+        expr: str | None,
+        term_name: bool = False,
+    ) -> str | None:
+        """Expands expr, a value in the definition of term in source.
+
+        Every term whose definition the expansion reads is being defined until
+        it returns, and reading such a term again is a cyclic IRI mapping
+        (Create Term Definition, step 1).
+        """
+        defining = self._defining
+        self._defining = set(defining)
+        try:
+            # A term's own name as its IRI isn't expanded (step 14).
+            if not term_name:
+                self._define(term)
+            return self._rec_expand(source, expr, term_name=term_name)
+        finally:
+            self._defining = defining
+
+    def _define(self, term: str) -> None:
+        if term in self._defining:
+            raise CYCLIC_IRI_MAPPING
+        self._defining.add(term)
 
     def _rec_expand(
         self,
@@ -825,8 +858,9 @@ class Context:
             return term.id if term and term.prefix else None
         dfn = source[pfx]
         if isinstance(dfn, str):
-            iri = self._rec_expand(source, dfn, term_name=dfn == pfx)
+            iri = self._expand_term_iri(source, pfx, dfn, term_name=dfn == pfx)
             return iri if _is_simple_prefix(pfx, iri) else None
+        self._define(pfx)
         if isinstance(dfn, dict) and dfn.get(PREFIX) is True:
             return dfn.get(ID)
         return None
@@ -838,8 +872,10 @@ class Context:
             dfn = self.terms.get(key)
             if dfn:
                 term = dfn.id
-        elif isinstance(term, dict):
-            term = term.get(ID)
+        else:
+            self._define(key)
+            if isinstance(term, dict):
+                term = term.get(ID)
         return term
 
     def _term_dict(self, term: Term) -> _TermSerialization:

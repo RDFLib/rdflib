@@ -571,6 +571,58 @@ def test_invalid_remote_context():
     ctx = Context(ctx_url)  # noqa: F841
 
 
+@pytest.mark.parametrize("version", [1.0, 1.1])
+@pytest.mark.parametrize(
+    "source",
+    [
+        {"a": "a:b"},
+        {"a": "b:x", "b": "a:y"},
+        {"a": "b", "b": "a"},
+        # W3C test toRdf/er10
+        {"term": {"@id": "term:term"}},
+        {"a": {"@id": "http://example.org/", "@type": "a:b"}},
+    ],
+)
+def test_a_cyclic_term_definition_is_a_cyclic_iri_mapping(
+    source: dict[str, Any], version: float
+) -> None:
+    """Create Term Definition, step 1; the same error as pyld's."""
+    with pytest.raises(errors.JSONLDException) as exc_info:
+        Context(source, version=version)
+    assert exc_info.value is errors.CYCLIC_IRI_MAPPING
+
+
+def test_a_cyclic_term_definition_in_a_document_is_an_error() -> None:
+    doc = {"@context": {"a": "a:b"}, "@id": "http://example.org/s", "a": "v"}
+    with pytest.raises(errors.JSONLDException, match="cyclic IRI mapping"):
+        Graph().parse(data=json.dumps(doc), format="json-ld")
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # "c" is used once for "b" and again for the IRI "c:z/x" of "a".
+        (
+            {"c": "http://example.org/c", "b": "c:z/", "a": "b:x"},
+            {"a": "c:z/x", "b": "c:z/", "c": "http://example.org/c"},
+        ),
+        # Both values of "a" use "xsd".
+        (
+            {"xsd": str(XSD), "a": {"@id": "xsd:foo", "@type": "xsd:string"}},
+            {"a": f"{XSD}foo", "xsd": str(XSD)},
+        ),
+        ({"@vocab": "http://example.org/", "a": "a"}, {"a": "http://example.org/a"}),
+    ],
+)
+def test_a_term_used_more_than_once_is_no_cycle(
+    source: dict[str, Any], expected: dict[str, str]
+) -> None:
+    """The same term IRIs as pyld's."""
+    ctx = Context(source)
+
+    assert {name: term.id for name, term in ctx.terms.items()} == expected
+
+
 def test_file_source(tmp_path: Path) -> None:
     """
     A file URI source to `Context` gets processed correctly.
