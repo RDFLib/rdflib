@@ -681,18 +681,194 @@ def test_null_type_to_dict(base: str | None) -> None:
             "ignored": None,
             "rel": {"@type": "eg:T"},
         },
+        {"@base": f"{EG}doc", "p": {"@id": f"{EG.p}", "@type": f"{EG}T"}},
+        {
+            "@base": f"{EG}doc",
+            "@vocab": "http://v.example.org/",
+            "p": {"@id": f"{EG.p}", "@type": f"{EG}T"},
+        },
+        {"@type": {"@container": "@set"}},
+        {"@vocab": f"{EG}", "@type": {"@container": "@set", "@protected": True}},
+        {"p": {"@type": "@id"}},
+        {
+            "@version": 1.1,
+            "name": f"{EG.name}",
+            "knows": {"@id": f"{EG.knows}", "@context": {"name": f"{EG.other}"}},
+            "reset": {"@id": f"{EG.reset}", "@context": None},
+            "byLang": {"@id": f"{EG.label}", "@container": "@index", "@index": "lang"},
+            "locked": {"@id": f"{EG.locked}", "@protected": True},
+            "nested": {"@id": f"{EG.nested}", "@nest": "@nest"},
+        },
+        {
+            "@protected": True,
+            "eg": f"{EG}",
+            "id": "@id",
+            "type": "@type",
+            "@type": {"@container": "@set"},
+            "name": f"{EG.name}",
+        },
+        {"@propagate": False, "name": f"{EG.name}"},
+        {
+            "@protected": True,
+            "eg": f"{EG}",
+            "b": {"@id": f"{EG.b}", "@protected": False},
+        },
+        {"eg": {"@id": f"{EG}x", "@prefix": True}},
     ],
-    ids=["vocab", "same-iri", "same-iri-set", "mixed"],
+    ids=[
+        "vocab",
+        "same-iri",
+        "same-iri-set",
+        "mixed",
+        "type-with-base",
+        "type-with-base-and-vocab",
+        "type-entry",
+        "type-entry-protected",
+        "no-iri",
+        "term-entries",
+        "protected-context",
+        "propagate",
+        "partly-protected-prefix",
+        "prefix-flag",
+    ],
 )
 def test_to_dict_round_trip(source: dict[str, Any]) -> None:
-    """A context read back from its to_dict has the same terms, vocab and base."""
+    """
+    A context read back from its to_dict, written as JSON, is the same context,
+    so it reads every document the same way.
+    """
     ctx = Context(source)
-    result = Context(ctx.to_dict())
+    result = Context(json.loads(json.dumps(ctx.to_dict())))
 
     assert result.terms == ctx.terms
+    assert result._alias == ctx._alias
     assert result.vocab == ctx.vocab
     assert result.base == ctx.base
     assert result.language == ctx.language
+    assert result.propagate == ctx.propagate
+    assert result.version == ctx.version
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # A type mapping is not resolved against @base (Create Term
+        # Definition, step 14.2), so it is never written relative to it.
+        ({"@base": f"{EG}doc", "p": {"@type": f"{EG}T"}}, f"{EG}T"),
+        ({"@base": f"{EG}T", "p": {"@type": f"{EG}T"}}, f"{EG}T"),
+        ({"eg": f"{EG}", "p": {"@type": f"{EG}T"}}, "eg:T"),
+        # A term named like the compact IRI comes before the prefix (IRI
+        # Expansion, step 4).
+        ({"eg": f"{EG}", "eg:T": f"{EG.U}", "p": {"@type": f"{EG}T"}}, f"{EG}T"),
+        ({"p": {"@type": "@id"}}, "@id"),
+    ],
+    ids=["base", "base-itself", "prefix", "term-named-like-compact-iri", "keyword"],
+)
+def test_to_dict_type_mapping(source: dict[str, Any], expected: str) -> None:
+    """A term's type mapping is written as a compact IRI or in full."""
+    assert Context(source).to_dict()["p"]["@type"] == expected
+
+
+def test_to_dict_term_entries() -> None:
+    """
+    to_dict writes the @version of the source, and each term's scoped context,
+    index, protected flag and nest value; the @type entry gets no @id.
+    """
+    source = {
+        "@version": 1.1,
+        "@type": {"@container": "@set"},
+        "knows": {"@id": f"{EG.knows}", "@context": {"name": f"{EG.other}"}},
+        "byLang": {"@id": f"{EG.label}", "@container": "@index", "@index": "lang"},
+        "locked": {"@id": f"{EG.locked}", "@protected": True},
+        "nested": {"@id": f"{EG.nested}", "@nest": "@nest"},
+    }
+
+    assert Context(source).to_dict() == source
+
+
+def test_to_dict_partly_protected_prefix() -> None:
+    """
+    A protected prefix in a context where not every term is protected is
+    written as an expanded definition with "@prefix": true, without which a
+    JSON-LD 1.1 processor does not use it as a prefix.
+    """
+    ctx = Context(
+        {
+            "@protected": True,
+            "eg": f"{EG}",
+            "b": {"@id": f"{EG.b}", "@protected": False},
+        }
+    )
+
+    assert ctx.to_dict()["eg"] == {"@id": f"{EG}", "@protected": True, "@prefix": True}
+
+
+_EX = "http://example.org/"
+
+
+@pytest.mark.parametrize(
+    ("source", "version", "expected"),
+    [
+        ({"ex": {"@id": _EX, "@type": "@id"}}, 1.1, {"@id": _EX, "@type": "@id"}),
+        ({"ex": {"@id": _EX, "@prefix": False}}, 1.1, {"@id": _EX}),
+        ({"ex": {"@id": _EX, "@prefix": True}}, 1.1, _EX),
+        ({"ex": f"{_EX}x"}, 1.1, f"{_EX}x"),
+        (
+            {"ex": {"@id": f"{_EX}x", "@prefix": True}},
+            1.1,
+            {"@id": f"{_EX}x", "@prefix": True},
+        ),
+        ({"ex": _EX}, 1.0, _EX),
+        ({"ex": {"@id": _EX, "@prefix": False}}, 1.0, {"@id": _EX}),
+        ({"ex": {"@id": _EX, "@prefix": True}}, 1.0, {"@id": _EX}),
+        (
+            {
+                "@protected": True,
+                "ex": _EX,
+                "b": {"@id": f"{_EX}b", "@protected": False},
+            },
+            1.0,
+            {"@id": _EX, "@protected": True},
+        ),
+    ],
+    ids=[
+        "expanded-not-prefix",
+        "prefix-false",
+        "prefix-true-delim",
+        "string-not-prefix",
+        "prefix-true-no-delim",
+        "1.0-string",
+        "1.0-prefix-false",
+        "1.0-prefix-true",
+        "1.0-partly-protected",
+    ],
+)
+def test_to_dict_prefix_flag(
+    source: dict[str, Any], version: float, expected: Any
+) -> None:
+    """
+    A term is written as a prefix exactly when it is one: an expanded term
+    definition is a prefix only with "@prefix": true, a string one only if its
+    IRI ends with a gen-delim (Create Term Definition, steps 14.2.5 and 25).
+    JSON-LD 1.0 has no @prefix, so none is written there; it makes any term
+    a prefix, so the flag doesn't change how a document is read.
+    """
+    ctx = Context(source, version=version)
+    result = ctx.to_dict()
+
+    assert result["ex"] == expected
+    if version >= 1.1:
+        assert Context(result, version=version).terms == ctx.terms
+
+
+def test_to_dict_protected_context() -> None:
+    """
+    A context whose terms are all protected is written as protected, so its
+    simple term definitions stay simple.
+    """
+    source = {"@protected": True, "eg": f"{EG}", "type": "@type"}
+
+    assert Context(source).to_dict() == source
 
 
 def test_to_dict_redefined_term() -> None:

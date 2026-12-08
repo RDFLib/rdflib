@@ -67,6 +67,27 @@ def test_serialize_context_vocab_reads_back() -> None:
 
 
 @pytest.mark.parametrize(
+    "vocab", [None, "http://vocab.example.org/"], ids=["without-vocab", "with-vocab"]
+)
+def test_serialize_context_type_with_base_reads_back(vocab: str | None) -> None:
+    """
+    With a Context that has @base, a term's datatype is written in full in the
+    output's @context, so the output reads back with the same datatype.
+    """
+    graph = Graph()
+    graph.add((EGDO.subject, EGDO.predicate, Literal("v", datatype=EGDO.T)))
+    source: dict[str, Any] = {
+        "@base": f"{EGDO}doc",
+        "p": {"@id": f"{EGDO.predicate}", "@type": f"{EGDO.T}"},
+    }
+    if vocab:
+        source["@vocab"] = vocab
+    data = graph.serialize(format="json-ld", context=Context(source))
+    assert json.loads(data)["@context"]["p"]["@type"] == f"{EGDO.T}"
+    assert isomorphic(Graph().parse(data=data, format="json-ld"), graph)
+
+
+@pytest.mark.parametrize(
     ["kwargs", "expected"],
     [
         ({}, "007"),
