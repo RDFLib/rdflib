@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from rdflib import RDF, BNode, Dataset, Graph, Literal, Namespace
+from rdflib.compare import isomorphic
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID as DEFAULT
 from rdflib.term import Node
 
@@ -69,6 +70,20 @@ def _parse_jsonld(data: dict[str, Any]) -> Dataset:
                 (EX.bob, RDF.type, EX.Person, DEFAULT),
             },
             id="type-map-array-property",
+        ),
+        pytest.param(
+            {"@id": "ex:team", "members": {"@none": ["ex:bob", ALICE]}},
+            {
+                (EX.team, EX.members, EX.bob, DEFAULT),
+                (EX.team, EX.members, EX.alice, DEFAULT),
+                (EX.alice, EX.name, Literal("Alice"), DEFAULT),
+            },
+            id="type-map-none-string",
+        ),
+        pytest.param(
+            {"@id": "ex:team", "members": "ex:bob"},
+            {(EX.team, EX.members, EX.bob, DEFAULT)},
+            id="type-map-term-string",
         ),
         pytest.param(
             {
@@ -224,3 +239,17 @@ def test_language_map_none_entry_keeps_non_string_items(
     }
     g = Graph().parse(data=json.dumps(data), format="json-ld")
     assert set(g) == {(EX.s, EX.p, expected)}
+
+
+def test_serializer_writes_node_references_under_type_map_term() -> None:
+    """A term with an ``@type`` container and no type mapping has the type
+    mapping ``@id`` (JSON-LD 1.1 Processing Algorithms and API, section
+    4.2.2, step 21.4.1), so a string under it is an IRI, not a literal."""
+    g = Graph()
+    g.add((EX.team, EX.members, EX.bob))
+    g.add((EX.team, EX.members, Literal("Carol")))
+    data = g.serialize(format="json-ld", context=CONTEXT)
+    team = json.loads(data)
+    assert team["members"] == "ex:bob"
+    assert team["ex:members"] == "Carol"
+    assert isomorphic(Graph().parse(data=data, format="json-ld"), g)
