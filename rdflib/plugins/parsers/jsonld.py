@@ -447,21 +447,7 @@ class Parser:
 
         context = context.get_context_for_term(term)
 
-        # Flatten deep nested lists
-        def flatten(n: Iterable[Any]) -> list[Any]:
-            flattened = []
-            for obj in n:
-                if isinstance(obj, dict):
-                    objs = context.get_set(obj)
-                    if objs is not None:
-                        obj = objs
-                if isinstance(obj, list):
-                    flattened += flatten(obj)
-                    continue
-                flattened.append(obj)
-            return flattened
-
-        obj_nodes = flatten(obj_nodes)
+        obj_nodes = self._expand_array_items(context, term, obj_nodes)
 
         if not pred_uri:
             return
@@ -731,7 +717,7 @@ class Parser:
         rest: Union[URIRef, BNode, None]
         subj, rest = first_subj, None
 
-        for node in node_list:
+        for node in self._expand_array_items(context, term, node_list):
             # A member that expansion drops (5.1.2, step 5.2.3) gets no list
             # cell; nor does a list in a list when lists of lists are not allowed.
             if self._expands_to_null(context, node) or (
@@ -760,6 +746,27 @@ class Parser:
             return first_subj
         else:
             return RDF.nil
+
+    @classmethod
+    def _expand_array_items(
+        cls, context: Context, term: Term | None, items: Iterable[Any]
+    ) -> list[Any]:
+        # Expansion (5.1.2) turns a set object into its value, even null (step
+        # 17.2). An array item is a list under an @list term (step 5.2.2);
+        # otherwise its items join the array (step 5.2.3).
+        expanded: list[Any] = []
+        for item in items:
+            while isinstance(item, dict) and any(
+                k in item for k in context.get_keys(SET)
+            ):
+                item = context.get_set(item)
+            if not isinstance(item, list):
+                expanded.append(item)
+            elif term and LIST in term.container:
+                expanded.append({LIST: item})
+            else:
+                expanded += cls._expand_array_items(context, term, item)
+        return expanded
 
     @staticmethod
     def _to_typed_json_value(value: Any) -> dict[str, str]:
