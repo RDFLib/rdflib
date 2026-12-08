@@ -327,10 +327,22 @@ def test_duration_arithmetic() -> None:
         SELECT
             (COALESCE("P1D"^^xsd:dayTimeDuration + "P1M"^^xsd:yearMonthDuration, "err") AS ?mixed)
             (COALESCE("P1Y"^^xsd:duration - "P6D"^^xsd:duration, "err") AS ?unrepresentable)
+            (COALESCE("P1M1D"^^xsd:duration - "P2M"^^xsd:duration, "err") AS ?mixed_signs)
+            (COALESCE("P999999999D"^^xsd:duration + "P1D"^^xsd:duration, "err") AS ?overflow)
+            (COALESCE("P1D"^^xsd:duration - "2020-01-01T00:00:00Z"^^xsd:dateTime, "err") AS ?dur_minus_dt)
         WHERE {}
         """)
     )
-    assert error_res == [(rdflib.Literal("err"), rdflib.Literal("err"))]
+    assert error_res == [(rdflib.Literal("err"),) * 5]
+
+    neg_res = list(
+        graph.query("""
+        PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+        SELECT ("P1M1D"^^xsd:duration - "P2M2D"^^xsd:duration AS ?neg)
+        WHERE {}
+        """)
+    )
+    assert neg_res == [(rdflib.Literal("-P1M1D", datatype=rdflib.XSD.duration),)]
 
 
 def test_duration_comparisons() -> None:
@@ -347,7 +359,27 @@ def test_duration_comparisons() -> None:
             ("P1Y2M"^^xsd:yearMonthDuration < "P1Y10M"^^xsd:yearMonthDuration AS ?ym_lt)
             ("P1Y2M"^^xsd:yearMonthDuration = "P14M"^^xsd:yearMonthDuration AS ?ym_eq)
             ("PT2H"^^xsd:dayTimeDuration > "PT90M"^^xsd:dayTimeDuration AS ?dt_gt)
+            ("P1Y"^^xsd:duration > "P300D"^^xsd:duration AS ?y_gt_d)
+            (!("P1Y"^^xsd:duration < "P300D"^^xsd:duration) AS ?not_y_lt_d)
+            ("P1Y"^^xsd:duration >= "P365D"^^xsd:duration AS ?y_ge_365d)
+            ("P2D"^^xsd:duration < "P100D"^^xsd:dayTimeDuration AS ?cross_lt)
+            (!("P2D"^^xsd:duration > "P100D"^^xsd:dayTimeDuration) AS ?not_cross_gt)
+            ("P2D"^^xsd:duration = "P2D"^^xsd:dayTimeDuration AS ?cross_eq)
+            ("P1Y"^^xsd:yearMonthDuration > "P300D"^^xsd:dayTimeDuration AS ?ym_gt_dt)
         WHERE {}
         """)
     )
-    assert res == [(rdflib.Literal(True),) * 7]
+    assert res == [(rdflib.Literal(True),) * 14]
+
+    incomparable = list(
+        graph.query("""
+        PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+        SELECT
+            (COALESCE("P1M"^^xsd:duration > "P30D"^^xsd:duration, "err") AS ?gt_err)
+            (COALESCE("P1M"^^xsd:duration < "P30D"^^xsd:duration, "err") AS ?lt_err)
+            (COALESCE("P1M"^^xsd:duration <= "P30D"^^xsd:duration, "err") AS ?le_err)
+            (COALESCE("P1Y"^^xsd:duration > "P365D"^^xsd:duration, "err") AS ?indet_gt)
+        WHERE {}
+        """)
+    )
+    assert incomparable == [(rdflib.Literal("err"),) * 4]

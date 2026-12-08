@@ -863,6 +863,8 @@ def AdditiveExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Lit
                     n = dateTimeObjects(term)
                     res = calculateFinalDateTime(res, dt, n, term.datatype, op)
                     return res
+                else:
+                    raise SPARQLError("Invalid DateTime Operations")
 
             # duration +/- duration
             elif dt in XSD_Duration_DTs and term.datatype in XSD_Duration_DTs:
@@ -877,7 +879,10 @@ def AdditiveExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Lit
                     result_dt = XSD.duration
                 else:
                     raise SPARQLError("Invalid DateTime Operations")
-                res = res + n if op == "+" else res - n
+                try:
+                    res = res + n if op == "+" else res - n
+                except (OverflowError, ValueError) as err:
+                    raise SPARQLError("Invalid DateTime Operations") from err
                 dt = result_dt
 
             # rest are invalid types

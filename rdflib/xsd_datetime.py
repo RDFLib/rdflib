@@ -38,7 +38,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_FLOOR, Decimal
-from typing import Optional, Union, cast
+from typing import Any, Optional, Union, cast
 
 parse_date = date.fromisoformat
 parse_datetime = datetime.fromisoformat
@@ -379,52 +379,92 @@ class Duration:
             return self.tdelta != other
         return True
 
-    def _compare(
-        self, other: object
-    ) -> tuple[Decimal, timedelta, Decimal, timedelta] | None:
-        """Normalize two durations for partial-order comparison, or return None if incomparable."""
+    _DURATION_REF_DATES = (
+        date(1696, 9, 1),
+        date(1697, 2, 1),
+        date(1903, 3, 1),
+        date(1903, 7, 1),
+    )
+
+    @classmethod
+    def _ref_microseconds(cls, months: int, tdelta: timedelta) -> tuple[int, ...]:
+        """Compute duration length in microseconds from each XSD 1.1 reference date."""
+        td_us = (
+            (tdelta.days * 86400) + tdelta.seconds
+        ) * 1_000_000 + tdelta.microseconds
+        q, r = divmod(months, 4800)
+        cycle_days = q * 146097
+        out: list[int] = []
+        for ref in cls._DURATION_REF_DATES:
+            year_off, month_idx = divmod((ref.month - 1) + r, 12)
+            end = date(ref.year + year_off, month_idx + 1, ref.day)
+            days = (end - ref).days + cycle_days
+            out.append(days * 86400 * 1_000_000 + td_us)
+        return tuple(out)
+
+    def _compare_op(self, other: object, op: str) -> Any:
+        """Compare two durations using XSD 1.1 partial-order rules."""
         if isinstance(other, Duration):
-            other_months = other.years * 12 + other.months
-            other_tdelta = other.tdelta
+            om = other.years * 12 + other.months
+            ot = other.tdelta
         elif isinstance(other, timedelta):
-            other_months = Decimal(0)
-            other_tdelta = other
+            om = Decimal(0)
+            ot = other
         else:
-            return None
-        self_months = self.years * 12 + self.months
-        if (self_months > other_months and self.tdelta < other_tdelta) or (
-            self_months < other_months and self.tdelta > other_tdelta
-        ):
-            return None
-        return (self_months, self.tdelta, other_months, other_tdelta)
+            return NotImplemented
+        sm = self.years * 12 + self.months
+        st = self.tdelta
+        if sm == int(sm) and om == int(om):
+            s_vals = self._ref_microseconds(int(sm), st)
+            o_vals = self._ref_microseconds(int(om), ot)
+            pairs = list(zip(s_vals, o_vals))
+            if op == "<":
+                if all(a < b for a, b in pairs):
+                    return True
+                if all(a >= b for a, b in pairs):
+                    return False
+                return NotImplemented
+            if op == "<=":
+                if all(a <= b for a, b in pairs):
+                    return True
+                if all(a > b for a, b in pairs):
+                    return False
+                return NotImplemented
+            if op == ">":
+                if all(a > b for a, b in pairs):
+                    return True
+                if all(a <= b for a, b in pairs):
+                    return False
+                return NotImplemented
+            if op == ">=":
+                if all(a >= b for a, b in pairs):
+                    return True
+                if all(a < b for a, b in pairs):
+                    return False
+                return NotImplemented
+        if (sm > om and st < ot) or (sm < om and st > ot):
+            return NotImplemented
+        if op == "<":
+            return (sm, st) < (om, ot)
+        if op == "<=":
+            return sm <= om and st <= ot
+        if op == ">":
+            return (sm, st) > (om, ot)
+        if op == ">=":
+            return sm >= om and st >= ot
+        return NotImplemented
 
     def __lt__(self, other: object) -> bool:
-        cmp = self._compare(other)
-        if cmp is None:
-            return NotImplemented
-        sm, st, om, ot = cmp
-        return (sm, st) < (om, ot)
+        return self._compare_op(other, "<")
 
     def __le__(self, other: object) -> bool:
-        cmp = self._compare(other)
-        if cmp is None:
-            return NotImplemented
-        sm, st, om, ot = cmp
-        return sm <= om and st <= ot
+        return self._compare_op(other, "<=")
 
     def __gt__(self, other: object) -> bool:
-        cmp = self._compare(other)
-        if cmp is None:
-            return NotImplemented
-        sm, st, om, ot = cmp
-        return (sm, st) > (om, ot)
+        return self._compare_op(other, ">")
 
     def __ge__(self, other: object) -> bool:
-        cmp = self._compare(other)
-        if cmp is None:
-            return NotImplemented
-        sm, st, om, ot = cmp
-        return sm >= om and st >= ot
+        return self._compare_op(other, ">=")
 
     def totimedelta(self, start=None, end=None):
         """Convert this duration into a timedelta object.
@@ -561,31 +601,32 @@ def duration_isoformat(tdt: Union[Duration, timedelta], in_weeks: bool = False) 
             if tdt.years == 0 and tdt.months == 0:
                 pass  # don't do anything, we have no year or month
             else:
-                has_year_or_month = True
                 months = tdt.years * 12 + tdt.months
-                if months < 0:
-                    minus = True
-                    months = abs(months)
-                # We can use divmod instead of fquotmod here because its month_count
-                # not month_index, and we don't have any negative months at this point.
-                new_years, new_months = divmod(months, 12)
-                if new_years:
-                    ret.append(str(new_years) + "Y")
-                if tdt.months:
-                    ret.append(str(new_months) + "M")
+                if months != 0:
+                    has_year_or_month = True
+                    if months < 0:
+                        minus = True
+                        months = abs(months)
+                    # We can use divmod instead of fquotmod here because its month_count
+                    # not month_index, and we don't have any negative months at this point.
+                    new_years, new_months = divmod(months, 12)
+                    if new_years:
+                        ret.append(str(new_years) + "Y")
+                    if new_months:
+                        ret.append(str(new_months) + "M")
             tdt = tdt.tdelta
         usecs: int = ((tdt.days * 86400) + tdt.seconds) * 1000000 + tdt.microseconds
         if usecs < 0:
-            if minus:
-                raise ValueError(
-                    "Duration cannot have negative years and negative days"
-                )
-            elif has_year_or_month:
+            if has_year_or_month and not minus:
                 raise ValueError(
                     "Duration cannot have positive years and months but negative days"
                 )
             minus = True
             usecs = abs(usecs)
+        elif usecs > 0 and minus:
+            raise ValueError(
+                "Duration cannot have negative years and months but positive days"
+            )
         if usecs == 0:
             # No delta parts other than years and months
             pass
