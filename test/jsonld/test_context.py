@@ -12,8 +12,9 @@ from urllib.parse import urljoin
 
 import pytest
 
-from rdflib import Graph, URIRef
+from rdflib import BNode, Graph, URIRef
 from rdflib import Literal as RDFLiteral
+from rdflib.compare import isomorphic
 from rdflib.namespace import PROV, RDF, XSD, Namespace
 from rdflib.plugins.shared.jsonld import context, errors
 from rdflib.plugins.shared.jsonld.context import UNDEF, Context, Defined
@@ -336,6 +337,151 @@ def test_a_reference_like_a_compact_iri_with_a_slash_round_trips() -> None:
     data = g.serialize(format="json-ld", context=context)
 
     assert list(Graph().parse(data=data, format="json-ld").objects()) == [iri]
+
+
+@pytest.mark.parametrize("in_parent_context", [False, True])
+@pytest.mark.parametrize(
+    ("definition", "expected"),
+    [
+        # A simple term definition is a prefix if its IRI ends with a gen-delim.
+        ("http://example.org/", "http://example.org/foo"),
+        ("http://example.org/ex", "ex:foo"),
+        # An expanded term definition only with "@prefix": true.
+        ({"@id": "http://example.org/"}, "ex:foo"),
+        ({"@id": "http://example.org/", "@prefix": True}, "http://example.org/foo"),
+        ({"@id": "http://example.org/ex", "@prefix": True}, "http://example.org/exfoo"),
+    ],
+)
+def test_only_a_term_with_the_prefix_flag_expands_a_compact_iri(
+    definition: str | dict[str, Any], expected: str, in_parent_context: bool
+) -> None:
+    """Create Term Definition, steps 14.2.5 and 25; IRI Expansion, step 6.4.
+
+    "ex:foo" is otherwise an absolute IRI with the scheme "ex".
+    """
+    parent, local = {"ex": definition}, {"t": "ex:foo"}
+    source: list[dict[str, Any] | str | None] = (
+        [parent, local] if in_parent_context else [{**parent, **local}]
+    )
+    ctx = Context(source)
+
+    assert ctx.expand("ex:foo") == expected
+    # A value in the context is expanded as a property is.
+    assert ctx.terms["t"].id == expected
+    doc = {"@context": source, "@id": "http://example.org/s", "ex:foo": "v"}
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert list(g.predicates()) == [URIRef(expected)]
+
+
+def test_a_term_for_a_blank_node_identifier_is_a_prefix() -> None:
+    """Create Term Definition, step 14.2.5; the same graph as pyld's."""
+    ctx = Context({"ex": "_:b", "t": "ex:x"})
+
+    assert ctx.terms["t"].id == ctx.expand("ex:x") == "_:bx"
+    doc = {
+        "@context": {"ex": "_:b"},
+        "@id": "ex:s",
+        "@type": "ex:T",
+        "http://example.org/p": {"@id": "ex:o"},
+    }
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    s, t, o = BNode(), BNode(), BNode()
+    expected = Graph()
+    expected.add((s, RDF.type, t))
+    expected.add((s, URIRef("http://example.org/p"), o))
+    assert isomorphic(g, expected)
+
+
+@pytest.mark.parametrize("vocab", [None, "http://example.org/vocab/"])
+def test_a_blank_node_identifier_is_not_expanded(vocab: str | None) -> None:
+    """IRI Expansion, step 6.2: it is returned as it is, also with @vocab."""
+    # Not as a term's @type: that must be an IRI or a keyword (Create Term
+    # Definition, step 13.4).
+    source: dict[str, Any] = {"t": "_:b", "u": {"@id": "_:c"}}
+    if vocab:
+        source["@vocab"] = vocab
+    ctx = Context(source)
+
+    assert ctx.terms["t"].id == "_:b"
+    assert ctx.terms["u"].id == "_:c"
+    assert ctx.expand("_:k") == "_:k"
+    doc = {"@context": source, "@id": "http://example.org/s", "@type": "_:T"}
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert [type(o) for o in g.objects(None, RDF.type)] == [BNode]
+
+
+@pytest.mark.parametrize(
+    "definition", ["http://example.org/ex", {"@id": "http://example.org/ex"}]
+)
+def test_json_ld_1_0_expands_a_compact_iri_with_any_term(
+    definition: str | dict[str, Any],
+) -> None:
+    """JSON-LD 1.0 IRI Expansion, step 4.4, as in W3C test toRdf/e014."""
+    ctx = Context({"ex": definition, "t": "ex:foo"}, version=1.0)
+
+    assert ctx.expand("ex:foo") == "http://example.org/exfoo"
+    assert ctx.terms["t"].id == "http://example.org/exfoo"
+
+
+@pytest.mark.parametrize("value", ["1a:b", "a?b:c"])
+def test_a_context_value_that_is_no_absolute_iri_is_relative_to_vocab(
+    value: str,
+) -> None:
+    """IRI Expansion, step 7: such a value has no valid scheme (RFC 3986)."""
+    ctx = Context({"@vocab": "http://other.org/", "x": value})
+
+    assert ctx.terms["x"].id == ctx.expand(value) == f"http://other.org/{value}"
+
+
+@pytest.mark.parametrize(
+    ("version", "definition", "expected_id"),
+    [
+        # W3C tests compact/tp001 (JSON-LD 1.0) and compact/tp002.
+        (1.0, {"@id": "http://example.org/"}, "http://example.org/id1"),
+        (1.1, {"@id": "http://example.org/"}, "http://example.org/id1"),
+        (
+            1.0,
+            {"@id": "http://example.org/", "@prefix": True},
+            "http://example.org/id1",
+        ),
+        (1.1, {"@id": "http://example.org/", "@prefix": True}, "ex:id1"),
+        (1.0, "http://example.org/", "ex:id1"),
+        (1.1, "http://example.org/", "ex:id1"),
+    ],
+)
+def test_the_serializer_uses_only_a_term_with_the_prefix_flag(
+    version: float, definition: str | dict[str, Any], expected_id: str
+) -> None:
+    g = Graph()
+    g.add(
+        (
+            URIRef("http://example.org/id1"),
+            URIRef("http://example.org/term"),
+            URIRef("http://example.org/id2"),
+        )
+    )
+    ctx = Context({"ex": definition}, version=version)
+
+    data = json.loads(g.serialize(format="json-ld", context=ctx))
+
+    assert data["@id"] == expected_id
+    assert isomorphic(Graph().parse(data=json.dumps(data), format="json-ld"), g)
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "http://example.org/",
+        "http://example.org/ex",
+        "_:b",
+        {"@id": "http://example.org/"},
+        {"@id": "http://example.org/ex", "@prefix": True},
+    ],
+)
+def test_to_dict_keeps_whether_a_term_is_a_prefix(
+    definition: str | dict[str, Any],
+) -> None:
+    assert Context({"ex": definition}).to_dict() == {"ex": definition}
 
 
 # Mock external sources loading

@@ -183,3 +183,25 @@ no longer used, and nothing reports it, so rename such overrides:
 
 `getQName` keeps its name. It was already deprecated in RDFLib 7 and still
 warns; use `get_pname` instead.
+
+## JSON-LD prefixes
+
+The JSON-LD parser and serializer use a term as the prefix of a compact IRI
+only if JSON-LD 1.1 makes it a prefix ([JSON-LD 1.1 Processing Algorithms and
+API, §4.2.2](https://www.w3.org/TR/json-ld11-api/#create-term-definition),
+steps 14.2.5 and 25): a simple term definition whose IRI ends with a
+gen-delim character such as `/` or `#` or is a blank node identifier, or an
+expanded term definition with `"@prefix": true`. RDFLib 7 used any term whose
+IRI ends with a gen-delim, and inside a context any term at all.
+
+- With `{"ex": {"@id": "http://example.org/"}}` in a context, `ex:foo` is now
+  the absolute IRI `ex:foo`, as for other JSON-LD processors, not
+  `http://example.org/foo`, and the serializer writes full IRIs rather than
+  `ex:` compact IRIs. Add `"@prefix": true` to such a term definition, or
+  write it as a string, to keep it a prefix.
+- With `{"ex": "http://example.org/ex"}`, RDFLib 7 already read the key
+  `ex:foo` as an absolute IRI and the serializer already wrote full IRIs.
+  Only a value in the context, such as `"t": "ex:foo"`, changes: `t` now
+  means `ex:foo`, not `http://example.org/exfoo`.
+- With `version=1.0`, the parser expands a compact IRI with any term, as
+  JSON-LD 1.0 does.
