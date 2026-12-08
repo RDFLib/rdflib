@@ -38,7 +38,6 @@ READERS = [
 @pytest.fixture(params=READERS, autouse=True)
 def has_orjson(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(util, "_HAS_ORJSON", request.param)
-    monkeypatch.setattr(jsonld_parser, "_HAS_ORJSON", request.param)
 
 
 def _doc(value: str) -> str:
@@ -93,7 +92,7 @@ def test_a_script_element_keeps_a_large_integer() -> None:
 
 @pytest.mark.parametrize("as_dict", [False, True], ids=["text", "dict"])
 def test_a_json_literal_takes_a_large_integer(as_dict: bool) -> None:
-    """The JSON value is kept; its canonical form (RFC 8785) is not tested."""
+    """JSON.parse reads the integer as a double, so the literal holds that."""
     text = _doc('{"@value": {"n": 18446744073709551617}, "@type": "@json"}')
     g = Graph()
     if as_dict:
@@ -103,8 +102,7 @@ def test_a_json_literal_takes_a_large_integer(as_dict: bool) -> None:
 
     (parsed,) = g.objects()
     assert isinstance(parsed, Literal)
-    assert parsed.datatype == RDF.JSON
-    assert json.loads(str(parsed), parse_int=float) == {"n": 18446744073709551617.0}
+    assert parsed == Literal('{"n":18446744073709552000}', datatype=RDF.JSON)
 
 
 @pytest.mark.parametrize("as_bytes", [False, True], ids=["str", "bytes"])

@@ -95,12 +95,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e118-in",
     # Recursive Inclusion triggered!
     "toRdf/e128-in",
-    # JSON-native double representation
-    "toRdf/js04-in",
-    "toRdf/js10-in",
-    # JSON character escaping
-    "toRdf/js12-in",
-    "toRdf/js13-in",
     # Broken list comprehension
     "toRdf/li05-in",
     "toRdf/li06-in",
