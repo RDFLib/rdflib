@@ -109,7 +109,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/li09-in",
     "toRdf/li10-in",
     "toRdf/li11-in",
-    "toRdf/li14-in",
     # Bad URI?
     "toRdf/li12-in",
     # cannot use property-index to add property to graph object?

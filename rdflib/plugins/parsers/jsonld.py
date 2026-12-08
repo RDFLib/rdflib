@@ -589,6 +589,19 @@ class Parser:
         return [obj]
 
     @staticmethod
+    def _expands_to_null(context: Context, obj: Any) -> bool:
+        """Whether expansion turns ``obj`` into null (Expansion steps 15.3, 18)."""
+        if not isinstance(obj, dict):
+            return obj is None
+        keys = set(obj)
+        if keys & set(context.get_keys(VALUE)):
+            value = context.get_value(obj)
+            return context.get_type(obj) not in context.get_keys(JSON) and (
+                value is None or value == []
+            )
+        return bool(keys) and keys <= set(context.get_keys(LANG))
+
+    @staticmethod
     def _add_type(context: Context, o: dict[str, Any], k: str) -> dict[str, Any]:
         otype = context.get_type(o) or []
         if otype and not isinstance(otype, list):
@@ -721,20 +734,25 @@ class Parser:
         subj, rest = first_subj, None
 
         for node in node_list:
-            if node is None:
+            # A member that expansion drops (5.1.2, step 5.2.3) gets no list
+            # cell; nor does a list in a list when lists of lists are not allowed.
+            if self._expands_to_null(context, node) or (
+                not self.allow_lists_of_lists
+                and isinstance(node, dict)
+                and context.get_list(node) is not None
+            ):
                 continue
+
+            obj = self._to_object(dataset, graph, context, term, node, inlist=True)
 
             if rest:
                 # type error: Statement is unreachable
                 graph.add((subj, RDF.rest, rest))
                 subj = rest
 
-            obj = self._to_object(dataset, graph, context, term, node, inlist=True)
-
-            if obj is None:
-                continue
-
-            graph.add((subj, RDF.first, obj))
+            # A member that gives no RDF term keeps its cell (8.3.2, step 3.3).
+            if obj is not None:
+                graph.add((subj, RDF.first, obj))
             rest = BNode()
             if self.skolemize and isinstance(rest, BNode):
                 rest = rest.skolemize()
