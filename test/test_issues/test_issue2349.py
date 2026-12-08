@@ -1,6 +1,6 @@
 # Test for https://github.com/RDFLib/rdflib/issues/2349
 
-from collections.abc import Mapping, MutableSequence
+from collections.abc import Iterator, Mapping, MutableSequence
 from typing import Any
 
 import pytest
@@ -64,6 +64,18 @@ def test_comparison_errors_propagate() -> None:
     first = _select_result([{Variable("s"): Exploding()}])
     second = _select_result([{Variable("s"): Exploding()}])
     with pytest.raises(ValueError, match="comparison failed"):
+        first == second
+
+
+def test_lazy_bindings_errors_propagate() -> None:
+    def exploding() -> Iterator[Mapping[Variable, Any]]:
+        yield {Variable("s"): Literal("a")}
+        raise ValueError("lazy evaluation failed")
+
+    first = _select_result([{Variable("s"): Literal("a")}])
+    second = _select_result([])
+    second.bindings = exploding()
+    with pytest.raises(ValueError, match="lazy evaluation failed"):
         first == second
 
 
