@@ -34,6 +34,7 @@ Example:
 from __future__ import annotations
 
 import math
+import re
 import secrets
 import warnings
 from collections.abc import Iterable
@@ -76,6 +77,9 @@ from ..shared.jsonld.util import (
 __all__ = ["JsonLDParser", "to_rdf"]
 
 TYPE_TERM = Term(str(RDF.type), TYPE, VOCAB)
+
+# A keyword, or a string with the form of one: "@" followed by ASCII letters.
+_KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
 
 ALLOW_LISTS_OF_LISTS = True  # NOTE: Not allowed in JSON-LD 1.0
 
@@ -327,9 +331,6 @@ class Parser:
             if self.skolemize:
                 subj = subj.skolemize()
 
-        if subj is None:
-            return None
-
         # NOTE: crude way to signify that this node might represent a named graph
         no_id = id_val is None
 
@@ -379,7 +380,7 @@ class Parser:
         dataset: Graph,
         graph: Graph,
         context: Context,
-        subj: Node,
+        subj: Node | None,
         key: str,
         obj: Any,
         reverse: bool = False,
@@ -409,6 +410,10 @@ class Parser:
             term = TYPE_TERM
 
         if GRAPH in (key, term_id):
+            # A graph whose name is not an IRI or blank node is dropped
+            # (JSON-LD 1.1 API, Deserialize JSON-LD to RDF, step 1.1).
+            if subj is None:
+                return
             if dataset.context_aware and not no_id:
                 # type error: "Graph" has no attribute "get_context"
                 subgraph = dataset.get_context(subj)  # type: ignore[attr-defined]
@@ -483,6 +488,9 @@ class Parser:
             pred = URIRef(pred_uri)
 
         for obj_node in obj_nodes:
+            if subj is None:
+                self._add_nested_nodes(dataset, graph, context, term, obj_node)
+                continue
             obj = self._to_object(dataset, graph, context, term, obj_node)
             if obj is None:
                 continue
@@ -490,6 +498,30 @@ class Parser:
                 graph.add((obj, pred, subj))
             else:
                 graph.add((subj, pred, obj))
+
+    def _add_nested_nodes(
+        self,
+        dataset: Graph,
+        graph: Graph,
+        context: Context,
+        term: Term | None,
+        node: Any,
+    ) -> None:
+        """Add the triples of the nodes in a value of a node that has no subject.
+
+        Node map generation still flattens the nodes in its values, lists
+        included; only the triples with the missing subject, and its lists,
+        are dropped (JSON-LD 1.1 API, sections 7.2 and 8.1).
+        """
+        if isinstance(node, dict):
+            members = context.get_list(node)
+            if members is None:
+                self._to_object(dataset, graph, context, term, node)
+                return
+            node = members if isinstance(members, list) else [members]
+        if isinstance(node, list):
+            for member in node:
+                self._add_nested_nodes(dataset, graph, context, term, member)
 
     def _parse_container(
         self, context: Context, term: Term, obj: dict[str, Any]
@@ -646,6 +678,9 @@ class Parser:
                 # type error: Return value expected
                 return  # type: ignore[return-value]
             elif term and term.type == ID and isinstance(node, str):
+                # A keyword or a string of its form is not an IRI, see _to_rdf_id.
+                if _KEYWORD_FORM.fullmatch(node):
+                    return None
                 node = {ID: context.resolve(node)}
             elif term and term.type == VOCAB and isinstance(node, str):
                 node = {ID: context.expand(node) or context.resolve_iri(node)}
@@ -691,6 +726,11 @@ class Parser:
             return self._add_to_graph(dataset, graph, context, node)
 
     def _to_rdf_id(self, context: Context, id_val: str) -> IdentifiedNode | None:
+        # IRI expansion returns a keyword as is and drops a string of its form
+        # (JSON-LD 1.1 API, section 5.2.2, steps 1 and 2). Neither is an IRI,
+        # so the node gives no triple.
+        if _KEYWORD_FORM.fullmatch(id_val):
+            return None
         bid = self._get_bnodeid(id_val)
         if bid:
             b = BNode(bid)
