@@ -393,13 +393,11 @@ class Parser:
         term = context.terms.get(key)
         if term:
             term_id = term.id
-            if term.type == JSON:
+            if LIST in term.container:
+                term_context = context.get_context_for_term(term)
+                obj_nodes = self._to_list_nodes(term_context, term, obj)
+            elif term.type == JSON:
                 obj_nodes = [self._to_typed_json_value(obj)]
-            elif LIST in term.container:
-                # Expansion drops a null value (step 13.10) before it makes a list.
-                if obj is None:
-                    return
-                obj_nodes = [self._expand_nested_list(obj_nodes)]
             elif isinstance(obj, dict):
                 obj_nodes = self._parse_container(context, term, obj)
         else:
@@ -589,6 +587,19 @@ class Parser:
         return [obj]
 
     @staticmethod
+    def _expands_to_null(context: Context, obj: Any) -> bool:
+        """Whether expansion turns ``obj`` into null (Expansion steps 15.3, 18)."""
+        if not isinstance(obj, dict):
+            return obj is None
+        keys = set(obj)
+        if keys & set(context.get_keys(VALUE)):
+            value = context.get_value(obj)
+            return context.get_type(obj) not in context.get_keys(JSON) and (
+                value is None or value == []
+            )
+        return bool(keys) and keys <= set(context.get_keys(LANG))
+
+    @staticmethod
     def _add_type(context: Context, o: dict[str, Any], k: str) -> dict[str, Any]:
         otype = context.get_type(o) or []
         if otype and not isinstance(otype, list):
@@ -760,6 +771,20 @@ class Parser:
             TYPE: RDF.JSON,
             VALUE: val_string,
         }
+
+    def _to_list_nodes(self, context: Context, term: Term, obj: Any) -> list[Any]:
+        # Expansion (5.1.2) expands the value first, ignores it if that gives
+        # null (step 13.10), and makes a list of it unless it is one (13.11).
+        if term.type == JSON:
+            obj = self._to_typed_json_value(obj)
+        elif self._expands_to_null(context, obj):
+            return []
+        elif isinstance(obj, dict):
+            if any(k in obj for k in context.get_keys(SET)):
+                return self._to_list_nodes(context, term, context.get_set(obj))
+            if any(k in obj for k in context.get_keys(LIST)):
+                obj = context.get_list(obj)
+        return [self._expand_nested_list(obj if isinstance(obj, list) else [obj])]
 
     @classmethod
     def _expand_nested_list(cls, obj_nodes: list[Any]) -> dict[str, list[Any]]:
