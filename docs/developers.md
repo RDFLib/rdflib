@@ -378,9 +378,9 @@ cause and trigger a fresh run if a pull request is waiting for the check. If a
 branch adopts a merge queue, add a `merge_group` trigger and run the same
 required jobs on it. See [GitHub's required-check troubleshooting guide][required-checks].
 
-After changing the base branch of a pull request, push a new commit or close
-and reopen the pull request to start CI for the new target. In the pull
-request's **Checks** tab, confirm that a fresh `Validate` run reports `CI passed`.
+Editing a pull request, including changing its base branch, starts a new
+`Validate` run. After changing the base branch, confirm that the new run reports
+`CI passed` in the pull request's **Checks** tab before merging.
 
 ### Registering `CI passed` for auto-merge
 
