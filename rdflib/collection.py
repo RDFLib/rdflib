@@ -131,7 +131,8 @@ class Collection:
     def __getitem__(self, key: int) -> Node:
         """TODO"""
         c = self._get_container(key)
-        if c:
+        # Negative indices are not supported, and past the last item is rdf:nil.
+        if key >= 0 and c is not None and c != RDF.nil:
             v = self.graph.value(c, RDF.first)
             if v:
                 return v
@@ -143,7 +144,8 @@ class Collection:
     def __setitem__(self, key: int, value: Node) -> None:
         """TODO"""
         c = self._get_container(key)
-        if c:
+        # Negative indices are not supported, and past the last item is rdf:nil.
+        if key >= 0 and c is not None and c != RDF.nil:
             self.graph.set((c, RDF.first, value))
         else:
             raise IndexError(key)

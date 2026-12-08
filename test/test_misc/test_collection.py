@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from rdflib import BNode, Graph, Literal, URIRef
+from rdflib import RDF, BNode, Graph, Literal, URIRef
 from rdflib.collection import Collection
 
 
@@ -39,6 +39,80 @@ def test_scenario() -> None:
     c.clear()
 
     assert len(c) == 0
+
+
+@pytest.mark.parametrize("index", [-1, -2, 2, 3])
+def test_getitem_out_of_range_raises_index_error(index: int) -> None:
+    g = Graph()
+    c = Collection(g, BNode(), [Literal("a"), Literal("b")])
+
+    with pytest.raises(IndexError):
+        c[index]
+
+
+@pytest.mark.parametrize("index", [-1, -2, 2, 3])
+def test_setitem_out_of_range_raises_index_error(index: int) -> None:
+    g = Graph()
+    c = Collection(g, BNode(), [Literal("a"), Literal("b")])
+    triples = set(g)
+
+    with pytest.raises(IndexError):
+        c[index] = Literal("z")
+
+    assert set(g) == triples
+    assert list(c) == [Literal("a"), Literal("b")]
+
+
+def test_setitem_past_end_leaves_other_lists_unchanged() -> None:
+    g = Graph()
+    c1 = Collection(g, BNode(), [Literal("a"), Literal("b")])
+    c2 = Collection(g, BNode(), [Literal("c")])
+
+    with pytest.raises(IndexError):
+        c1[2] = Literal("z")
+
+    assert (RDF.nil, None, None) not in g
+    assert list(c1) == [Literal("a"), Literal("b")]
+    assert list(c2) == [Literal("c")]
+
+
+@pytest.mark.parametrize("index", [-1, -2, 2, 3])
+def test_delitem_out_of_range_raises_index_error(index: int) -> None:
+    g = Graph()
+    c = Collection(g, BNode(), [Literal("a"), Literal("b")])
+    triples = set(g)
+
+    with pytest.raises(IndexError):
+        del c[index]
+
+    assert set(g) == triples
+
+
+def test_empty_list_item_access_raises_index_error() -> None:
+    g = Graph()
+    c = Collection(g, RDF.nil)
+
+    with pytest.raises(IndexError):
+        c[0]
+    with pytest.raises(IndexError):
+        c[0] = Literal("z")
+
+    assert set(g) == set()
+
+
+def test_in_range_item_access() -> None:
+    g = Graph()
+    c = Collection(g, BNode(), [Literal("a"), Literal("b"), Literal("c")])
+
+    assert [c[0], c[1], c[2]] == [Literal("a"), Literal("b"), Literal("c")]
+
+    c[0] = Literal("x")
+    c[2] = Literal("z")
+    assert list(c) == [Literal("x"), Literal("b"), Literal("z")]
+
+    del c[2]
+    assert list(c) == [Literal("x"), Literal("b")]
+    assert len(g) == 4
 
 
 def test_empty_list() -> None:
