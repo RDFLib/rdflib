@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from rdflib import RDFS, Graph, Literal, URIRef, Variable
@@ -40,6 +42,17 @@ def get_aggregates_tests():
 )
 def test_aggregates(checker, agg_func, first, second) -> None:
     checker(agg_func, first, second)
+
+
+def test_avg_with_non_numeric_value_is_unbound() -> None:
+    """A non-numeric value makes AVG an error: the group's average is unbound."""
+    query = """
+    SELECT ?x (AVG(?v) AS ?avg) {
+      VALUES (?x ?v) { ("a" 1) ("a" "n/a") ("a" 3) ("b" 1) ("b" UNDEF) ("b" 2) }
+    } GROUP BY ?x ORDER BY ?x
+    """
+    results = list(Graph().query(query))
+    assert results == [(Literal("a"), None), (Literal("b"), Literal(Decimal("1.5")))]
 
 
 def test_group_by_null():

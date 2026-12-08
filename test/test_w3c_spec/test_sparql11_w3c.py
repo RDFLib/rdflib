@@ -25,9 +25,6 @@ MAPPER = URIMapper.from_mappings(
     (REMOTE_BASE_IRI, ensure_suffix(LOCAL_BASE_DIR.as_uri(), "/")),
 )
 MARK_DICT: MarksDictType = {
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg-err-01": pytest.mark.xfail(
-        reason="Error in AVG should return no binding but it does."
-    ),
     f"{REMOTE_BASE_IRI}aggregates/manifest#agg08": pytest.mark.xfail(
         reason="Accepts invalid query."
     ),
