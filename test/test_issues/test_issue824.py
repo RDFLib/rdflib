@@ -30,6 +30,17 @@ def test_sparql_query_and_update_with_non_http_base() -> None:
     assert prepared.prologue.base == URIRef("urn:ns:a")
     assert list(g.query(prepared)) == [(URIRef("urn:ns:p"), Literal("v"))]
 
+    # Relative references containing a colon in fragment/query/path must still resolve.
+    g.update('BASE <urn:ns:a> INSERT DATA { <#s:t> <urn:ns:p> "colon-frag" }')
+    assert (
+        URIRef("urn:ns:a#s:t"),
+        URIRef("urn:ns:p"),
+        Literal("colon-frag"),
+    ) in g
+    assert list(
+        g.query("BASE <urn:ns:a> SELECT ?o WHERE { <#s:t> <urn:ns:p> ?o }")
+    ) == [(Literal("colon-frag"),)]
+
 
 def test_translate_update_tag_and_http_bases() -> None:
     tag_upd = translateUpdate(
