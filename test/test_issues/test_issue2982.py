@@ -81,3 +81,36 @@ def test_eval_chained_composite_aggregate_aliases() -> None:
     assert isinstance(row, ResultRow)
     assert isinstance(row.c1, Literal) and row.c1.toPython() == 3
     assert isinstance(row.c2, Literal) and row.c2.toPython() == 6
+
+
+def test_eval_grouped_orderby_with_projection_alias_and_aggregate() -> None:
+    ex = Namespace("http://example.org/")
+    g = Graph()
+    g.add((ex.g1, ex.item, ex.a))
+    g.add((ex.g2, ex.item, ex.a))
+    g.add((ex.g2, ex.item, ex.b))
+    g.add((ex.g2, ex.item, ex.c))
+    g.add((ex.g3, ex.item, ex.a))
+    g.add((ex.g3, ex.item, ex.b))
+
+    query = """
+    PREFIX : <http://example.org/>
+    SELECT ?g (COUNT(?x) AS ?c)
+    WHERE {
+        ?g :item ?x .
+    }
+    GROUP BY ?g
+    ORDER BY DESC(?c + COUNT(?x))
+    """
+    rows = list(g.query(query))
+    assert len(rows) == 3
+    actual: list[tuple[object, object]] = []
+    for row in rows:
+        assert isinstance(row, ResultRow)
+        assert isinstance(row.c, Literal)
+        actual.append((row.g, row.c.toPython()))
+    assert actual == [
+        (ex.g2, 3),
+        (ex.g3, 2),
+        (ex.g1, 1),
+    ]
