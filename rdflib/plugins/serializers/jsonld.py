@@ -51,8 +51,8 @@ from rdflib.namespace import RDF, XSD
 from rdflib.serializer import Serializer
 from rdflib.term import BNode, IdentifiedNode, Identifier, Literal, URIRef
 
-from ..shared.jsonld.context import UNDEF, Context, Term
-from ..shared.jsonld.keys import CONTEXT, GRAPH, ID, LANG, LIST, SET, VOCAB
+from ..shared.jsonld.context import UNDEF, Context, Defined, Term
+from ..shared.jsonld.keys import CONTEXT, GRAPH, ID, JSON, LANG, LIST, SET, VOCAB
 from ..shared.jsonld.util import _HAS_ORJSON, json, number_datatype, orjson
 
 __all__ = ["JsonLDSerializer", "from_rdf"]
@@ -215,6 +215,9 @@ class Converter:
         self._list_cells: Optional[set[Identifier]] = None
         # Subjects given a node object during a single graph conversion.
         self._written_nodes: Optional[set[Identifier]] = None
+        # Term for an empty list, by context and property IRI; built on
+        # first use. Keyed by the context object, which it keeps alive.
+        self._empty_list_index: dict[Context, dict[str, Term]] = {}
 
     def convert(self, graph: Graph):
         if graph.context_aware:
@@ -391,32 +394,25 @@ class Converter:
             language = o.language
             term = context.find_term(str(p), datatype, language=language)
         else:
-            term = self._find_node_term(p, None)
-            if graph.value(o, RDF.first) is not None:
-                # find_term ranks terms differently for LIST: it can return an
-                # @list term, and it skips @set terms. That choice applies only
-                # to a chain that can be written as @list. Walk the chain only
-                # when the choice differs, or when the term coerces to @vocab,
-                # which a list object under it would apply to its members. So
-                # explicitly written cells do not rescan their suffixes.
-                list_term = self._find_node_term(p, LIST)
-                if list_term is not None and (
-                    list_term is not term or list_term.type == VOCAB
-                ):
-                    collection = self.to_collection(graph, o)
-                    if collection is not None:
-                        term = self._find_list_term(graph, p, list_term, collection)
-                        # An @list container term holds one list: its value
-                        # is the list. Only a list is written under its key,
-                        # so a key already present holds one. A further list
-                        # goes under a plain term, or under the IRI or compact
-                        # IRI, as a list object.
-                        if (
-                            term is not None
-                            and LIST in term.container
-                            and term.name in s_node
-                        ):
-                            term = self._find_plain_term(p)
+            term = self._find_node_term(p)
+            if o == RDF.nil or graph.value(o, RDF.first) is not None:
+                # A well-formed list, the empty one included, is written as a
+                # list object (JSON-LD 1.1 API, 8.4 step 6.4), under the term
+                # chosen for its members.
+                collection = self.to_collection(graph, o)
+                if collection is not None:
+                    term = self._find_list_term(graph, p, collection)
+                    # An @list container term holds one list: its value
+                    # is the list. Only a list is written under its key,
+                    # so a key already present holds one. A further list
+                    # goes under a plain term, or under the IRI or compact
+                    # IRI, as a list object.
+                    if (
+                        term is not None
+                        and LIST in term.container
+                        and term.name in s_node
+                    ):
+                        term = self._find_plain_term(p)
 
         node = None
         use_set = not context.active
@@ -429,8 +425,9 @@ class Converter:
                 # chosen for its members.
                 if collection is None:
                     node = self.type_coerce(o, term.type)
-            # type error: "Identifier" has no attribute "language"
-            elif term.language and o.language == term.language:  # type: ignore[attr-defined]
+            elif (
+                isinstance(o, Literal) and term.language and o.language == term.language
+            ):
                 node = str(o)
             # type error: Right operand of "and" is never evaluated
             elif (
@@ -517,19 +514,10 @@ class Converter:
         else:
             obj[key] = value
 
-    def _find_node_term(self, p: IdentifiedNode, container: Optional[str]):
+    def _find_node_term(self, p: IdentifiedNode) -> Optional[Term]:
         """Return the context term for `p` with a node object, or None."""
-        if container == LIST:
-            # Term selection tries the @list container, typed @id and then
-            # untyped, before any term without it (JSON-LD 1.1 API, 6.2, 4.4).
-            for coercion in (ID, UNDEF):
-                term = self.context.find_term(str(p), coercion, LIST)
-                if term is not None and LIST in term.container:
-                    return term
         for coercion in (ID, VOCAB, UNDEF):
-            # type error: Argument 2 to "find_term" of "Context" has incompatible type "object"; expected "Union[str, Defined, None]"
-            # type error: Argument 3 to "find_term" of "Context" has incompatible type "Optional[str]"; expected "Union[Defined, str]"
-            term = self.context.find_term(str(p), coercion, container)  # type: ignore[arg-type]
+            term = self.context.find_term(str(p), coercion)
             if term:
                 return term
         return None
@@ -548,35 +536,77 @@ class Converter:
         return None
 
     def _find_list_term(
-        self,
-        graph: Graph,
-        p: IdentifiedNode,
-        list_term: Term,
-        members: list[_ObjectType],
+        self, graph: Graph, p: IdentifiedNode, members: list[_ObjectType]
     ) -> Optional[Term]:
         """Return the context term for `p` to write a list of `members` under.
 
-        `list_term` is the term `_find_node_term` ranks first for the `@list`
-        container: an `@list` term coercing to `@id`, then one without a
-        type, then by coercion, `@id`, `@vocab`, then none, with or without
-        `@list`. A term that coerces to `@id` or `@vocab` fits a list
-        of node references only: a literal member written under it would be
-        read back as an IRI. A nested list keeps the list off such a term
-        too: under `@vocab` its own literal members would take the coercion,
-        and under `@id` it would be written as a reference to explicit cells.
-        Any other list takes an `@list` term without a type, else a plain
-        term, else none, so that it is written under the property IRI.
+        This is Term Selection (JSON-LD 1.1 API, 4.4) for a list object, with
+        the preferences IRI Compaction (6.2, step 4) gives it: the `@list`
+        container, then none; in each, a term with the type all members
+        share, then a term without a type. Node references share `@id`. A
+        literal or a nested list leaves no common type: under `@id` a nested
+        list would be written as a reference to explicit cells. An empty list
+        fits a term of any type (`@any`).
+
+        Where no term fits, a list of node references takes a term typed
+        `@vocab`, which reads it back the same, and any list takes a plain
+        term (see `_find_plain_term`); else it goes under the property IRI.
         """
-        if not list_term.type or all(
+        if not members:
+            term = self._empty_list_terms().get(str(p))
+            return term if term is not None else self._find_plain_term(p)
+        common: str | Defined = UNDEF
+        if all(
             isinstance(member, URIRef)
             or (isinstance(member, BNode) and graph.value(member, RDF.first) is None)
             for member in members
         ):
-            return list_term
-        term = self.context.find_term(str(p), UNDEF, LIST)
-        if term is not None and LIST in term.container:
-            return term
+            common = ID
+        values = dict.fromkeys((common, UNDEF))
+        candidates: list[tuple[str | Defined, str | Defined]] = [
+            (c, v) for c in (LIST, UNDEF) for v in values
+        ]
+        if common == ID:
+            candidates += [(LIST, VOCAB), (UNDEF, VOCAB)]
+        for container, value in candidates:
+            term = self.context.find_term(str(p), value, container)
+            # find_term falls back to other terms; take only an exact match.
+            if (
+                term is not None
+                and (term.type or term.language) == value
+                and term.container == ({LIST} if container else set())
+            ):
+                return term
         return self._find_plain_term(p)
+
+    def _empty_list_terms(self) -> dict[str, Term]:
+        """Return the term for an empty list, by property IRI.
+
+        Any type fits an empty list (`@any`), so this is the first term with
+        `@list`, else without a container; like the inverse context (4.3),
+        the shortest name, then the least. A JSON literal term would read
+        the list as JSON. The index is built once for each context.
+        """
+        index = self._empty_list_index.get(self.context)
+        if index is None:
+
+            def rank(term: Term) -> tuple[bool, int, str]:
+                return LIST not in term.container, len(term.name), term.name
+
+            index = {}
+            for term in self.context.terms.values():
+                if (
+                    term.id is None
+                    or term.reverse
+                    or term.type == JSON
+                    or term.container not in ({LIST}, set())
+                ):
+                    continue
+                best = index.get(term.id)
+                if best is None or rank(term) < rank(best):
+                    index[term.id] = term
+            self._empty_list_index[self.context] = index
+        return index
 
     def type_coerce(self, o: Identifier, coerce_type: str):
         if coerce_type == ID:

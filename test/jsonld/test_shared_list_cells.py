@@ -451,7 +451,7 @@ def test_shared_tail_list_serialization_has_linear_traversal_work(length):
 def test_shared_head_list_with_coerced_references_has_linear_traversal_work(
     length, context
 ):
-    """Explicit references must not probe every otherwise valid list suffix."""
+    """A shared list head does not make traversal of its suffix quadratic."""
     g = _long_shared_tail_graph(length)
     head = g.value(NS.s1, NS.p)
     assert isinstance(head, BNode)
@@ -461,13 +461,14 @@ def test_shared_head_list_with_coerced_references_has_linear_traversal_work(
     with patch.object(g, "predicate_objects", wraps=g.predicate_objects) as traversal:
         data = g.serialize(format="json-ld", context=context)
 
-    # Each cell is emitted explicitly, so rescanning successful suffixes would
-    # make traversal quadratic even though no @list value is written.
+    # Only the shared head is emitted explicitly. The rest of the chain is a
+    # well-formed list, written as a list object under rdf:rest whatever the
+    # terms (JSON-LD 1.1 API, 8.4 step 6.4); pyld does the same.
     assert traversal.call_count <= 10 * length
     g2 = Graph().parse(data=data, format="json-ld")
     assert len(g2) == len(g)
     assert isomorphic(g, g2)
-    assert _non_empty_lists(data) == []
+    assert _non_empty_lists(data) == [list(range(1, length))]
 
 
 @pytest.mark.parametrize("length", [50, 100, 200])
