@@ -4,7 +4,9 @@ Object to RDF Conversion (JSON-LD 1.1 Processing Algorithms and API, section
 boolean into ``true`` or ``false`` (step 9); a number with a non-zero
 fractional part or an absolute value of 10^21 or more, or any number under
 ``xsd:double``, into an ``xsd:double`` (step 10); and any other number into an
-``xsd:integer`` (step 11).
+``xsd:integer`` (step 11). A double is written in the canonical form of section
+8.6, such as ``2.5E0``, with the mantissa rounded to 15 digits after the
+decimal point.
 
 The parser built the literal from the Python value instead, so the value did
 not follow the datatype: ``1`` under ``xsd:float`` was a literal ``"1"^^xsd:float``
@@ -78,6 +80,58 @@ TYPED_NATIVE_VALUES = [
         True, XSD.boolean, f'"true"^^<{XSD.boolean}>', bool, id="true-as-boolean"
     ),
     pytest.param("1", XSD.float, f'"1"^^<{XSD.float}>', float, id="string-as-float"),
+    # Under a datatype whose value is not a double, the canonical form of the
+    # double shows (section 8.6).
+    pytest.param(
+        1.5, XSD.string, f'"1.5E0"^^<{XSD.string}>', str, id="double-as-string"
+    ),
+    pytest.param(
+        0.1, XSD.string, f'"1.0E-1"^^<{XSD.string}>', str, id="small-double-as-string"
+    ),
+    pytest.param(
+        123456.789,
+        XSD.string,
+        f'"1.23456789E5"^^<{XSD.string}>',
+        str,
+        id="large-double-as-string",
+    ),
+    pytest.param(
+        -2.5e-7, XSD.string, f'"-2.5E-7"^^<{XSD.string}>', str, id="negative-double"
+    ),
+    pytest.param(
+        2.5, UNIT, f'"2.5E0"^^<{UNIT}>', type(None), id="double-as-unknown-datatype"
+    ),
+    # W3C toRdf/0035: an ill-typed integer, whose value is None.
+    pytest.param(
+        9.9,
+        XSD.integer,
+        f'"9.9E0"^^<{XSD.integer}>',
+        type(None),
+        id="double-as-integer",
+    ),
+    # The mantissa is rounded to 15 digits after the decimal point.
+    pytest.param(
+        0.1 + 0.2,
+        XSD.string,
+        f'"3.0E-1"^^<{XSD.string}>',
+        str,
+        id="rounded-double-as-string",
+    ),
+    pytest.param(
+        0.1 + 0.2,
+        XSD.double,
+        f'"3.0E-1"^^<{XSD.double}>',
+        float,
+        id="rounded-double-as-double",
+    ),
+    # Rounded to 15 digits, the largest double is beyond the range of a double.
+    pytest.param(
+        1.7976931348623157e308,
+        XSD.string,
+        f'"1.797693134862316E308"^^<{XSD.string}>',
+        str,
+        id="largest-double-as-string",
+    ),
 ]
 
 
@@ -166,6 +220,27 @@ def test_a_number_of_10_to_the_21_or_more_is_written_as_a_double_under_any_datat
 
     parsed = _object(_parse(doc))
 
-    assert parsed.datatype == XSD.integer
+    assert parsed == _from_ntriples(f'"1.0E21"^^<{XSD.integer}>')
     assert parsed.ill_typed
-    assert float(parsed) == 1e21
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        pytest.param(5.3, '"5.3E0"', id="double"),  # W3C toRdf/0022
+        pytest.param(0.1 + 0.2, '"3.0E-1"', id="rounded"),
+        pytest.param(1e21, '"1.0E21"', id="large"),
+    ],
+)
+def test_a_double_without_a_datatype_is_the_literal_it_is_with_xsd_double(
+    value: float, expected: str
+) -> None:
+    """JSON-LD gives a number the same triple with or without ``xsd:double``."""
+    untyped = _object(_parse({"@id": str(NS.s), str(NS.p): value}))
+    typed = _object(
+        _parse(
+            {"@id": str(NS.s), str(NS.p): {"@value": value, "@type": str(XSD.double)}}
+        )
+    )
+
+    assert untyped == typed == _from_ntriples(f"{expected}^^<{XSD.double}>")
