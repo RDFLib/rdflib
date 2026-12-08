@@ -43,7 +43,14 @@ import rdflib.parser
 from rdflib.graph import Dataset, Graph
 from rdflib.namespace import RDF, XSD
 from rdflib.parser import InputSource, URLInputSource
-from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef
+from rdflib.term import (
+    BNode,
+    IdentifiedNode,
+    Literal,
+    Node,
+    URIRef,
+    _is_valid_langtag,
+)
 
 from ..shared.jsonld.context import UNDEF, Context, Term
 from ..shared.jsonld.keys import (
@@ -94,6 +101,20 @@ def _number_literal(value: int | float) -> Literal:
         # An integer beyond the range of a double, which a JavaScript reader
         # would also read as infinity.
         return Literal(math.inf if value > 0 else -math.inf, datatype=XSD.double)
+
+
+def _lang_literal(value: Any, lang: str | None) -> Literal | None:
+    """Return the literal for a string and its language, or `None` to drop it.
+
+    A value with a language tag that is not well-formed gives no triple, per
+    https://www.w3.org/TR/json-ld11-api/#object-to-rdf-conversion step 7.
+    """
+    if lang and not _is_valid_langtag(lang):
+        warnings.warn(
+            f"Ignoring a JSON-LD value with the ill-formed language tag {lang!r}"
+        )
+        return None
+    return Literal(value, lang=lang)
 
 
 class _ContextAwareGraph(Graph):
@@ -624,10 +645,7 @@ class Parser:
             if value is None:
                 # type error: Return value expected
                 return  # type: ignore[return-value]
-            if lang and " " in lang:
-                # type error: Return value expected
-                return  # type: ignore[return-value]
-            return Literal(value, lang=lang)
+            return _lang_literal(value, lang)
 
         if isinstance(node, dict):
             node_list = context.get_list(node)
@@ -662,7 +680,7 @@ class Parser:
                     lang = term.language
                 else:
                     lang = context.language
-                return Literal(node, lang=lang)
+                return _lang_literal(node, lang)
 
         lang = context.get_language(node)
         datatype = not lang and context.get_type(node) or None
@@ -677,10 +695,7 @@ class Parser:
             if value is None:
                 return None
             if lang:
-                if " " in lang:
-                    # type error: Return value expected
-                    return  # type: ignore[return-value]
-                return Literal(value, lang=lang)
+                return _lang_literal(value, lang)
             elif datatype:
                 return Literal(value, datatype=context.expand(datatype))
             elif isinstance(value, (int, float)) and not isinstance(value, bool):
