@@ -484,6 +484,85 @@ def test_to_dict_keeps_whether_a_term_is_a_prefix(
     assert Context({"ex": definition}).to_dict() == {"ex": definition}
 
 
+_PREFIX_NODE = {
+    "@id": "compact-iris:are-considered",
+    "property": "@prefix does not require a gen-delim",
+}
+
+
+@pytest.mark.parametrize(
+    ("test", "expected_node"),
+    [
+        ("p005", _PREFIX_NODE),
+        ("p006", _PREFIX_NODE),
+        ("p007", {"@id": "foo:bar/a", "foo:bar/b": "c"}),
+    ],
+)
+def test_the_serializer_uses_a_prefix_wherever_its_iri_ends(
+    test: str, expected_node: dict[str, Any]
+) -> None:
+    """W3C JSON-LD 1.1 compaction tests tp005, tp006 and tp007.
+
+    The node is the one the test expects; the serializer does not nest it.
+    """
+    folder = Path(__file__).parent / "1.1" / "compact"
+    source = json.loads((folder / f"{test}-context.jsonld").read_text())
+    g = Graph().parse(folder / f"{test}-in.jsonld", format="json-ld")
+
+    data = json.loads(g.serialize(format="json-ld", context=source["@context"]))
+
+    assert isomorphic(Graph().parse(data=json.dumps(data), format="json-ld"), g)
+    del data["@context"]
+    assert expected_node in data.get("@graph", [data])
+
+
+@pytest.mark.parametrize(
+    ("source", "iri", "expected"),
+    [
+        # The shortest compact IRI, whichever prefix IRI is longer.
+        (
+            {"a": "http://example.org/", "b": "http://example.org/x/"},
+            "http://example.org/x/y",
+            "b:y",
+        ),
+        (
+            {"long": "http://example.org/x/", "a": "http://example.org/"},
+            "http://example.org/x/y",
+            "a:x/y",
+        ),
+        # Of two as short, the lexicographically least.
+        (
+            {
+                "b": "http://example.org/",
+                "aa": {"@id": "http://example.org/x", "@prefix": True},
+            },
+            "http://example.org/xy",
+            "aa:y",
+        ),
+    ],
+)
+def test_the_shortest_compact_iri_is_used(
+    source: dict[str, Any], iri: str, expected: str
+) -> None:
+    """IRI Compaction, section 6.2, step 7; pyld 3.3.0 gives the same."""
+    ctx = Context(source)
+
+    assert ctx.shrink_iri(iri) == ctx.to_symbol(iri) == expected
+
+
+def test_a_prefix_does_not_compact_its_own_iri() -> None:
+    """IRI Compaction, section 6.2, step 7.1; pyld 3.3.0 gives the same."""
+    ctx = Context(
+        {
+            "a": "http://example.org/",
+            "v": {"@id": "http://example.org/v#", "@prefix": True},
+        }
+    )
+
+    assert ctx.shrink_iri("http://example.org/") == "http://example.org/"
+    assert ctx.shrink_iri("http://example.org/v#") == "a:v#"
+
+
 # Mock external sources loading
 SOURCES: dict[str, dict[str, Any]] = {}
 # type error: Module "rdflib.plugins.shared.jsonld.context" does not explicitly export attribute "source_to_json"
