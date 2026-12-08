@@ -216,3 +216,28 @@ no longer used, and nothing reports it, so rename such overrides:
 
 `getQName` keeps its name. It was already deprecated in RDFLib 7 and still
 warns; use `get_pname` instead.
+
+## SPARQL solutions that bind no variable
+
+Iterating a SELECT [`Result`][rdflib.query.Result] now yields a row for a
+solution that binds no variable, as `len()`, `bool()`, `bindings` and the
+JSON and XML serializers already counted it. Such a row holds `None` for
+every variable. RDFLib 7 iterated no row for it. Queries that give such a
+solution include:
+
+- the empty group pattern, so `SELECT ?x WHERE {}` gives `(None,)`;
+- an aggregate without `GROUP BY` over no matches, such as
+  `SELECT (MAX(?o) AS ?m) WHERE { ?s <urn:p> ?o }` on a graph without
+  `<urn:p>`;
+- a pattern that is only an `OPTIONAL`, such as
+  `SELECT ?o WHERE { OPTIONAL { <urn:s> <urn:p> ?o } }`, when it does not
+  match;
+- a projected expression that raises an error, when no other variable is
+  bound.
+
+A query with no solutions still yields no rows. Examples include
+`SELECT * WHERE { FILTER(false) }` and a query with an explicit
+`GROUP BY ?s` over no matches.
+
+To retain the previous iteration behaviour, skip rows where every value
+is `None`.
