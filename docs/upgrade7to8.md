@@ -183,3 +183,22 @@ no longer used, and nothing reports it, so rename such overrides:
 
 `getQName` keeps its name. It was already deprecated in RDFLib 7 and still
 warns; use `get_pname` instead.
+
+## JSON-LD `@graph` containers
+
+The JSON-LD parser now puts each value of a term with `"@container": "@graph"`
+in its own blank-node named graph, as [JSON-LD 1.1 Processing Algorithms and
+API, expansion step 13.12](https://www.w3.org/TR/json-ld11-api/#expansion-algorithm)
+requires, and the property points at that graph. RDFLib 7 put these nodes in
+the default graph. The W3C Verifiable Credentials context declares `proof` and
+`verifiableCredential` this way.
+
+A plain [`Graph`][rdflib.graph.Graph] shows only its own triples, so it no
+longer shows the nodes under such terms. For an array value,
+`g.value(vc, proof)` on a `Graph` returned the proof node itself, such as
+`ex:pr`; it now returns the blank-node graph name, so code that looked up
+the proof's properties in the `Graph` finds none. Parse into a
+[`Dataset`][rdflib.graph.Dataset] to keep them, and use
+`Dataset.graph(name)` with the property's object to read one value's graph.
+`Dataset(default_union=True)` also shows the union of the graphs, so the
+nodes stay visible there.

@@ -299,7 +299,10 @@ class Parser:
         node: Any,
         topcontext: bool = False,
     ) -> Optional[Node]:
-        if not isinstance(node, dict) or context.get_value(node):
+        # A value object, even with a falsy @value such as 0, is not a node.
+        if not isinstance(node, dict) or any(
+            k in node for k in context.get_keys(VALUE)
+        ):
             # type error: Return value expected
             return  # type: ignore[return-value]
 
@@ -465,6 +468,21 @@ class Parser:
 
         obj_nodes = flatten(obj_nodes)
 
+        if (
+            term
+            and context.version >= 1.1
+            and GRAPH in term.container
+            and ID not in term.container
+            and INDEX not in term.container
+        ):
+            # Expansion step 13.12 makes each value a graph object. An ID keeps
+            # its nodes in their own named graph instead of the enclosing one.
+            obj_nodes = [
+                {ID: BNode().n3(), GRAPH: o}
+                for o in obj_nodes
+                if not self._expands_to_null(context, o)
+            ]
+
         if not pred_uri:
             return
 
@@ -536,9 +554,6 @@ class Parser:
                 if o is not None
             ]
 
-        elif v11 and GRAPH in term.container:
-            return [dict({GRAPH: obj})]
-
         elif v11 and ID in term.container:
             return [
                 (
@@ -587,6 +602,19 @@ class Parser:
             return obj_nodes
 
         return [obj]
+
+    @staticmethod
+    def _expands_to_null(context: Context, obj: Any) -> bool:
+        """Whether expansion turns ``obj`` into null (Expansion steps 15.3, 18)."""
+        if not isinstance(obj, dict):
+            return obj is None
+        keys = set(obj)
+        if keys & set(context.get_keys(VALUE)):
+            value = context.get_value(obj)
+            return context.get_type(obj) not in context.get_keys(JSON) and (
+                value is None or value == []
+            )
+        return bool(keys) and keys <= set(context.get_keys(LANG))
 
     @staticmethod
     def _add_type(context: Context, o: dict[str, Any], k: str) -> dict[str, Any]:

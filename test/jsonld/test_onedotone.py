@@ -75,10 +75,9 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e091-in",
     "toRdf/e129-in",
     "toRdf/e130-in",
-    # TODO: Just broken expansion...
-    "toRdf/e080-in",
-    "toRdf/e093-in",
-    "toRdf/e094-in",
+    # The nested graph object without @id stays in the enclosing graph
+    # instead of a new blank-node graph. The runner compares only the union
+    # of the triples, so it does not see this.
     "toRdf/e104-in",
     # no expandContent option?
     "toRdf/e077-in",
@@ -114,7 +113,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/li12-in",
     # cannot use property-index to add property to graph object?
     "toRdf/pi11-in",
-    "toRdf/pr25-in",
     # Investigate property issues:
     "toRdf/pr38-in",
     "toRdf/pr39-in",
