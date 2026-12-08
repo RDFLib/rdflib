@@ -749,17 +749,17 @@ class Converter:
         rejected.update(chain)
         return None
 
-    @staticmethod
     def _list_cell_entries(
-        graph: Graph, cell: Identifier
+        self, graph: Graph, cell: Identifier
     ) -> Optional[tuple[_ObjectType, _ObjectType]]:
         """Return the `rdf:first` and `rdf:rest` values of a list cell, or None.
 
         A cell has exactly one `rdf:first` and one `rdf:rest`, and nothing else
-        besides `rdf:type rdf:List` (Serialize RDF as JSON-LD Algorithm,
-        JSON-LD 1.1 Processing Algorithms and API, section 8.4). The entries
-        are tested for presence, not their values for truth: 0, "" and false
-        are members like any other.
+        besides an `@type` of `rdf:List` (Serialize RDF as JSON-LD Algorithm,
+        JSON-LD 1.1 Processing Algorithms and API, section 8.4). With
+        `use_rdf_type`, `rdf:type` is a property rather than `@type`, so a
+        typed cell is not a list cell. The entries are tested for presence,
+        not their values for truth: 0, "" and false are members like any other.
         """
         first: Optional[_ObjectType] = None
         rest: Optional[_ObjectType] = None
@@ -768,7 +768,7 @@ class Converter:
                 first = o
             elif p == RDF.rest and rest is None:
                 rest = o
-            elif p != RDF.type or o != RDF.List:
+            elif self.use_rdf_type or p != RDF.type or o != RDF.List:
                 return None
         if first is None or rest is None:
             return None
