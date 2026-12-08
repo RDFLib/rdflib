@@ -8,6 +8,12 @@ IRI: ``"x"`` became ``<http://base.example/x>`` under ``@id`` and
 ``<http://example.org/ns/x>`` under ``@vocab``. A list with a literal member,
 or with a nested list, now goes under an ``@list`` term without a type, under
 the plain term for the property, or under the property IRI.
+
+An ``@list`` term without a type is also preferred to a term without
+``@list``, plain or coercing, for any list: JSON-LD 1.1 term selection tries
+the ``@list`` container before no container (JSON-LD 1.1 Processing
+Algorithms and API, 6.2 IRI Compaction and 4.4 Term Selection). pyld picks
+the same term for each single list here.
 """
 
 from __future__ import annotations
@@ -119,6 +125,46 @@ def test_a_list_with_a_literal_member_uses_an_untyped_list_term() -> None:
 
     assert "items" not in doc
     assert doc["list"] == ["x", 2]
+    assert isomorphic(g, g2)
+
+
+UNTYPED_LIST_TERM = {"@id": str(NS.items), "@container": "@list"}
+
+
+@pytest.mark.parametrize(
+    "other",
+    [{"@id": str(NS.items)}, {"@id": str(NS.items), "@type": "@id"}],
+    ids=["plain", "id-typed"],
+)
+@pytest.mark.parametrize(
+    ("members", "expected"),
+    [
+        (LITERALS, ["x", 2]),
+        ([NS.a, NS.b], [{"@id": str(NS.a)}, {"@id": str(NS.b)}]),
+    ],
+    ids=["literals", "iris"],
+)
+def test_a_list_uses_an_untyped_list_term_beside_a_term_without_list(
+    other: dict[str, str], members: Sequence[Node], expected: list[Any]
+) -> None:
+    g = _list_graph(members)
+
+    doc, g2 = _round_trip(g, {"list": UNTYPED_LIST_TERM, "other": other})
+
+    del doc["@context"]
+    assert doc == {"@id": str(NS.s), "list": expected}
+    assert isomorphic(g, g2)
+
+
+def test_a_list_of_node_references_prefers_an_untyped_to_a_vocab_list_term() -> None:
+    """Term selection prefers ``@vocab`` only for a value with an ``@id``."""
+    context = {**VOCAB_LIST_CONTEXT, "list": UNTYPED_LIST_TERM}
+    g = _list_graph([NS.a, NS.b])
+
+    doc, g2 = _round_trip(g, context)
+
+    assert "items" not in doc
+    assert doc["list"] == [{"@id": str(NS.a)}, {"@id": str(NS.b)}]
     assert isomorphic(g, g2)
 
 

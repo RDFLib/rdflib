@@ -519,6 +519,13 @@ class Converter:
 
     def _find_node_term(self, p: IdentifiedNode, container: Optional[str]):
         """Return the context term for `p` with a node object, or None."""
+        if container == LIST:
+            # Term selection tries the @list container, typed @id and then
+            # untyped, before any term without it (JSON-LD 1.1 API, 6.2, 4.4).
+            for coercion in (ID, UNDEF):
+                term = self.context.find_term(str(p), coercion, LIST)
+                if term is not None and LIST in term.container:
+                    return term
         for coercion in (ID, VOCAB, UNDEF):
             # type error: Argument 2 to "find_term" of "Context" has incompatible type "object"; expected "Union[str, Defined, None]"
             # type error: Argument 3 to "find_term" of "Context" has incompatible type "Optional[str]"; expected "Union[Defined, str]"
@@ -549,9 +556,10 @@ class Converter:
     ) -> Optional[Term]:
         """Return the context term for `p` to write a list of `members` under.
 
-        `list_term` is the term `find_term` ranks first for the `@list`
-        container: by coercion, `@id`, then `@vocab`, then none, and with or
-        without `@list`. A term that coerces to `@id` or `@vocab` fits a list
+        `list_term` is the term `_find_node_term` ranks first for the `@list`
+        container: an `@list` term coercing to `@id`, then one without a
+        type, then by coercion, `@id`, `@vocab`, then none, with or without
+        `@list`. A term that coerces to `@id` or `@vocab` fits a list
         of node references only: a literal member written under it would be
         read back as an IRI. A nested list keeps the list off such a term
         too: under `@vocab` its own literal members would take the coercion,
