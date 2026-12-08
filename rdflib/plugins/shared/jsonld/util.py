@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import pathlib
 import re
 from html.parser import HTMLParser
@@ -44,6 +45,23 @@ from rdflib.plugins.parsers.notation3 import join
 from rdflib.term import URIRef
 
 
+def _double(number: str) -> float:
+    """Read a JSON number with a fraction or exponent as a finite double.
+
+    JSON-LD's internal representation holds a number as a long or a (finite)
+    double, and JSON has no NaN or Infinity (RFC 8259, section 6).
+    """
+    value = float(number)
+    if not math.isfinite(value):
+        raise ValueError(f"{number} is not a JSON number that fits a double")
+    return value
+
+
+def _json_loads(text: str) -> Any:
+    # Not orjson: it reads an integer outside 64 bits as a float.
+    return json.loads(text, parse_float=_double, parse_constant=_double)
+
+
 def source_to_json(
     source: IO[bytes] | TextIO | InputSource | str | bytes | pathlib.PurePath | None,
     fragment_id: str | None = None,
@@ -80,22 +98,10 @@ def source_to_json(
                 original_string = wrapped_inner
             elif isinstance(wrapped_inner, StringIO):
                 original_string = wrapped_inner.getvalue()
-        if _HAS_ORJSON:
-            if original_string is not None:
-                json_dict = orjson.loads(original_string)
-            elif isinstance(b_stream, BytesIOWrapper):
-                # use the CharacterStream instead
-                c_stream = source.getCharacterStream()
-                json_dict = orjson.loads(c_stream.read())  # type: ignore[union-attr]
-            else:
-                # orjson assumes its in utf-8 encoding so
-                # don't bother to check the source.getEncoding()
-                json_dict = orjson.loads(b_stream.read())  # type: ignore[union-attr]
+        if original_string is not None:
+            json_dict = _json_loads(original_string)
         else:
-            if original_string is not None:
-                json_dict = json.loads(original_string)
-            else:
-                json_dict = json.load(source.getCharacterStream())  # type: ignore[arg-type]
+            json_dict = _json_loads(source.getCharacterStream().read())  # type: ignore[union-attr]
         return json_dict, html_base
 
     # TODO: conneg for JSON (fix support in rdflib's URLInputSource!)
@@ -154,35 +160,19 @@ def source_to_json(
                 html_string = TextIOWrapper(b_stream, encoding=b_encoding).read()  # type: ignore[type-var]
             html_docparser.feed(html_string)
             json_dict, html_base = html_docparser.get_json(), html_docparser.get_base()
-        elif _HAS_ORJSON:
-            html_base = None
-            if underlying_string is not None:
-                json_dict = orjson.loads(underlying_string)
-            elif (
-                (b_stream is not None and isinstance(b_stream, BytesIOWrapper))
-                or b_stream is None
-            ) and c_stream is not None:
-                # use the CharacterStream instead
-                json_dict = orjson.loads(c_stream.read())
-            else:
-                if TYPE_CHECKING:
-                    assert b_stream is not None
-                # b_stream is not None
-                json_dict = orjson.loads(b_stream.read())
         else:
             html_base = None
             if underlying_string is not None:
-                return json.loads(underlying_string)
-            if c_stream is not None:
-                use_stream = c_stream
+                json_text = underlying_string
+            elif c_stream is not None:
+                json_text = c_stream.read()
             else:
                 if TYPE_CHECKING:
                     assert b_stream is not None
-                # b_stream is not None
                 if b_encoding is None:
                     b_encoding = "utf-8"
-                use_stream = TextIOWrapper(b_stream, encoding=b_encoding)  # type: ignore[type-var]
-            json_dict = json.load(use_stream)
+                json_text = TextIOWrapper(b_stream, encoding=b_encoding).read()  # type: ignore[type-var]
+            json_dict = _json_loads(json_text)
         return json_dict, html_base
     finally:
         if b_stream is not None:
@@ -415,14 +405,7 @@ class HTMLJSONParser(HTMLParser):
                 # skip empty data elements
                 return
 
-            # Try to parse the json
-            if _HAS_ORJSON:
-                # orjson can load a unicode string
-                # if that's the only thing we have,
-                # its not worth encoding it to bytes
-                parsed = orjson.loads(data)
-            else:
-                parsed = json.loads(data)
+            parsed = _json_loads(data)
 
             # Add to the result document
             if isinstance(parsed, list):

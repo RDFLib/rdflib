@@ -740,12 +740,16 @@ class Parser:
 
     @staticmethod
     def _to_typed_json_value(value: Any) -> dict[str, str]:
+        val_string: str | None = None
         if _HAS_ORJSON:
-            val_string: str = orjson.dumps(
-                value,
-                option=orjson.OPT_SORT_KEYS | orjson.OPT_NON_STR_KEYS,
-            ).decode("utf-8")
-        else:
+            try:
+                val_string = orjson.dumps(
+                    value,
+                    option=orjson.OPT_SORT_KEYS | orjson.OPT_NON_STR_KEYS,
+                ).decode("utf-8")
+            except orjson.JSONEncodeError:
+                pass  # an integer outside 64 bits, which json writes
+        if val_string is None:
             val_string = json.dumps(
                 value, separators=(",", ":"), sort_keys=True, ensure_ascii=False
             )
