@@ -581,10 +581,22 @@ def test_invalid_remote_context():
         # W3C test toRdf/er10
         {"term": {"@id": "term:term"}},
         {"a": {"@id": "http://example.org/", "@type": "a:b"}},
+        # Terms that name each other under @vocab.
+        {"@vocab": "http://example.org/", "a": "b", "b": "a"},
+        {"@vocab": "http://example.org/", "a": "b", "b": "c", "c": "a"},
+        {"@vocab": "http://example.org/", "a": "b", "b": "c", "c": "d", "d": "a"},
+        {"@vocab": "http://example.org/", "a": {"@id": "b"}, "b": {"@id": "a"}},
+        {"@vocab": "http://example.org/", "a": {"@type": "b"}, "b": {"@id": "a"}},
+        {"ex": "http://example.org/", "a": "b", "b": "ex:c", "ex:c": "a"},
+        # A value that is the term's own name.
+        {"a": {"@reverse": "a"}},
+        {"ex": "http://example.org/", "ex:a": {"@type": "ex:a"}},
+        # A ring in one context, though "a" is also in an earlier one.
+        [{"@vocab": "http://example.org/", "a": "http://o/a"}, {"a": "c", "c": "a"}],
     ],
 )
 def test_a_cyclic_term_definition_is_a_cyclic_iri_mapping(
-    source: dict[str, Any], version: float
+    source: dict[str, Any] | list[dict[str, Any] | str | None], version: float
 ) -> None:
     """Create Term Definition, step 1; the same error as pyld's."""
     with pytest.raises(errors.JSONLDException) as exc_info:
@@ -618,6 +630,54 @@ def test_a_term_used_more_than_once_is_no_cycle(
     source: dict[str, Any], expected: dict[str, str]
 ) -> None:
     """The same term IRIs as pyld's."""
+    ctx = Context(source)
+
+    assert {name: term.id for name, term in ctx.terms.items()} == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # The IRIs pyld gives.
+        (
+            {"@vocab": "http://example.org/", "a": "b", "b": "c", "c": "d"},
+            dict.fromkeys("abc", "http://example.org/d"),
+        ),
+        (
+            {"@vocab": "http://example.org/", "a": "b", "b": "c", "c": "http://o/c"},
+            dict.fromkeys("abc", "http://o/c"),
+        ),
+        (
+            {"@vocab": "http://example.org/", "a": "b", "b": "b"},
+            dict.fromkeys("ab", "http://example.org/b"),
+        ),
+        # A keyword, directly or through an alias, is no IRI.
+        (
+            {"@vocab": "http://example.org/", "a": "b", "b": "@id"},
+            dict.fromkeys("ab", "@id"),
+        ),
+        (
+            {"@vocab": "http://example.org/", "type": "@type", "a": "b", "b": "type"},
+            dict.fromkeys(["type", "a", "b"], "@type"),
+        ),
+        # A term of an earlier context; a cycle across contexts is none.
+        (
+            [
+                {"@vocab": "http://example.org/", "b": "http://o/b"},
+                {"a": "c", "c": "b"},
+            ],
+            dict.fromkeys("abc", "http://o/b"),
+        ),
+        (
+            [{"@vocab": "http://example.org/", "b": "a"}, {"a": "c", "c": "b"}],
+            dict.fromkeys("abc", "http://example.org/a"),
+        ),
+    ],
+)
+def test_a_term_whose_value_is_another_term_has_that_terms_iri(
+    source: dict[str, Any] | list[dict[str, Any] | str | None], expected: dict[str, str]
+) -> None:
+    """IRI Expansion, step 4: the other term's definition is created first."""
     ctx = Context(source)
 
     assert {name: term.id for name, term in ctx.terms.items()} == expected

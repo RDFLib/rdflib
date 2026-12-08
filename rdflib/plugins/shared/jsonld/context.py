@@ -710,9 +710,9 @@ class Context:
                 coercion = VOCAB
             elif idref is not UNDEF:
                 # An @id equal to the term is read as the term's own name
-                # (Create Term Definition, steps 14 and 15).
+                # (Create Term Definition, steps 14 and 15); a @reverse isn't.
                 idref = self._expand_term_iri(
-                    source, name, idref, term_name=idref == name
+                    source, name, idref, term_name=not rev and idref == name
                 )
             elif ":" in name:
                 idref = self._expand_term_iri(source, name, name, term_name=True)
@@ -809,6 +809,15 @@ class Context:
                 # type error: Unsupported operand types for + ("str" and "None")
                 return self.vocab + expr if self.vocab else expr  # type: ignore[operator]
             nxt = iri
+        elif (
+            pfx
+            and not term_name
+            and expr in source
+            and (iri := self._get_source_id(source, expr)) not in (None, expr)
+        ):
+            # A value that is a term of the context being read has that term's
+            # IRI (IRI Expansion, step 4).
+            nxt = iri
         elif pfx and expr:
             # A term's own name takes the IRI of any term before its ":"
             # (Create Term Definition, step 15); a value only that of a prefix.
@@ -831,7 +840,16 @@ class Context:
             nxt = iri + nxt
         else:
             nxt = self._get_source_id(source, nxt) or nxt
-            if ":" not in nxt and self.vocab:
+            # A keyword, or another term of this or an earlier context, is
+            # expanded in turn (IRI Expansion, steps 1, 4 and 5).
+            if (
+                ":" not in nxt
+                and self.vocab
+                and (
+                    nxt == expr
+                    or not (nxt in source or nxt in self.terms or nxt in NODE_KEYS)
+                )
+            ):
                 return self.vocab + nxt
 
         return self._rec_expand(source, nxt, expr)
