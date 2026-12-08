@@ -108,6 +108,7 @@ RESPONSE_TABLE_FORMAT_MIMETYPE_MAP = {
     "csv": ["text/csv"],
     "tsv": ["text/tab-separated-values"],
     "jelly": ["application/x-jelly-sparql"],
+    "jellys": ["application/x-jelly-sparql"],
 }
 
 

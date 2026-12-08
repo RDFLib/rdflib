@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from collections import Counter
 from io import BytesIO
 from pathlib import Path
 
 import pytest
 
 import rdflib.plugin
-from rdflib import XSD, Dataset, Graph, Literal, URIRef
+from rdflib import XSD, BNode, Dataset, Graph, Literal, URIRef
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, ConjunctiveGraph
 from rdflib.parser import Parser
 from rdflib.serializer import Serializer
@@ -87,10 +88,20 @@ def test_graph_roundtrip(graph: Graph) -> None:
     GraphHelper.assert_isomorphic(graph, parsed)
 
 
+def _bnode_named_graphs(dataset: Dataset) -> Counter[frozenset]:
+    """Graphs named by blank nodes, which `assert_cgraph_isomorphic` skips."""
+    return Counter(
+        frozenset(graph)
+        for graph in dataset.graphs()
+        if isinstance(graph.identifier, BNode)
+    )
+
+
 def test_dataset_roundtrip(dataset: Dataset) -> None:
     data = dataset.serialize(format="jelly", encoding="utf-8")
     parsed = Dataset().parse(data=data, format="jelly")
     GraphHelper.assert_cgraph_isomorphic(dataset, parsed, exclude_bnodes=True)
+    assert _bnode_named_graphs(parsed) == _bnode_named_graphs(dataset)
     assert len(parsed.graph(DATASET_DEFAULT_GRAPH_ID)) == len(
         dataset.graph(DATASET_DEFAULT_GRAPH_ID)
     )
@@ -199,6 +210,7 @@ def test_conjunctive_graph(dataset: Dataset) -> None:
     data = graph.serialize(format="jelly", encoding="utf-8")
     parsed = Dataset().parse(data=data, format="jelly")
     GraphHelper.assert_cgraph_isomorphic(dataset, parsed, exclude_bnodes=True)
+    assert _bnode_named_graphs(parsed) == _bnode_named_graphs(dataset)
     assert len(parsed.graph(URIRef(f"{EG}g0"))) == 3
 
 

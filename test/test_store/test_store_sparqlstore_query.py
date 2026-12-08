@@ -178,3 +178,28 @@ def test_query_jelly(function_httpmock: ServedBaseHTTPServerMock) -> None:
     assert construct_result.type == "CONSTRUCT"
     assert construct_result.graph is not None
     GraphHelper.assert_isomorphic(expected_graph, construct_result.graph)
+
+
+def test_query_jellys(function_httpmock: ServedBaseHTTPServerMock) -> None:
+    """With returnFormat="jellys", the store asks for Jelly-SPARQL only."""
+    graph = Graph().parse(
+        format="turtle",
+        data="""
+        @prefix egdc: <http://example.com/> .
+        egdc:s0 egdc:p0 egdc:o0 .
+        """,
+    )
+    body = graph.query("SELECT * { ?s ?p ?o }").serialize(format="jelly")
+    assert body is not None
+    function_httpmock.responses[MethodName.GET].append(
+        MockHTTPResponse(
+            200, "OK", body, {"Content-Type": ["application/x-jelly-sparql"]}
+        )
+    )
+
+    store = SPARQLStore(f"{function_httpmock.url}/query", returnFormat="jellys")
+    result = Graph(store).query("SELECT * { ?s ?p ?o }")
+    assert result.type == "SELECT"
+    assert len(result) == 1
+    request = function_httpmock.requests[MethodName.GET].pop()
+    assert request.headers["Accept"] == "application/x-jelly-sparql"

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from io import BytesIO, StringIO
 from pathlib import Path
 
@@ -80,18 +79,8 @@ def test_select_roundtrip(
     assert parsed.type == "SELECT"
     assert parsed.vars == select_result.vars
     assert len(parsed) == 6
-    rows = [_without_bnodes(row) for row in parsed.bindings]
-    assert rows == [_without_bnodes(row) for row in select_result.bindings]
+    assert _comparable_rows(parsed) == _comparable_rows(select_result)
     assert all(Variable("unbound") not in row for row in parsed.bindings)
-
-
-def _without_bnodes(
-    row: Mapping[Variable, Identifier],
-) -> dict[Variable, Identifier]:
-    return {
-        var: BNode("b") if isinstance(value, BNode) else value
-        for var, value in row.items()
-    }
 
 
 @pytest.mark.parametrize("answer", [True, False])
@@ -141,19 +130,25 @@ def _w3c_result_params():
         yield pytest.param(path, id=f"{path.relative_to(TEST_DATA_DIR).as_posix()}")
 
 
-def _comparable(value: Identifier | None) -> object:
+def _comparable_rows(result: Result) -> list[list[object]]:
     """
-    Make a value comparable as an RDF term: language tags are compared without
-    case (as in RDF 1.2, and rdflib's Literal). Blank nodes get new labels in a
-    roundtrip.
+    Make the rows of a result comparable: blank nodes get new labels in a
+    roundtrip, so they are renamed in order of appearance. Language tags are
+    compared without case (as in RDF 1.2, and rdflib's Literal).
     """
-    if isinstance(value, BNode):
-        return BNode("b")
-    if isinstance(value, Literal):
-        language = value.language
-        if language is not None:
-            return ("lang", str(value), language.lower())
-    return value
+    assert result.vars is not None
+    labels: dict[BNode, BNode] = {}
+
+    def comparable(value: Identifier | None) -> object:
+        if isinstance(value, BNode):
+            return labels.setdefault(value, BNode(f"b{len(labels)}"))
+        if isinstance(value, Literal) and value.language is not None:
+            return ("lang", str(value), value.language.lower())
+        return value
+
+    return [
+        [comparable(row.get(var)) for var in result.vars] for row in result.bindings
+    ]
 
 
 @pytest.mark.parametrize("path", list(_w3c_result_params()))
@@ -178,13 +173,7 @@ def test_w3c_results_roundtrip(path: Path) -> None:
         assert parsed.askAnswer == expected.askAnswer
         return
     assert parsed.vars == expected.vars
-    assert expected.vars is not None
-    assert [
-        [_comparable(row.get(var)) for var in expected.vars] for row in parsed.bindings
-    ] == [
-        [_comparable(row.get(var)) for var in expected.vars]
-        for row in expected.bindings
-    ]
+    assert _comparable_rows(parsed) == _comparable_rows(expected)
 
 
 def test_w3c_result_files_found() -> None:
