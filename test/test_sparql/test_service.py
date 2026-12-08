@@ -1326,6 +1326,10 @@ def test_service_values_with_local_bnode_in_service_pattern(
                     "s": {"type": "bnode", "value": "remote_b0"},
                     "type": {"type": "uri", "value": "http://example.org/Class"},
                 },
+                {
+                    "s": {"type": "bnode", "value": "local_b0"},
+                    "type": {"type": "uri", "value": "http://example.org/Class"},
+                },
             ]
         },
     }
@@ -1345,6 +1349,77 @@ def test_service_values_with_local_bnode_in_service_pattern(
     assert "_:" not in sent_query
     assert "UNDEF" in sent_query
     prepareQuery(sent_query)
+
+
+def test_service_values_with_plain_and_xsd_string_literal(
+    function_httpmock: ServedBaseHTTPServerMock,
+) -> None:
+    # RDF 1.1 plain string literals and xsd:string literals represent the same term,
+    # so a remote endpoint returning xsd:string for a local plain literal must match.
+    graph = Graph()
+    graph.add((URIRef("http://example.org/item"), RDFS.label, Literal("x")))
+
+    query = f"""
+    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+    SELECT ?s ?label ?tag WHERE {{
+        ?s rdfs:label ?label .
+        SERVICE <{function_httpmock.url}> {{
+            ?s rdfs:label ?label ;
+               rdfs:comment ?tag .
+        }}
+    }}
+    """
+    response_payload = {
+        "head": {"vars": ["s", "label", "tag"]},
+        "results": {
+            "bindings": [
+                {
+                    "s": {"type": "uri", "value": "http://example.org/item"},
+                    "label": {
+                        "type": "literal",
+                        "value": "x",
+                        "datatype": str(XSD.string),
+                    },
+                    "tag": {"type": "literal", "value": "matched"},
+                },
+                {
+                    "s": {"type": "uri", "value": "http://example.org/item"},
+                    "label": {
+                        "type": "literal",
+                        "value": "y",
+                        "datatype": str(XSD.string),
+                    },
+                    "tag": {"type": "literal", "value": "wrong-value"},
+                },
+                {
+                    "s": {"type": "uri", "value": "http://example.org/item"},
+                    "label": {
+                        "type": "literal",
+                        "value": "x",
+                        "xml:lang": "en",
+                    },
+                    "tag": {"type": "literal", "value": "wrong-lang"},
+                },
+            ]
+        },
+    }
+    function_httpmock.responses[MethodName.GET].append(
+        MockHTTPResponse(
+            200,
+            "OK",
+            json.dumps(response_payload).encode("utf-8"),
+            {"Content-Type": ["application/sparql-results+json"]},
+        )
+    )
+
+    bindings = graph.query(query).bindings
+    assert bindings == [
+        {
+            Variable("s"): URIRef("http://example.org/item"),
+            Variable("label"): Literal("x"),
+            Variable("tag"): Literal("matched"),
+        }
+    ]
 
 
 if __name__ == "__main__":

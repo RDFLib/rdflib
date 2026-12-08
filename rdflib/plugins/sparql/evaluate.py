@@ -32,6 +32,7 @@ from pyparsing import ParseException, ParseResults
 
 from rdflib import __version__
 from rdflib.graph import Graph
+from rdflib.namespace import XSD
 from rdflib.plugins.sparql import CUSTOM_EVALS, parser
 from rdflib.plugins.sparql.aggregates import Aggregator
 from rdflib.plugins.sparql.algebra import traverse
@@ -500,6 +501,21 @@ def _serviceQueryPrologue(prologue: Prologue, parse: ParseResults) -> str:
     return "".join(declarations)
 
 
+def _same_service_term(a: Identifier, b: Identifier) -> bool:
+    """Return True if two RDF terms match under RDF 1.1 / SPARQL term equality."""
+    if a == b:
+        return True
+    if isinstance(a, Literal) and isinstance(b, Literal):
+        return (
+            a.language is None
+            and b.language is None
+            and a.datatype in (None, XSD.string)
+            and b.datatype in (None, XSD.string)
+            and str(a) == str(b)
+        )
+    return False
+
+
 def _yieldBindingsFromServiceCallResult(
     ctx: QueryContext, r: dict[str, dict[str, str]], variables: list[str]
 ) -> Generator[FrozenBindings, None, None]:
@@ -529,7 +545,8 @@ def _yieldBindingsFromServiceCallResult(
                 raise ValueError(f"invalid type {var_type!r} for variable {var!r}")
             existing = ctx.get(var_obj)
             if existing is not None and (
-                isinstance(existing, BNode) or res_dict[var_obj] != existing
+                isinstance(existing, BNode)
+                or not _same_service_term(res_dict[var_obj], existing)
             ):
                 return
     yield FrozenBindings(ctx, res_dict)
