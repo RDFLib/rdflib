@@ -794,12 +794,16 @@ class Context:
         Returns:
             a dictionary representation of the context.
         """
-        r: dict[str, _TermSerialization] = {v: k for (k, v) in self._prefixes.items()}
-        r.update({term.name: self._term_dict(term) for term in self._lookup.values()})
+        r: dict[str, _TermSerialization] = {}
         if self.base:
             r[BASE] = self.base
+        if self.vocab is not None:
+            r[VOCAB] = self.vocab
         if self.language:
             r[LANG] = self.language
+        # From terms, not _lookup: that index keeps one term per IRI and
+        # container key, and can hold a redefined term's old definition.
+        r.update({name: self._term_dict(term) for name, term in self.terms.items()})
         return r
 
 
