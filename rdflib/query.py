@@ -195,19 +195,21 @@ class _ReRaisingIterator(
     def __init__(self, iterator: Iterator[Mapping[Variable, Identifier]]) -> None:
         self._iterator = iterator
         self._exception: BaseException | None = None
+        self._traceback: types.TracebackType | None = None
 
     def __iter__(self) -> _ReRaisingIterator:
         return self
 
     def __next__(self) -> Mapping[Variable, Identifier]:
         if self._exception is not None:
-            raise self._exception
+            raise self._exception.with_traceback(self._traceback)
         try:
             return next(self._iterator)
         except StopIteration:
             raise
         except BaseException as exc:
             self._exception = exc
+            self._traceback = exc.__traceback__
             raise
 
 
@@ -390,23 +392,32 @@ class Result:
             yield self.askAnswer  # type: ignore[misc]
         elif self.type == "SELECT":
             # this iterates over ResultRows of variable bindings
-
-            if self._genbindings is not None:
-                for b in self._bindings:
-                    if b:  # don't add a result row in case of empty binding {}
-                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
-                for b in self._genbindings:
-                    if b:  # don't add a result row in case of empty binding {}
-                        self._bindings.append(b)
-                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
-                self._genbindings = None
-            else:
-                for b in self._bindings:
-                    if b:  # don't add a result row in case of empty binding {}
-                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+            idx = 0
+            while idx < len(self._bindings):
+                b = self._bindings[idx]
+                idx += 1
+                if b:  # don't add a result row in case of empty binding {}
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+            while self._genbindings is not None:
+                try:
+                    b = next(self._genbindings)
+                except StopIteration:
+                    self._genbindings = None
+                    break
+                if b:  # don't add a result row in case of empty binding {}
+                    self._bindings.append(b)
+                    idx += 1
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+            # If another consumer (e.g. len(result)) drained _genbindings while
+            # this iterator was paused, yield any remaining cached bindings.
+            while idx < len(self._bindings):
+                b = self._bindings[idx]
+                idx += 1
+                if b:
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
 
     def __getattr__(self, name: str) -> Any:
         if self.type in ("CONSTRUCT", "DESCRIBE") and self.graph is not None:

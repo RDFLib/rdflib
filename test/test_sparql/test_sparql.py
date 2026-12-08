@@ -1255,3 +1255,27 @@ def test_issue_1524_partial_result_type_error_propagates() -> None:
         len(result)
 
     assert result._bindings == [{Variable("x"): Literal(1)}]
+
+
+def test_issue_1524_len_during_paused_iteration() -> None:
+    """Calling len(result) while an iterator is paused after reading cached rows succeeds."""
+
+    def gen() -> Any:
+        yield {Variable("x"): Literal(1)}
+        yield {Variable("x"): Literal(2)}
+        yield {Variable("x"): Literal(3)}
+
+    result = Result("SELECT")
+    result.vars = [Variable("x")]
+    result.bindings = gen()
+
+    # Preview one row and populate _bindings[0] while _genbindings stays open.
+    first_iter = iter(result)
+    assert next(first_iter) == (Literal(1),)
+
+    # Start a second iterator so it yields the cached row, then drain via len(result).
+    second_iter = iter(result)
+    assert next(second_iter) == (Literal(1),)
+    assert len(result) == 3
+    assert list(second_iter) == [(Literal(2),), (Literal(3),)]
+    assert list(first_iter) == [(Literal(2),), (Literal(3),)]
