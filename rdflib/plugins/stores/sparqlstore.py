@@ -338,34 +338,46 @@ class SPARQLStore(SPARQLConnector, Store):
         nts = self.node_to_sparql
         query = "%s { %s %s %s }" % (verb, nts(s), nts(p), nts(o))
 
-        # The ORDER BY is necessary
-        if (
-            hasattr(context, LIMIT)
-            or hasattr(context, OFFSET)
-            or hasattr(context, ORDERBY)
-        ):
-            var = None
-            if isinstance(s, Variable):
-                var = s
-            elif isinstance(p, Variable):
-                var = p
-            elif isinstance(o, Variable):
-                var = o
-            elif hasattr(context, ORDERBY) and isinstance(
-                getattr(context, ORDERBY), Variable
+        if vars:
+            # The ORDER BY is necessary
+            if (
+                hasattr(context, LIMIT)
+                or hasattr(context, OFFSET)
+                or hasattr(context, ORDERBY)
             ):
-                var = getattr(context, ORDERBY)
-            # type error: Item "None" of "Optional[Variable]" has no attribute "n3"
-            query = query + " %s %s" % (ORDERBY, var.n3())  # type: ignore[union-attr]
+                var = None
+                if isinstance(s, Variable):
+                    var = s
+                elif isinstance(p, Variable):
+                    var = p
+                elif isinstance(o, Variable):
+                    var = o
+                elif hasattr(context, ORDERBY) and isinstance(
+                    getattr(context, ORDERBY), Variable
+                ):
+                    var = getattr(context, ORDERBY)
+                if var is not None:
+                    query = query + " %s %s" % (ORDERBY, var.n3())
 
-        try:
-            query = query + " LIMIT %s" % int(getattr(context, LIMIT))
-        except (ValueError, TypeError, AttributeError):
-            pass
-        try:
-            query = query + " OFFSET %s" % int(getattr(context, OFFSET))
-        except (ValueError, TypeError, AttributeError):
-            pass
+            try:
+                query = query + " LIMIT %s" % int(getattr(context, LIMIT))
+            except (ValueError, TypeError, AttributeError):
+                pass
+            try:
+                query = query + " OFFSET %s" % int(getattr(context, OFFSET))
+            except (ValueError, TypeError, AttributeError):
+                pass
+        else:
+            try:
+                if int(getattr(context, LIMIT)) <= 0:
+                    return
+            except (ValueError, TypeError, AttributeError):
+                pass
+            try:
+                if int(getattr(context, OFFSET)) > 0:
+                    return
+            except (ValueError, TypeError, AttributeError):
+                pass
 
         result = self._query(
             query,

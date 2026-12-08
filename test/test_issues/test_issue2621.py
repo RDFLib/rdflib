@@ -41,6 +41,17 @@ def test_sparqlstore_triples_with_falsy_literal(falsy: Literal) -> None:
     assert list(g.triples((EX.a, EX.b, falsy))) == [(EX.a, EX.b, falsy)]
     assert list(g.triples((None, EX.b, falsy))) == [(EX.a, EX.b, falsy)]
 
+    # Paged lookups with LIMIT / OFFSET on fully bound patterns must not crash.
+    g.LIMIT = 10  # type: ignore[attr-defined]
+    assert list(g.triples((EX.a, EX.b, falsy))) == [(EX.a, EX.b, falsy)]
+    g.OFFSET = 0  # type: ignore[attr-defined]
+    assert list(g.triples((EX.a, EX.b, falsy))) == [(EX.a, EX.b, falsy)]
+    g.OFFSET = 1  # type: ignore[attr-defined]
+    assert list(g.triples((EX.a, EX.b, falsy))) == []
+    del g.OFFSET  # type: ignore[attr-defined]
+    g.LIMIT = 0  # type: ignore[attr-defined]
+    assert list(g.triples((EX.a, EX.b, falsy))) == []
+
 
 @pytest.mark.parametrize("falsy", FALSY_LITERALS)
 def test_sparqlstore_contexts_with_falsy_literal(falsy: Literal) -> None:
