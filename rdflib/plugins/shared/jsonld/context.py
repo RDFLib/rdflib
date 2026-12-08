@@ -128,6 +128,8 @@ class Context:
         self._alias: dict[str, list[str]] = {}
         self._lookup: dict[tuple[str, Any, Defined | str, bool], Term] = {}
         self._prefixes: dict[str, str] = {}
+        # Whether _lookup and _prefixes are built from the current terms.
+        self._indexed = False
         self.active = False
         self.parent: Context | None = None
         self.propagate = True
@@ -179,8 +181,6 @@ class Context:
         ctx.doc_base = self.doc_base
         ctx._alias = {k: l[:] for k, l in self._alias.items()}  # noqa: E741
         ctx.terms = self.terms.copy()
-        ctx._lookup = self._lookup.copy()
-        ctx._prefixes = self._prefixes.copy()
         ctx._context_cache = self._context_cache
         ctx.load(source, override_protected=override_protected)
         return ctx
@@ -323,18 +323,26 @@ class Context:
         )
 
         self.terms[name] = term
+        # A redefined term can hide or uncover another one, so the index is
+        # built again when it is next needed (by the serializer only).
+        self._indexed = False
 
-        container_key: Defined | str
-        for container_key in (LIST, LANG, SET):  # , INDEX, ID, GRAPH):
-            if container_key in container_set:
-                break
-        else:
-            container_key = UNDEF
-
-        self._lookup[(idref, coercion or language, container_key, reverse)] = term
-
-        if term.prefix is True:
-            self._prefixes[idref] = name
+    def _index(self) -> None:
+        """Build _lookup and _prefixes from the terms if they have changed."""
+        if self._indexed:
+            return
+        self._lookup = {}
+        self._prefixes = {}
+        # Of several terms that fit the same values, compaction takes the
+        # shortest, then the lexicographically least one, whatever their order
+        # in the context (Inverse Context Creation, JSON-LD 1.1 Processing
+        # Algorithms and API, section 4.3, step 3; for prefixes, IRI
+        # Compaction, section 6.2.2, step 7.3).
+        for term in sorted(self.terms.values(), key=lambda t: (len(t.name), t.name)):
+            self._lookup.setdefault(_lookup_key(term), term)
+            if term.prefix is True and term.id is not None:
+                self._prefixes.setdefault(term.id, term.name)
+        self._indexed = True
 
     def find_term(
         self,
@@ -344,6 +352,7 @@ class Context:
         language: str | None = None,
         reverse: bool = False,
     ):
+        self._index()
         lu = self._lookup
 
         if coercion is None:
@@ -422,6 +431,7 @@ class Context:
 
     def shrink_iri(self, iri: str) -> str:
         ns, name = split_iri(str(iri))
+        self._index()
         pfx = self._prefixes.get(ns)
         if pfx:
             compact = f"{pfx}:{name}"
@@ -802,9 +812,21 @@ class Context:
         if self.language:
             r[LANG] = self.language
         # From terms, not _lookup: that index keeps one term per IRI and
-        # container key, and can hold a redefined term's old definition.
+        # container key.
         r.update({name: self._term_dict(term) for name, term in self.terms.items()})
         return r
+
+
+def _lookup_key(term: Term) -> tuple[str, Any, Defined | str, bool]:
+    """Return the key of `term` in `Context._lookup`, which `find_term` uses."""
+    container_key: Defined | str
+    for container_key in (LIST, LANG, SET):  # , INDEX, ID, GRAPH):
+        if container_key in term.container:
+            break
+    else:
+        container_key = UNDEF
+    # type error: Incompatible return value type (got "tuple[str | None, ...]")
+    return (term.id, term.type or term.language, container_key, term.reverse)  # type: ignore[return-value]
 
 
 class Term(NamedTuple):
