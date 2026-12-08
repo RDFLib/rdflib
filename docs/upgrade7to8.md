@@ -49,6 +49,32 @@ XPath's `op:numeric-multiply` and `op:numeric-divide` define it and as `+` and
 `DATATYPE()`, `sameTerm()`, `DISTINCT` and joins on such computed values change
 accordingly.
 
+## JSON-LD value datatypes
+
+The JSON-LD parser expands the `@type` of a value object as JSON-LD 1.1
+requires ([JSON-LD 1.1 Processing Algorithms and API,
+§5.1.2](https://www.w3.org/TR/json-ld11-api/#expansion-algorithm), steps
+13.4.4.4 and 15.5), as other JSON-LD processors such as pyld do:
+
+- Without `@vocab`, a relative `@type` is resolved against the base IRI, which
+  `Graph.parse` takes from the source, else the current directory. So
+  `{"@value": "1", "@type": "Integer"}` in a local document without `@vocab`
+  gives the datatype `<file:///.../Integer>`, where RDFLib 7 gave the plain
+  literal `"1"`, or the integer 1 for `{"@value": 1, "@type": "Integer"}`.
+- A `@type` that has the form of a keyword but isn't one, such as `"@foo"`, is
+  ignored, so the value is read as if it had no `@type`. RDFLib 7 gave the
+  literal the datatype `URIRef('')`.
+- A `@type` that is not an IRI once expanded raises
+  `JSONLDException("invalid typed value")`. Examples are a keyword other than
+  `@json`, such as `{"@value": "v", "@type": "@id"}`, a blank node identifier
+  such as `"_:b"`, an array of IRIs, and a relative IRI when there is neither
+  `@vocab` nor a base IRI. RDFLib 7 read such a value as a literal without a
+  datatype, or with the keyword appended to `@vocab`, the blank node
+  identifier or the array as its datatype.
+
+To avoid these changes, remove `@type`, or give it as an IRI, a compact
+IRI, or a term that expands to one.
+
 ## Infinite and NaN doubles
 
 A [`Literal`][rdflib.term.Literal] made from an infinite or NaN float, or
