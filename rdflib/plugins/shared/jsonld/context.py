@@ -51,7 +51,7 @@ from .keys import (
     VERSION,
     VOCAB,
 )
-from .util import norm_url, source_to_json, split_iri
+from .util import _SCHEME, norm_url, source_to_json, split_iri
 
 NODE_KEYS = {GRAPH, ID, INCLUDED, JSON, LIST, NEST, NONE, REV, SET, TYPE, VALUE, LANG}
 
@@ -101,6 +101,7 @@ _ExpandedTermDict = TypedDict(
         "@container": _ContainerType,
         "@language": str | None,
         "@reverse": str,
+        "@prefix": bool,
     },
     total=False,
 )
@@ -108,6 +109,33 @@ _ExpandedTermDict = TypedDict(
 #: Anything that is a valid JSON-LD term definition.
 #: See https://www.w3.org/TR/json-ld11/#context-definitions (§9.15)
 _TermSerialization: TypeAlias = _ExpandedTermDict | str | None
+
+
+def _may_be_prefix(name: str) -> bool:
+    """Whether a term with this name may be the prefix of a compact IRI.
+
+    Only a term without ":" and "/" may (JSON-LD 1.1 Processing Algorithms and
+    API, Create Term Definition, step 14.2.5). With a "/" before its first
+    ":", a value such as "/a/:b" is a relative IRI reference, not a compact IRI.
+    This is about values: a term's own name, such as "/a/:b" without an @id,
+    takes the IRI of the term before its first ":" whatever that term is
+    (step 15).
+    """
+    return ":" not in name and "/" not in name
+
+
+def _is_simple_prefix(name: str, iri: Any) -> bool:
+    """Whether a simple term definition (a string) makes the term a prefix.
+
+    Only if its IRI ends with a gen-delim or is a blank node identifier (Create
+    Term Definition, step 14.2.5). An expanded term definition is a prefix only
+    with "@prefix": true (step 25).
+    """
+    return (
+        _may_be_prefix(name)
+        and isinstance(iri, str)
+        and (iri.endswith(URI_GEN_DELIMS) or iri.startswith("_:"))
+    )
 
 
 class Context:
@@ -289,8 +317,8 @@ class Context:
         protected: bool = False,
         override_protected: bool = False,
     ):
-        if self.version < 1.1 or prefix is None:
-            prefix = isinstance(idref, str) and idref.endswith(URI_GEN_DELIMS)
+        if prefix is None:
+            prefix = _is_simple_prefix(name, idref)
 
         if not self._accept_term(name):
             return
@@ -411,8 +439,19 @@ class Context:
 
         if pfx is not None:
             ns = self.terms.get(pfx)
-            if ns and ns.prefix and ns.id:
+            # JSON-LD 1.0 expands a compact IRI with any term (IRI Expansion,
+            # step 4.4); JSON-LD 1.1 only with a prefix (step 6.4).
+            if (
+                ns
+                and ns.id
+                and (ns.prefix or self.version < 1.1 and _may_be_prefix(pfx))
+            ):
                 return ns.id + local
+            if use_vocab and self.vocab and not _SCHEME.match(term_curie_or_iri):
+                # Neither a compact IRI nor an absolute IRI, such as "/a/:b":
+                # like a term, it is relative to the vocabulary mapping (IRI
+                # Expansion, step 7).
+                return self.vocab + term_curie_or_iri
         elif is_term and use_vocab:
             if self.vocab:
                 return self.vocab + term_curie_or_iri
@@ -667,9 +706,11 @@ class Context:
                 idref = str(RDF.type)
                 coercion = VOCAB
             elif idref is not UNDEF:
-                idref = self._rec_expand(source, idref)
+                # An @id equal to the term is read as the term's own name
+                # (Create Term Definition, steps 14 and 15).
+                idref = self._rec_expand(source, idref, term_name=idref == name)
             elif ":" in name:
-                idref = self._rec_expand(source, name)
+                idref = self._rec_expand(source, name, term_name=True)
             elif self.vocab:
                 idref = self.vocab + name
 
@@ -684,7 +725,8 @@ class Context:
                 dfn.get(LANG, UNDEF),
                 bool(rev),
                 context,
-                dfn.get(PREFIX),
+                # @prefix is a JSON-LD 1.1 feature (step 25).
+                self.version >= 1.1 and dfn.get(PREFIX) is True,
                 protected=protected,
                 override_protected=override_protected,
             )
@@ -692,7 +734,7 @@ class Context:
             if isinstance(dfn, str):
                 if not self._accept_term(dfn):
                     return
-                idref = self._rec_expand(source, dfn)
+                idref = self._rec_expand(source, dfn, term_name=dfn == name)
             # type error: Argument 2 to "add_term" of "Context" has incompatible type "Optional[str]"; expected "str"
             self.add_term(
                 name,
@@ -710,7 +752,11 @@ class Context:
                     v.remove(name)
 
     def _rec_expand(
-        self, source: dict[str, Any], expr: str | None, prev: str | None = None
+        self,
+        source: dict[str, Any],
+        expr: str | None,
+        prev: str | None = None,
+        term_name: bool = False,
     ) -> str | None:
         if expr == prev or expr in NODE_KEYS:
             return expr
@@ -718,20 +764,38 @@ class Context:
         nxt: str | None
         # type error: Argument 1 to "_prep_expand" of "Context" has incompatible type "Optional[str]"; expected "str"
         is_term, pfx, nxt = self._prep_expand(expr)  # type: ignore[arg-type]
-        if pfx:
-            iri = self._get_source_id(source, pfx)
+        if pfx == "_":
+            # A blank node identifier (IRI Expansion, step 6.2).
+            return expr
+        if pfx and not term_name and not _may_be_prefix(pfx):
+            # Not a compact IRI: like a term, a value such as "/a/:b" is
+            # relative to the vocabulary mapping (IRI Expansion, steps 5 and 7).
+            # type error: Argument 2 to "_get_source_id" of "Context" has incompatible type "Optional[str]"; expected "str"
+            iri = self._get_source_id(source, expr)  # type: ignore[arg-type]
             if iri is None:
-                if pfx + ":" == self.vocab:
+                # type error: Unsupported operand types for + ("str" and "None")
+                return self.vocab + expr if self.vocab else expr  # type: ignore[operator]
+            nxt = iri
+        elif pfx and expr:
+            # A term's own name takes the IRI of any term before its ":"
+            # (Create Term Definition, step 15); a value only that of a prefix.
+            iri = (
+                self._get_source_id(source, pfx)
+                if term_name
+                else self._get_prefix_iri(source, pfx)
+            )
+            if iri is None:
+                if (
+                    term_name
+                    or pfx + ":" == self.vocab
+                    or not self.vocab
+                    or _SCHEME.match(expr)
+                ):
                     return expr
-                else:
-                    term = self.terms.get(pfx)
-                    if term:
-                        iri = term.id
-
-            if iri is None:
-                nxt = expr
-            else:
-                nxt = iri + nxt
+                # Neither a compact IRI nor an absolute IRI, such as "1a:b"
+                # (IRI Expansion, step 7).
+                return self.vocab + expr
+            nxt = iri + nxt
         else:
             nxt = self._get_source_id(source, nxt) or nxt
             if ":" not in nxt and self.vocab:
@@ -747,6 +811,25 @@ class Context:
             return False, pfx, local
         else:
             return False, None, expr
+
+    def _get_prefix_iri(self, source: dict[str, Any], pfx: str) -> str | None:
+        """The IRI of the term pfx if it is a prefix (IRI Expansion, step 6.4).
+
+        The term is defined either in the context being read or before it.
+        """
+        if self.version < 1.1:
+            # JSON-LD 1.0 expands a compact IRI with any term (step 4.4).
+            return self._get_source_id(source, pfx)
+        if pfx not in source:
+            term = self.terms.get(pfx)
+            return term.id if term and term.prefix else None
+        dfn = source[pfx]
+        if isinstance(dfn, str):
+            iri = self._rec_expand(source, dfn, term_name=dfn == pfx)
+            return iri if _is_simple_prefix(pfx, iri) else None
+        if isinstance(dfn, dict) and dfn.get(PREFIX) is True:
+            return dfn.get(ID)
+        return None
 
     def _get_source_id(self, source: dict[str, Any], key: str) -> str | None:
         # .. from source dict or if already defined
@@ -781,7 +864,11 @@ class Context:
             tdict["@reverse"] = term.id
         else:
             tdict["@id"] = term.id
-        if tdict.keys() == {"@id"} and "@id" in tdict:
+        # A simple term definition would change whether the term is a prefix.
+        simple_prefix = _is_simple_prefix(term.name, term.id)
+        if term.prefix and not simple_prefix:
+            tdict["@prefix"] = True
+        if tdict.keys() == {"@id"} and "@id" in tdict and term.prefix == simple_prefix:
             # Return a simplified representation if the term only has an ID
             return tdict["@id"]
         return tdict
