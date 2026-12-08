@@ -3,7 +3,8 @@ A ``null`` value under a term with ``"@container": "@list"`` is dropped.
 
 JSON-LD 1.1 expansion ignores a key whose value expands to ``null`` (step
 13.10) before it turns the value into a list (step 13.11), so ``"p": null``
-gives no triple. The parser read it as an empty list, ``rdf:nil``. An empty
+gives no triple, and neither does a value object whose ``@value`` is
+``null``. The parser read both as an empty list, ``rdf:nil``. An empty
 array, or an array of nulls only, is still the empty list.
 """
 
@@ -32,8 +33,13 @@ def _parse(key: str, value: Any) -> Graph:
 
 
 @pytest.mark.parametrize("key", ["list", "idList"])
-def test_a_null_under_a_list_term_gives_no_triple(key: str) -> None:
-    assert len(_parse(key, None)) == 0
+@pytest.mark.parametrize(
+    "value",
+    [None, {"@value": None}, {"@value": None, "@language": "en"}],
+    ids=["null", "null-value", "null-language-value"],
+)
+def test_a_null_under_a_list_term_gives_no_triple(key: str, value: Any) -> None:
+    assert len(_parse(key, value)) == 0
 
 
 @pytest.mark.parametrize("value", [[], [None]], ids=["empty", "only-null"])
