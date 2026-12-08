@@ -660,3 +660,105 @@ def test_property_scoped_context_overrides_protected_term() -> None:
     type_scoped = ctx.get_context_for_type({"@type": "Foo"})
     assert type_scoped is not None
     assert type_scoped.expand("bar") == "http://ignored.org/bar"
+
+
+_VOCAB = {"@vocab": "http://example.org/vocab/"}
+_XSD = {"xsd": "http://www.w3.org/2001/XMLSchema#"}
+
+
+@pytest.mark.parametrize(
+    ("source", "type_", "expected"),
+    [
+        ({}, "@id", "@id"),
+        ({}, "@vocab", "@vocab"),
+        ({}, "@json", "@json"),
+        ({}, "@none", "@none"),
+        ({}, "http://example.org/T", "http://example.org/T"),
+        ({}, "ex:T", "ex:T"),
+        (_XSD, "xsd:integer", str(XSD.integer)),
+        (_VOCAB, "T", "http://example.org/vocab/T"),
+        (_VOCAB, "@", "http://example.org/vocab/@"),
+        (_VOCAB, "", "http://example.org/vocab/"),
+    ],
+)
+def test_type_mapping(source: dict[str, Any], type_: str, expected: str) -> None:
+    """
+    A term definition's @type is one of four keywords or expands to an IRI,
+    see https://www.w3.org/TR/json-ld11-api/#create-term-definition step 14.
+    """
+    term = {"@id": "http://example.org/p", "@type": type_}
+    assert Context({**source, "p": term}).terms["p"].type == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "type_"),
+    [
+        ({}, "T"),
+        ({}, "rel/T"),
+        ({}, "#T"),
+        ({}, "_:b"),
+        ({}, "@foo"),
+        (_VOCAB, "@foo"),
+        (_VOCAB, "@type"),
+        (_VOCAB, "@graph"),
+        (_VOCAB, "_:b"),
+        ({}, ""),
+        ({}, 5),
+        ({}, False),
+        ({}, []),
+    ],
+)
+def test_invalid_type_mapping(source: dict[str, Any], type_: Any) -> None:
+    """
+    A term definition whose @type is not one of four keywords and does not
+    expand to an IRI is an error, see
+    https://www.w3.org/TR/json-ld11-api/#create-term-definition step 14.
+    """
+    term = {"@id": "http://example.org/p", "@type": type_}
+    with pytest.raises(errors.JSONLDException) as exc_info:
+        Context({**source, "p": term})
+    assert exc_info.value is errors.INVALID_TYPE_MAPPING
+
+
+def test_invalid_type_mapping_in_document() -> None:
+    """The parser raises the error instead of reading the value as a string."""
+    doc = {
+        "@context": {"p": {"@id": "http://example.org/p", "@type": "T"}},
+        "@id": "http://example.org/s",
+        "p": "v",
+    }
+    with pytest.raises(errors.JSONLDException) as exc_info:
+        Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert exc_info.value is errors.INVALID_TYPE_MAPPING
+
+
+@pytest.mark.parametrize(
+    ("name", "iri"),
+    [
+        ("ex:a", "http://example.org/a"),
+        ("http://example.org/b/", "http://example.org/b/"),
+        ("a/b", "http://example.org/a/b"),
+    ],
+)
+@pytest.mark.parametrize("prefix", [True, False])
+def test_prefix_flag_on_term_with_colon_or_slash(
+    name: str, iri: str, prefix: bool
+) -> None:
+    """
+    A term whose name has a ":" or "/" cannot have @prefix, see
+    https://www.w3.org/TR/json-ld11-api/#create-term-definition step 27.1.
+    The @id is the IRI the name expands to, so the term is valid without
+    @prefix (step 16.2.4.2).
+    """
+    term: dict[str, Any] = {"@id": iri}
+    source = {"@vocab": "http://example.org/", "ex": "http://example.org/", name: term}
+    assert Context(source).terms[name].id == iri
+    term["@prefix"] = prefix
+    with pytest.raises(errors.JSONLDException) as exc_info:
+        Context(source)
+    assert exc_info.value is errors.INVALID_TERM_DEFINITION
+
+
+def test_prefix_flag_on_term_without_colon_or_slash() -> None:
+    ctx = Context({"ex": {"@id": "http://example.org/a", "@prefix": True}})
+    assert ctx.expand("ex:b") == "http://example.org/ab"

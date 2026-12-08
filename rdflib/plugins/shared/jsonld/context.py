@@ -25,6 +25,8 @@ from rdflib.namespace import RDF
 from .errors import (
     INVALID_CONTEXT_ENTRY,
     INVALID_REMOTE_CONTEXT,
+    INVALID_TERM_DEFINITION,
+    INVALID_TYPE_MAPPING,
     RECURSIVE_CONTEXT_INCLUSION,
 )
 from .keys import (
@@ -51,9 +53,12 @@ from .keys import (
     VERSION,
     VOCAB,
 )
-from .util import norm_url, source_to_json, split_iri
+from .util import _SCHEME, norm_url, source_to_json, split_iri
 
 NODE_KEYS = {GRAPH, ID, INCLUDED, JSON, LIST, NEST, NONE, REV, SET, TYPE, VALUE, LANG}
+
+# The keywords a term definition's @type may be (Create Term Definition, 14.4).
+_TYPE_KEYWORDS = (ID, JSON, NONE, VOCAB)
 
 
 # Following PEP 484, we define the UNDEF as an Enum member
@@ -659,8 +664,17 @@ class Context:
             protected = dfn.get(PROTECTED, protected)
 
             coercion = dfn.get(TYPE, UNDEF)
-            if coercion and coercion not in (ID, TYPE, VOCAB):
+            if coercion not in (UNDEF, None, *_TYPE_KEYWORDS):
+                # Create Term Definition, step 14: any other type must expand
+                # to an IRI. A keyword-shaped one expands to null (IRI
+                # Expansion, step 2), not to an IRI relative to @vocab.
+                if not isinstance(coercion, str) or re.fullmatch(
+                    "@[A-Za-z]+", coercion
+                ):
+                    raise INVALID_TYPE_MAPPING
                 coercion = self._rec_expand(source, coercion)
+                if coercion not in _TYPE_KEYWORDS and not _SCHEME.match(coercion or ""):
+                    raise INVALID_TYPE_MAPPING
 
             idref = rev or dfn.get(ID, UNDEF)
             if idref == TYPE:
@@ -672,6 +686,10 @@ class Context:
                 idref = self._rec_expand(source, name)
             elif self.vocab:
                 idref = self.vocab + name
+
+            # Create Term Definition, step 27.1
+            if PREFIX in dfn and (":" in name or "/" in name):
+                raise INVALID_TERM_DEFINITION
 
             context = dfn.get(CONTEXT, UNDEF)
 

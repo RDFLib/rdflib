@@ -183,3 +183,24 @@ no longer used, and nothing reports it, so rename such overrides:
 
 `getQName` keeps its name. It was already deprecated in RDFLib 7 and still
 warns; use `get_pname` instead.
+
+## Invalid JSON-LD term definitions
+
+The JSON-LD parser and serializer, and `Context`, raise `JSONLDException`
+for two kinds of term definition in a context that JSON-LD 1.1 does not allow
+([JSON-LD 1.1 Processing Algorithms and API,
+§4.2.2](https://www.w3.org/TR/json-ld11-api/#create-term-definition)), as
+other JSON-LD processors such as pyld do. RDFLib 7 accepted them.
+
+- "invalid type mapping" (step 14): an `@type` that is not a string, or is not
+  `@id`, `@json`, `@none` or `@vocab` and does not expand to an IRI. Examples
+  are `"@type": "x"` without `@vocab`, a blank node identifier such as
+  `"_:b"`, and another keyword such as `"@type"`. RDFLib 7 read the values of
+  such a term as strings or with a broken datatype. `"@type": null` is still
+  accepted.
+- "invalid term definition" (step 27.1): `@prefix` on a term whose name
+  contains `:` or `/`, such as `"ex:a"`. RDFLib 7 used such a term as a
+  prefix.
+
+To load such a context, give `@type` as an IRI or a compact IRI, or remove
+`@prefix` from the term.
