@@ -52,7 +52,17 @@ from rdflib.serializer import Serializer
 from rdflib.term import BNode, IdentifiedNode, Identifier, Literal, URIRef
 
 from ..shared.jsonld.context import UNDEF, Context, Defined, Term
-from ..shared.jsonld.keys import CONTEXT, GRAPH, ID, JSON, LANG, LIST, SET, VOCAB
+from ..shared.jsonld.keys import (
+    CONTEXT,
+    GRAPH,
+    ID,
+    JSON,
+    LANG,
+    LIST,
+    NONE,
+    SET,
+    VOCAB,
+)
 from ..shared.jsonld.util import _HAS_ORJSON, json, number_datatype, orjson
 
 __all__ = ["JsonLDSerializer", "from_rdf"]
@@ -441,6 +451,12 @@ class Converter:
                 node = []
                 for v in collection:
                     member = self.type_coerce(v, term.type)
+                    if (
+                        isinstance(v, Literal)
+                        and term.language
+                        and v.language == term.language
+                    ):
+                        member = str(v)
                     if member is None:
                         member = self.to_raw_value(graph, s, v, nodemap)
                     node.append(member)
@@ -555,15 +571,9 @@ class Converter:
         if not members:
             term = self._empty_list_terms().get(str(p))
             return term if term is not None else self._find_plain_term(p)
-        common: str | Defined = UNDEF
-        if all(
-            isinstance(member, URIRef)
-            or (isinstance(member, BNode) and graph.value(member, RDF.first) is None)
-            for member in members
-        ):
-            common = ID
+        common = self._common_type_or_language(graph, members)
         values = dict.fromkeys((common, UNDEF))
-        candidates: list[tuple[str | Defined, str | Defined]] = [
+        candidates: list[tuple[str | Defined, str | Defined | None]] = [
             (c, v) for c in (LIST, UNDEF) for v in values
         ]
         if common == ID:
@@ -607,6 +617,52 @@ class Converter:
                     index[term.id] = term
             self._empty_list_index[self.context] = index
         return index
+
+    @staticmethod
+    def _common_type_or_language(
+        graph: Graph, members: list[_ObjectType]
+    ) -> str | Defined | None:
+        """Return the type or language that all `members` share, as the key
+        `Context.find_term` takes, or UNDEF if they share none.
+
+        This is step 4.7 of IRI Compaction (JSON-LD 1.1 API, 6.2): a node
+        reference has the type `@id`, a literal its datatype, or else its
+        language, or else none (`@null`, the key None). Only a literal can
+        conflict with the common language. A nested list leaves no common
+        type or language: its own members would take the term's coercion.
+        """
+        common_type: Optional[str] = None
+        common_language: Optional[str] = None
+        for member in members:
+            item_type = item_language = NONE
+            if isinstance(member, Literal):
+                datatype = _written_datatype(member)
+                if member.language:
+                    item_language = member.language
+                elif datatype:
+                    item_type = datatype
+                else:
+                    item_language = "@null"
+            elif (
+                isinstance(member, BNode) and graph.value(member, RDF.first) is not None
+            ):
+                return UNDEF
+            else:
+                item_type = ID
+            if common_language is None:
+                common_language = item_language
+            elif item_language != common_language and isinstance(member, Literal):
+                common_language = NONE
+            if common_type is None:
+                common_type = item_type
+            elif item_type != common_type:
+                common_type = NONE
+            if common_language == NONE and common_type == NONE:
+                break
+        common = common_type if common_type != NONE else common_language
+        if common == NONE:
+            return UNDEF
+        return None if common == "@null" else common
 
     def type_coerce(self, o: Identifier, coerce_type: str):
         if coerce_type == ID:
