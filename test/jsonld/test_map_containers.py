@@ -6,12 +6,15 @@ objects, see https://github.com/RDFLib/rdflib/issues/3538.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Callable
 
 import pytest
 
-from rdflib import RDF, BNode, Dataset, Graph, Literal, Namespace
+from rdflib import RDF, XSD, BNode, Dataset, Graph, Literal, Namespace
+from rdflib.collection import Collection
+from rdflib.compare import isomorphic
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID as DEFAULT
+from rdflib.plugins.shared.jsonld.context import Context
 from rdflib.term import Node
 
 EX = Namespace("http://example.org/")
@@ -224,3 +227,134 @@ def test_language_map_none_entry_keeps_non_string_items(
     }
     g = Graph().parse(data=json.dumps(data), format="json-ld")
     assert set(g) == {(EX.s, EX.p, expected)}
+
+
+SER_NS = Namespace("http://example.org/ns/")
+
+
+def _literal(g: Graph) -> Node:
+    return Literal("a")
+
+
+def _iri(g: Graph) -> Node:
+    return SER_NS.o
+
+
+def _described_bnode(g: Graph) -> Node:
+    node = BNode()
+    g.add((node, SER_NS.q, Literal("b")))
+    return node
+
+
+def _date(g: Graph) -> Node:
+    return Literal("2020-01-01", datatype=XSD.date)
+
+
+def _english(g: Graph) -> Node:
+    return Literal("hi", lang="en")
+
+
+def _list(g: Graph) -> Node:
+    return Collection(g, BNode(), [Literal(1), Literal("a")]).uri
+
+
+def _serialize(g: Graph, term: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Serialize `g` with the term `p`, and return the data and node `s`."""
+    context = {"@version": 1.1, "p": {"@id": str(SER_NS.p), **term}}
+    data = g.serialize(format="json-ld", context=context)
+    doc = json.loads(data)
+    nodes = doc.get("@graph", [doc])
+    return data, next(n for n in nodes if n.get("@id") == str(SER_NS.s))
+
+
+@pytest.mark.parametrize(
+    ("container", "build"),
+    [
+        *(
+            (container, build)
+            for container in [
+                "@index",
+                "@id",
+                "@type",
+                "@graph",
+                ["@graph", "@set"],
+                ["@graph", "@id"],
+                ["@graph", "@index"],
+            ]
+            for build in (_iri, _described_bnode, _list)
+        ),
+        *(
+            (container, _literal)
+            for container in ["@type", ["@type", "@set"], "@graph", ["@graph", "@set"]]
+        ),
+    ],
+)
+def test_serializer_skips_map_container_term(
+    container: str | list[str], build: Callable[[Graph], Node]
+) -> None:
+    """The serializer writes no maps, so it does not choose a map container
+    term where expansion would read the value it writes differently: a node
+    or value object under ``@index``, ``@id`` or ``@type`` as that map, any
+    value under ``@graph`` alone as a graph object, and a string under
+    ``@type`` as an IRI (JSON-LD 1.1 Processing Algorithms and API, section
+    5.1.2, steps 13.8 and 13.12, and section 4.2.2, step 21.4.1). The value
+    goes under the property IRI instead.
+    """
+    g = Graph()
+    g.add((SER_NS.s, SER_NS.p, build(g)))
+    data, node = _serialize(g, {"@container": container})
+    assert "p" not in node
+    assert str(SER_NS.p) in node
+    assert isomorphic(Graph().parse(data=data, format="json-ld"), g)
+
+
+@pytest.mark.parametrize(
+    ("term", "build"),
+    [
+        ({"@container": ["@index", "@set"]}, _iri),
+        ({"@container": ["@id", "@set"]}, _literal),
+        ({"@container": ["@graph", "@index", "@set"]}, _iri),
+        ({"@container": "@index", "@type": "@id"}, _iri),
+        ({"@container": "@type", "@type": "@id"}, _described_bnode),
+        ({"@container": "@id", "@type": str(XSD.date)}, _date),
+        ({"@container": "@index", "@language": "en"}, _english),
+        ({"@container": "@index", "@language": None}, _literal),
+    ],
+)
+def test_serializer_uses_map_container_term(
+    term: dict[str, Any], build: Callable[[Graph], Node]
+) -> None:
+    """A map container term still takes a value that expansion reads back
+    the same: an array, which the serializer writes under an ``@set``
+    container, or the string it writes for an ``@id``, datatype or language
+    term."""
+    g = Graph()
+    g.add((SER_NS.s, SER_NS.p, build(g)))
+    data, node = _serialize(g, term)
+    assert "p" in node
+    assert isomorphic(Graph().parse(data=data, format="json-ld"), g)
+
+
+def test_serializer_prefers_plain_term_to_map_container_term() -> None:
+    g = Graph()
+    g.add((SER_NS.s, SER_NS.p, SER_NS.o))
+    context = {
+        "@version": 1.1,
+        "plain": {"@id": str(SER_NS.p)},
+        "indexed": {"@id": str(SER_NS.p), "@container": "@index"},
+    }
+    data = json.loads(g.serialize(format="json-ld", context=context))
+    assert data["plain"] == {"@id": str(SER_NS.o)}
+    assert "indexed" not in data
+
+
+def test_context_to_dict_keeps_plain_and_map_container_terms() -> None:
+    p = str(SER_NS.p)
+    context = Context(
+        {
+            "@version": 1.1,
+            "plain": p,
+            "indexed": {"@id": p, "@container": "@index"},
+        }
+    )
+    assert {"plain", "indexed"} <= context.to_dict().keys()
