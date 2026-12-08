@@ -204,27 +204,37 @@ class Context:
         return self
 
     def get_context_for_type(self, node: Any) -> Context | None:
+        # A node object is read without the type-scoped contexts of the node
+        # that holds it (Expansion Algorithm, JSON-LD 1.1 Processing
+        # Algorithms and API, section 5.1.2, step 7).
+        type_scoped = (self.parent if self.propagate is False else None) or self
+        context = type_scoped
         if self.version >= 1.1:
             rtype = self.get_type(node) if isinstance(node, dict) else None
             if not isinstance(rtype, list):
                 rtype = [rtype] if rtype else []
 
-            typeterm = None
-            for rt in rtype:
-                try:
-                    typeterm = self.terms.get(rt)
-                except TypeError:
-                    # extra lenience, triggers if type is set to a literal
-                    pass
-                if typeterm is not None:
-                    break
+            # The scoped context of each type that is a term applies, in
+            # lexicographical order (step 11.2). A type that is not a string,
+            # such as a literal, is skipped.
+            previous = None
+            for rt in sorted(t for t in rtype if isinstance(t, str)):
+                typeterm = type_scoped.terms.get(rt)
+                if typeterm and typeterm.context:
+                    before = context
+                    context = context._subcontext(typeterm.context, propagate=False)
+                    # The first context that does not propagate, unless it
+                    # sets @propagate to true, keeps the context before it
+                    # as the previous context (Context Processing Algorithm,
+                    # section 4.1.2, step 3).
+                    if previous is None and not context.propagate:
+                        previous = before
+            if previous is not None:
+                # The node objects inside revert to the previous context.
+                context.propagate = False
+                context.parent = previous
 
-            if typeterm and typeterm.context:
-                subcontext = self.subcontext(typeterm.context, propagate=False)
-                if subcontext:
-                    return subcontext
-
-        return self.parent if self.propagate is False else self
+        return context
 
     def get_id(self, obj: dict[str, Any]) -> Any:
         return self._get(obj, ID)

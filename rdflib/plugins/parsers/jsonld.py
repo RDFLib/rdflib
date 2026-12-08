@@ -310,8 +310,19 @@ class Parser:
             else:
                 context = Context(base=context.doc_base)
 
+        # The values of @type are read in the context before the contexts
+        # they select (Expansion Algorithm, section 5.1.2, steps 10 and
+        # 13.4.4.4).
+        type_context = (
+            context.parent if context.propagate is False else None
+        ) or context
         # type error: Incompatible types in assignment (expression has type "Optional[Context]", variable has type "Context")
         context = context.get_context_for_type(node)  # type: ignore[assignment]
+        # The @reverse map is read like a node object inside: without the
+        # type-scoped contexts that do not propagate (step 7).
+        reverse_context = (
+            context.parent if context.propagate is False else None
+        ) or context
 
         id_val = context.get_id(node)
 
@@ -342,13 +353,17 @@ class Parser:
                     self._key_to_graph(
                         dataset,
                         graph,
-                        context,
+                        reverse_context,
                         subj,
                         rkey,
                         robj,
                         reverse=True,
                         no_id=no_id,
                     )
+            elif key in context.get_keys(TYPE):
+                self._key_to_graph(
+                    dataset, graph, type_context, subj, TYPE, obj, no_id=no_id
+                )
             else:
                 self._key_to_graph(dataset, graph, context, subj, key, obj, no_id=no_id)
 
