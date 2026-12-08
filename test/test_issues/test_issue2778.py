@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 
 from rdflib import RDF, Graph, Literal, Namespace, URIRef
+from rdflib.plugins.shared.jsonld.context import Context
 from rdflib.plugins.shared.jsonld.errors import (
+    CONTEXT_OVERFLOW,
     RECURSIVE_CONTEXT_INCLUSION,
     JSONLDException,
 )
@@ -174,3 +176,94 @@ def test_true_context_cycles_still_raise(tmp_path: Path) -> None:
             data=json.dumps({"@context": imp_a_uri, "@id": "http://example.org/x"}),
             format="json-ld",
         )
+
+
+def test_repeated_acyclic_context_expansion_hits_budget(tmp_path: Path) -> None:
+    leaf_uri = _write_jsonld(
+        tmp_path / "level25.jsonld",
+        {"@context": {"@version": 1.1, "name": "http://example.org/name"}},
+    )
+    next_uri = leaf_uri
+    for level in range(24, -1, -1):
+        next_uri = _write_jsonld(
+            tmp_path / f"level{level}.jsonld",
+            {"@context": [next_uri, next_uri]},
+        )
+
+    with pytest.raises(JSONLDException, match=str(CONTEXT_OVERFLOW)):
+        Graph().parse(
+            data=json.dumps(
+                {
+                    "@context": next_uri,
+                    "@id": "http://example.org/x",
+                    "name": "ok",
+                }
+            ),
+            format="json-ld",
+        )
+
+
+def test_sibling_subcontexts_sharing_import_cache_do_not_leak_terms(
+    tmp_path: Path,
+) -> None:
+    ex = Namespace("http://example.org/")
+    _write_jsonld(
+        tmp_path / "common.jsonld",
+        {"@context": {"@version": 1.1, "shared": str(ex.shared)}},
+    )
+    ctx1_uri = _write_jsonld(
+        tmp_path / "ctx1.jsonld",
+        {
+            "@context": {
+                "@version": 1.1,
+                "@import": "common.jsonld",
+                "only_in_first": str(ex.only_in_first),
+            }
+        },
+    )
+    ctx2_uri = _write_jsonld(
+        tmp_path / "ctx2.jsonld",
+        {
+            "@context": {
+                "@version": 1.1,
+                "@import": "common.jsonld",
+                "only_in_second": str(ex.only_in_second),
+            }
+        },
+    )
+
+    root = Context(base=tmp_path.as_uri() + "/")
+    sub1 = root.subcontext(ctx1_uri)
+    sub2 = root.subcontext(ctx2_uri)
+    assert sub1._context_cache is sub2._context_cache
+    assert "only_in_first" in sub1.terms
+    assert "shared" in sub2.terms
+    assert "only_in_second" in sub2.terms
+    assert "only_in_first" not in sub2.terms
+
+    doc = {
+        "@context": {
+            "@version": 1.1,
+            "first": {"@id": str(ex.first), "@context": ctx1_uri},
+            "second": {"@id": str(ex.second), "@context": ctx2_uri},
+        },
+        "@id": str(ex.root),
+        "first": {
+            "@id": str(ex.node1),
+            "shared": "s1",
+            "only_in_first": "v1",
+        },
+        "second": {
+            "@id": str(ex.node2),
+            "shared": "s2",
+            "only_in_first": "should_not_map",
+            "only_in_second": "v2",
+        },
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert (ex.node1, ex.shared, Literal("s1")) in g
+    assert (ex.node1, ex.only_in_first, Literal("v1")) in g
+    assert (ex.node2, ex.shared, Literal("s2")) in g
+    assert (ex.node2, ex.only_in_second, Literal("v2")) in g
+    assert (ex.node2, ex.only_in_first, Literal("should_not_map")) not in g

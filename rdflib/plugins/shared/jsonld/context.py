@@ -21,6 +21,7 @@ from urllib.parse import urljoin, urlsplit
 from rdflib.namespace import RDF
 
 from .errors import (
+    CONTEXT_OVERFLOW,
     INVALID_CONTEXT_ENTRY,
     INVALID_REMOTE_CONTEXT,
     RECURSIVE_CONTEXT_INCLUSION,
@@ -99,6 +100,8 @@ _ExpandedTermDict = TypedDict(
 #: Anything that is a valid JSON-LD term definition.
 #: See https://www.w3.org/TR/json-ld11/#context-definitions (§9.15)
 _TermSerialization: TypeAlias = _ExpandedTermDict | str | None
+
+_MAX_CONTEXT_EXPANSIONS = 1024
 
 
 class Context:
@@ -459,7 +462,13 @@ class Context:
         # "Union[list[dict[str, Any]], dict[str, Any], list[str], str]" : variable
         source = source if isinstance(source, list) else [source]
         referenced_contexts = referenced_contexts or set()
-        self._prep_sources(base, source, sources, set(referenced_contexts))
+        self._prep_sources(
+            base,
+            source,
+            sources,
+            set(referenced_contexts),
+            expansion_budget=[_MAX_CONTEXT_EXPANSIONS],
+        )
         for source_url, source, source_refs in sources:
             if source is None:
                 self._clear()
@@ -487,9 +496,15 @@ class Context:
         sources: list[tuple[str | None, dict[str, Any] | str | None, set[str]]],
         referenced_contexts: set[str],
         in_source_url: str | None = None,
+        expansion_budget: list[int] | None = None,
     ):
+        if expansion_budget is None:
+            expansion_budget = [_MAX_CONTEXT_EXPANSIONS]
         source: dict[str, Any] | str | None | list[Any]
         for source in inputs:
+            expansion_budget[0] -= 1
+            if expansion_budget[0] < 0:
+                raise CONTEXT_OVERFLOW
             source_url = in_source_url
             new_base = base
             branch_refs = set(referenced_contexts)
@@ -514,7 +529,14 @@ class Context:
 
             if isinstance(source, list):
                 # type error: Statement is unreachable
-                self._prep_sources(new_base, source, sources, branch_refs, source_url)
+                self._prep_sources(
+                    new_base,
+                    source,
+                    sources,
+                    branch_refs,
+                    source_url,
+                    expansion_budget,
+                )
             else:
                 sources.append((source_url, source, branch_refs))
 
