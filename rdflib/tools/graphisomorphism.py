@@ -64,7 +64,7 @@ class IsomorphicTestableGraph(Graph):
         return not self.__eq__(G)
 
     def __hash__(self):
-        return super().__hash__()
+        return self.internal_hash()
 
 
 def main():
@@ -103,17 +103,11 @@ def main():
         graph = IsomorphicTestableGraph().parse(fn, format=options.inputFormat)
         graphs.append(graph)
         graph2FName[graph.identifier] = fn
-    checked = set()
     for graph1, graph2 in combinations(graphs, 2):
-        if (graph1.identifier, graph2.identifier) not in checked and (
-            graph2.identifier,
-            graph1.identifier,
-        ) not in checked:
-            checked.add((graph1.identifier, graph2.identifier))
-            assert graph1 == graph2, "%s != %s" % (
-                graph2FName[graph1.identifier],
-                graph2FName[graph2.identifier],
-            )
+        assert graph1 == graph2, "%s != %s" % (
+            graph2FName[graph1.identifier],
+            graph2FName[graph2.identifier],
+        )
 
 
 if __name__ == "__main__":

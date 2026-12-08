@@ -20,6 +20,10 @@ def test_isomorphic_testable_graph_parse_and_compare() -> None:
     assert not (g1 != g2)
     assert g1 != g3
     assert isinstance(hash(g1), int)
+    assert hash(g1) == hash(g2)
+    assert {g1: "matched"}[g2] == "matched"
+    assert len({g1, g2}) == 1
+    assert len({g1, g2, g3}) == 2
 
 
 def test_graphisomorphism_cli_isomorphic_files(tmp_path: Path) -> None:
