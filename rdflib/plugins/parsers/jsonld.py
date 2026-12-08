@@ -34,7 +34,6 @@ Example:
 from __future__ import annotations
 
 import math
-import re
 import secrets
 import warnings
 from collections.abc import Iterable
@@ -46,7 +45,7 @@ from rdflib.namespace import RDF, XSD
 from rdflib.parser import InputSource, URLInputSource
 from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef
 
-from ..shared.jsonld.context import UNDEF, Context, Term
+from ..shared.jsonld.context import _KEYWORD_FORM, UNDEF, Context, Term
 from ..shared.jsonld.keys import (
     CONTEXT,
     GRAPH,
@@ -77,9 +76,6 @@ from ..shared.jsonld.util import (
 __all__ = ["JsonLDParser", "to_rdf"]
 
 TYPE_TERM = Term(str(RDF.type), TYPE, VOCAB)
-
-# A keyword, or a string with the form of one: "@" followed by ASCII letters.
-_KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
 
 ALLOW_LISTS_OF_LISTS = True  # NOTE: Not allowed in JSON-LD 1.0
 
@@ -678,10 +674,8 @@ class Parser:
                 # type error: Return value expected
                 return  # type: ignore[return-value]
             elif term and term.type == ID and isinstance(node, str):
-                # A keyword or a string of its form is not an IRI, see _to_rdf_id.
-                if _KEYWORD_FORM.fullmatch(node):
-                    return None
-                node = {ID: context.resolve(node)}
+                # Expand the string only once: _to_rdf_id resolves it.
+                return self._to_rdf_id(context, node)
             elif term and term.type == VOCAB and isinstance(node, str):
                 node = {ID: context.expand(node) or context.resolve_iri(node)}
             elif term and term.type and term.type not in (ID, VOCAB, NONE):
@@ -726,9 +720,10 @@ class Parser:
             return self._add_to_graph(dataset, graph, context, node)
 
     def _to_rdf_id(self, context: Context, id_val: str) -> IdentifiedNode | None:
-        # IRI expansion returns a keyword as is and drops a string of its form
-        # (JSON-LD 1.1 API, section 5.2.2, steps 1 and 2). Neither is an IRI,
-        # so the node gives no triple.
+        # IRI expansion returns a keyword as is, also for a term that is an
+        # alias of one, and drops a string of its form (JSON-LD 1.1 API,
+        # section 5.2.2, steps 1, 2 and 4). None of these is an IRI, so the
+        # node gives no triple.
         if _KEYWORD_FORM.fullmatch(id_val):
             return None
         bid = self._get_bnodeid(id_val)
@@ -739,6 +734,8 @@ class Parser:
             return b
         else:
             uri = context.resolve(id_val)
+            if _KEYWORD_FORM.fullmatch(uri):
+                return None
             if not self.generalized_rdf and ":" not in uri:
                 return None
             node: IdentifiedNode = URIRef(uri)

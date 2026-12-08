@@ -78,6 +78,9 @@ _PLAIN_ABSOLUTE_PATH = re.compile(
     r"(?:/(?!\.\.?(?:[/?#]|$))[^/?#]+)*/?(?:\?[^#]+)?(?:#.+)?"
 )
 
+# The form of a keyword, "@"1*ALPHA (JSON-LD 1.1 API, IRI Expansion, step 2).
+_KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
+
 _ContextSourceType = Union[
     list[Union[dict[str, Any], str, None]], dict[str, Any], str, None
 ]
@@ -376,6 +379,9 @@ class Context:
 
     def resolve(self, curie_or_iri: str) -> str:
         iri = self.expand(curie_or_iri, False)
+        # A keyword alias expands to its keyword, which is not a reference.
+        if iri is not None and iri in NODE_KEYS:
+            return iri
         # type error: Argument 1 to "isblank" of "Context" has incompatible type "Optional[str]"; expected "str"
         if self.isblank(iri):  # type: ignore[arg-type]
             # type error: Incompatible return value type (got "Optional[str]", expected "str")
@@ -400,10 +406,11 @@ class Context:
         if not self._accept_term(term_curie_or_iri):
             return ""
 
-        if use_vocab:
-            term = self.terms.get(term_curie_or_iri)
-            if term:
-                return term.id
+        term = self.terms.get(term_curie_or_iri)
+        # A term that is an alias of a keyword gives that keyword also without
+        # vocab (JSON-LD 1.1 API, IRI Expansion, step 4).
+        if term and (use_vocab or term.id in NODE_KEYS):
+            return term.id
 
         is_term, pfx, local = self._prep_expand(term_curie_or_iri)
         if pfx == "_":
@@ -513,7 +520,7 @@ class Context:
     def _accept_term(self, key: str) -> bool:
         if self.version < 1.1:
             return True
-        if key and len(key) > 1 and key[0] == "@" and key[1].isalnum():
+        if _KEYWORD_FORM.fullmatch(key):
             return key in NODE_KEYS
         else:
             return True
