@@ -274,6 +274,12 @@ class Parser:
 
         return graph
 
+    @staticmethod
+    def _validate_value_type(context: Context, node: dict[str, Any]) -> None:
+        for tkey in context.get_keys(TYPE):
+            if tkey in node and not isinstance(node[tkey], str):
+                raise INVALID_TYPE_VALUE
+
     def _add_to_graph(
         self,
         dataset: Graph,
@@ -282,7 +288,11 @@ class Parser:
         node: Any,
         topcontext: bool = False,
     ) -> Optional[Node]:
-        if not isinstance(node, dict) or context.get_value(node):
+        if not isinstance(node, dict):
+            # type error: Return value expected
+            return  # type: ignore[return-value]
+        if context.get_value(node):
+            self._validate_value_type(context, node)
             # type error: Return value expected
             return  # type: ignore[return-value]
 
@@ -646,15 +656,14 @@ class Parser:
         lang = context.get_language(node)
         datatype = not lang and context.get_type(node) or None
         value = context.get_value(node)
+        if lang or context.get_key(VALUE) in node or VALUE in node:
+            self._validate_value_type(context, node)
         if isinstance(datatype, str) and datatype in context.get_keys(JSON):
             node = self._to_typed_json_value(value)
             datatype = context.get_type(node)
             value = context.get_value(node)
 
         if lang or context.get_key(VALUE) in node or VALUE in node:
-            for tkey in context.get_keys(TYPE):
-                if tkey in node and not isinstance(node[tkey], str):
-                    raise INVALID_TYPE_VALUE
             if value is None:
                 return None
             if lang:
