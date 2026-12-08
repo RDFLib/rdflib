@@ -585,6 +585,19 @@ def translateAggregates(
     if traverse(q.orderby, _hasAggregate, complete=False):
         q.orderby = traverse(q.orderby, _sample)
         traverse(q.orderby, functools.partial(_aggs, A=A))
+    elif q.orderby:
+        # ORDER BY is evaluated after the SELECT clause and a trailing VALUES
+        # clause bind their variables. Any other variable, such as a GROUP BY
+        # variable that is not projected, is unbound by then, so sample it from
+        # each group as HAVING does.
+        bound = {v.var or v.evar for v in q.projection or []}
+        if q.valuesClause:
+            bound.update(q.valuesClause.var or [])
+        q.orderby = traverse(
+            q.orderby,
+            lambda e: None if isinstance(e, Variable) and e in bound else _sample(e),
+        )
+        traverse(q.orderby, functools.partial(_aggs, A=A))
 
     # sample all other select vars
     # TODO: only allowed for vars in group-by?
