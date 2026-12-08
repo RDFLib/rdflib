@@ -187,10 +187,10 @@ warns; use `get_pname` instead.
 ## Invalid JSON-LD term definitions
 
 The JSON-LD parser and serializer, and `Context`, raise `JSONLDException`
-for two kinds of term definition in a context that JSON-LD 1.1 does not allow
+for these term definitions in a context, which JSON-LD 1.1 does not allow
 ([JSON-LD 1.1 Processing Algorithms and API,
-§4.2.2](https://www.w3.org/TR/json-ld11-api/#create-term-definition)), as
-other JSON-LD processors such as pyld do. RDFLib 7 accepted them.
+§4.2.2](https://www.w3.org/TR/json-ld11-api/#create-term-definition)).
+RDFLib 7 accepted them.
 
 - "invalid type mapping" (step 14): an `@type` that is not a string, or is not
   `@id`, `@json`, `@none` or `@vocab` and does not expand to an IRI. Examples
@@ -201,6 +201,21 @@ other JSON-LD processors such as pyld do. RDFLib 7 accepted them.
 - "invalid term definition" (step 27.1): `@prefix` on a term whose name
   contains `:` or `/`, such as `"ex:a"`. RDFLib 7 used such a term as a
   prefix.
+- "invalid container mapping" (step 19): an `@container` that is not one of
+  the keywords or combinations step 19.1 lists, such as `["@list", "@set"]`,
+  `["@id", "@type"]` or `["@id", "@id"]`. With `version=1.0`, only `@index`,
+  `@language`, `@list` and `@set` are allowed, and not as an array (step
+  19.2). RDFLib 7 read the values of a term with `["@list", "@set"]` as a
+  list. `"@container": null` and, in JSON-LD 1.1, `"@container": []` are
+  still accepted as no container.
+- "invalid reverse property" (step 13.5): an `@reverse` term whose
+  `@container` is not `@set` or `@index`, such as `@list`. RDFLib 7 made the
+  list node the subject of the reverse property.
+- "invalid type mapping" (step 19.4.2): an `@type` other than `@id` or
+  `@vocab` on a term whose `@container` includes `@type`. `"@type": null` is
+  still accepted.
 
-To load such a context, give `@type` as an IRI or a compact IRI, or remove
-`@prefix` from the term.
+To load such a context, fix the term definition: give `@type` as an IRI or a
+compact IRI, or as `@id` or `@vocab` on a term with an `@type` container;
+remove `@prefix` from the term; and give the term a container that step 19.1
+allows, or on an `@reverse` term `@set`, `@index` or none.

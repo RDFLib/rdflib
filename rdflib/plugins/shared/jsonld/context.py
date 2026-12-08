@@ -23,8 +23,10 @@ from urllib.parse import urljoin, urlsplit
 from rdflib.namespace import RDF
 
 from .errors import (
+    INVALID_CONTAINER_MAPPING,
     INVALID_CONTEXT_ENTRY,
     INVALID_REMOTE_CONTEXT,
+    INVALID_REVERSE_PROPERTY,
     INVALID_TERM_DEFINITION,
     INVALID_TYPE_MAPPING,
     RECURSIVE_CONTEXT_INCLUSION,
@@ -59,6 +61,20 @@ NODE_KEYS = {GRAPH, ID, INCLUDED, JSON, LIST, NEST, NONE, REV, SET, TYPE, VALUE,
 
 # The keywords a term definition's @type may be (Create Term Definition, 14.4).
 _TYPE_KEYWORDS = (ID, JSON, NONE, VOCAB)
+
+# The container mappings a term definition may have (Create Term Definition,
+# 19.1), as sets of keywords.
+_CONTAINERS = {
+    frozenset(keys)
+    for keys in (
+        *((key,) for key in (GRAPH, ID, INDEX, LANG, LIST, SET, TYPE)),
+        *((SET, key) for key in (GRAPH, ID, INDEX, LANG, TYPE)),
+        (GRAPH, ID),
+        (GRAPH, INDEX),
+        (GRAPH, ID, SET),
+        (GRAPH, INDEX, SET),
+    )
+}
 
 
 # Following PEP 484, we define the UNDEF as an Enum member
@@ -687,6 +703,29 @@ class Context:
             elif self.vocab:
                 idref = self.vocab + name
 
+            container = dfn.get(CONTAINER)
+            # "@container": null is the same as no container (§9.15.1)
+            if container is not None:
+                keys = container if isinstance(container, list) else [container]
+                # Create Term Definition, step 13.5
+                if rev and not all(key in (INDEX, SET) for key in keys):
+                    raise INVALID_REVERSE_PROPERTY
+                # Create Term Definition, steps 19.1 and 19.2
+                if self.version >= 1.1:
+                    # [] is no container, as in pyld (w3c/json-ld-api#718)
+                    valid = not keys or (
+                        all(isinstance(key, str) for key in keys)
+                        and len(set(keys)) == len(keys)
+                        and frozenset(keys) in _CONTAINERS
+                    )
+                else:
+                    valid = container in (INDEX, LANG, LIST, SET)
+                if not valid:
+                    raise INVALID_CONTAINER_MAPPING
+                # Create Term Definition, step 19.4.2
+                if TYPE in keys and coercion not in (UNDEF, None, ID, VOCAB):
+                    raise INVALID_TYPE_MAPPING
+
             # Create Term Definition, step 27.1
             if PREFIX in dfn and (":" in name or "/" in name):
                 raise INVALID_TERM_DEFINITION
@@ -791,7 +830,8 @@ class Context:
         elif term.type != UNDEF:
             tdict["@type"] = self.shrink_iri(term.type)
         if term.container:
-            tdict["@container"] = list(term.container)
+            container = list(term.container)
+            tdict["@container"] = container[0] if len(container) == 1 else container
         if term.language != UNDEF:
             tdict["@language"] = term.language
         # @reverse cannot be null (§9.15.1), so a null id is always written as @id

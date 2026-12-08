@@ -762,3 +762,201 @@ def test_prefix_flag_on_term_with_colon_or_slash(
 def test_prefix_flag_on_term_without_colon_or_slash() -> None:
     ctx = Context({"ex": {"@id": "http://example.org/a", "@prefix": True}})
     assert ctx.expand("ex:b") == "http://example.org/ab"
+
+
+@pytest.mark.parametrize(
+    "container",
+    [
+        None,
+        [],
+        *("@graph", "@id", "@index", "@language", "@list", "@set", "@type"),
+        ["@list"],
+        ["@set", "@index"],
+        ["@set", "@graph"],
+        ["@set", "@id"],
+        ["@set", "@type"],
+        ["@language", "@set"],
+        ["@graph", "@id"],
+        ["@graph", "@index"],
+        ["@graph", "@id", "@set"],
+        ["@set", "@graph", "@index"],
+    ],
+)
+def test_container_mapping(container: Any) -> None:
+    """
+    See https://www.w3.org/TR/json-ld11-api/#create-term-definition step 19.1,
+    and https://www.w3.org/TR/json-ld11/#expanded-term-definition for null.
+    [] is no container, as in pyld, see
+    https://github.com/w3c/json-ld-api/issues/718.
+    """
+    term = {"@id": "http://example.org/p", "@container": container}
+    keys = container if isinstance(container, list) else [container]
+    expected = set(keys) - {None}
+    assert Context({"p": term}).terms["p"].container == expected
+
+
+@pytest.mark.parametrize(
+    "container",
+    [
+        "@foo",
+        "@context",
+        5,
+        ["@foo"],
+        ["@list", "@list"],
+        ["@id", "@id"],
+        ["@set", "@set"],
+        [["@set"]],
+        ["@list", "@set"],
+        ["@list", "@index"],
+        ["@index", "@language"],
+        ["@id", "@type"],
+        ["@set", "@index", "@type"],
+        ["@graph", "@language"],
+        ["@graph", "@type", "@set"],
+        ["@graph", "@id", "@index"],
+    ],
+)
+def test_invalid_container_mapping(container: Any) -> None:
+    """
+    See https://www.w3.org/TR/json-ld11-api/#create-term-definition step 19.1.
+    """
+    term = {"@id": "http://example.org/p", "@container": container}
+    with pytest.raises(errors.JSONLDException, match="^invalid container mapping$"):
+        Context({"p": term})
+
+
+@pytest.mark.parametrize(
+    ("container", "valid"),
+    [
+        (None, True),
+        ([], False),
+        ("@index", True),
+        ("@language", True),
+        ("@list", True),
+        ("@set", True),
+        ("@graph", False),
+        ("@id", False),
+        ("@type", False),
+        (["@set"], False),
+        (["@set", "@index"], False),
+    ],
+)
+def test_container_mapping_json_ld_1_0(container: Any, valid: bool) -> None:
+    """
+    JSON-LD 1.0 has only four containers and no arrays, see
+    https://www.w3.org/TR/json-ld11-api/#create-term-definition step 19.2.
+    """
+    source = {"p": {"@id": "http://example.org/p", "@container": container}}
+    assert Context(source).terms["p"]
+    if valid:
+        assert Context(source, version=1.0).terms["p"]
+    else:
+        with pytest.raises(errors.JSONLDException, match="^invalid container mapping$"):
+            Context(source, version=1.0)
+
+
+@pytest.mark.parametrize(
+    ("container", "valid"),
+    [
+        (None, True),
+        ([], True),
+        ("@set", True),
+        ("@index", True),
+        (["@set"], True),
+        (["@index", "@set"], True),
+        ("@list", False),
+        ("@language", False),
+        ("@id", False),
+        ("@type", False),
+        ("@graph", False),
+        ("@foo", False),
+        (["@list", "@set"], False),
+        (["@graph", "@index"], False),
+    ],
+)
+def test_reverse_container_mapping(container: Any, valid: bool) -> None:
+    """
+    A reverse property can only have an @set or @index container, see
+    https://www.w3.org/TR/json-ld11-api/#create-term-definition step 13.5.
+    """
+    source = {"p": {"@reverse": "http://example.org/p", "@container": container}}
+    if valid:
+        assert Context(source).terms["p"].reverse
+    else:
+        with pytest.raises(errors.JSONLDException, match="^invalid reverse property$"):
+            Context(source)
+
+
+@pytest.mark.parametrize(
+    ("type_", "valid"),
+    [
+        (UNDEF, True),
+        (None, True),
+        ("@id", True),
+        ("@vocab", True),
+        ("@json", False),
+        ("@none", False),
+        ("http://example.org/T", False),
+    ],
+)
+def test_type_container_type_mapping(type_: str | Defined | None, valid: bool) -> None:
+    """
+    A type map's @type can only be @id or @vocab, see
+    https://www.w3.org/TR/json-ld11-api/#create-term-definition step 19.4.2.
+    "@type": null is accepted as no type, as for any other term.
+    """
+    term: dict[str, Any] = {"@id": "http://example.org/p", "@container": "@type"}
+    if type_ is not UNDEF:
+        term["@type"] = type_
+    if valid:
+        assert Context({"p": term}).terms["p"].container == {"@type"}
+    else:
+        with pytest.raises(errors.JSONLDException, match="^invalid type mapping$"):
+            Context({"p": term})
+
+
+@pytest.mark.parametrize(
+    ("term", "error"),
+    [
+        (
+            {"@reverse": "http://example.org/l", "@container": "@list"},
+            "invalid reverse property",
+        ),
+        (
+            {"@id": "http://example.org/l", "@container": ["@list", "@set"]},
+            "invalid container mapping",
+        ),
+    ],
+)
+def test_invalid_list_container_in_document(term: dict[str, Any], error: str) -> None:
+    """The parser raises the error instead of reading the value as a list."""
+    doc = {
+        "@context": {"l": term},
+        "@id": "http://example.org/s",
+        "l": [{"@id": "http://example.org/a"}],
+    }
+    with pytest.raises(errors.JSONLDException, match=f"^{error}$"):
+        Graph().parse(data=json.dumps(doc), format="json-ld")
+
+
+@pytest.mark.parametrize("container", ["@set", "@list", "@index", "@language"])
+def test_container_round_trip_json_ld_1_0(container: str) -> None:
+    """
+    A single container is written as a string, so a JSON-LD 1.0 processor
+    can read it (Create Term Definition, step 19.2).
+    """
+    source = {"p": {"@id": "http://example.org/p", "@container": container}}
+    ctx = Context(source, version=1.0)
+    assert ctx.to_dict() == source
+    assert Context(ctx.to_dict(), version=1.0).terms["p"].container == {container}
+
+
+def test_serialize_round_trip_json_ld_1_0() -> None:
+    """A document written with a JSON-LD 1.0 context can be read in 1.0 mode."""
+    ex = Namespace("http://example.org/")
+    g = Graph()
+    g.add((ex.s, ex.p, ex.o))
+    ctx = Context({"p": {"@id": str(ex.p), "@container": "@set"}}, version=1.0)
+    data = g.serialize(format="json-ld", context=ctx)
+    assert json.loads(data)["@context"]["p"]["@container"] == "@set"
+    assert Graph().parse(data=data, format="json-ld", version=1.0).isomorphic(g)
