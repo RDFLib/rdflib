@@ -411,3 +411,30 @@ def test_serialize_to_fileuri_with_authortiy(
         assert False  # this should never happen as serialize should always fail
     # type error, mypy thinks this line is unreachable, but it works fine
     assert catcher.value is not None  # type: ignore[unreachable, unused-ignore]
+
+
+@pytest.mark.parametrize(
+    ["query", "expected_rows"],
+    [
+        # The empty group pattern has one solution that binds no variable:
+        # https://www.w3.org/TR/sparql11-query/#emptyGroupPattern
+        ("SELECT * WHERE {}", [()]),
+        ("SELECT ?x WHERE {}", [(None,)]),
+        ("SELECT * WHERE { FILTER(true) }", [()]),
+        ("SELECT * WHERE { OPTIONAL { ?s ?p ?o } }", [(None, None, None)]),
+        ("SELECT ?x WHERE { BIND(1 AS ?x) FILTER(?x = 2) }", []),
+    ],
+)
+def test_select_empty_solution_rows(
+    query: str, expected_rows: list[tuple[Identifier | None, ...]]
+) -> None:
+    """
+    Iterating a SELECT result yields a row for a solution that binds no
+    variable, consistently with ``len()`` and ``bindings``.
+    """
+    result = Graph().query(query)
+    # A comprehension, unlike list(), iterates without calling len() first.
+    assert [row for row in result] == expected_rows
+    assert len(result) == len(expected_rows)
+    assert len(result.bindings) == len(expected_rows)
+    assert list(result) == expected_rows

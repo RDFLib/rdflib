@@ -260,7 +260,7 @@ def test_distinct_order_by_limit():
 def test_prepare():
     q = prepareQuery("SELECT ?target WHERE { }")
     r = list(g.query(q))
-    e = []
+    e = [(None,)]
     assert r == e, "prepare: %r != %r" % (r, e)
 
     r = list(g.query(q, initBindings={"target": Literal("example")}))
@@ -268,7 +268,7 @@ def test_prepare():
     assert r == e, "prepare: %r != %r" % (r, e)
 
     r = list(g.query(q))
-    e = []
+    e = [(None,)]
     assert r == e, "prepare: %r != %r" % (r, e)
 
 
