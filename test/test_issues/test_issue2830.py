@@ -142,3 +142,70 @@ def test_qualified_cardinality_equality_and_hash() -> None:
     assert r1 != r_other_class
     assert r1 != r_unqualified
     assert r1 != Class(EX.Parent, graph=g)
+
+    # Updating count must update equality and hash
+    new_count = Literal(4, datatype=XSD.nonNegativeInteger)
+    r_expected = Restriction(
+        EX.hasChild, graph=g, qualifiedCardinality=new_count, onClass=EX.Parent
+    )
+    r1.qualifiedCardinality = new_count
+    assert r1 != r2
+    assert r1 == r_expected
+    assert hash(r1) == hash(r_expected)
+    assert r1 in {r_expected}
+
+
+def test_qualified_cardinality_reads_do_not_mutate_graph() -> None:
+    g = _setup_graph()
+    r = Restriction(
+        EX.hasChild,
+        graph=g,
+        qualifiedCardinality=Literal(3, datatype=XSD.nonNegativeInteger),
+        onClass=EX.Parent,
+    )
+    triples_before = set(g)
+    assert r.qualifiedCardinality is not None
+    assert r.qualifiedCardinality.identifier == Literal(
+        3, datatype=XSD.nonNegativeInteger
+    )
+    assert r.onClass is not None
+    assert r.onClass.identifier == EX.Parent
+    assert set(g) == triples_before
+
+
+def test_qualified_cardinality_zero_updates() -> None:
+    g = _setup_graph()
+    zero = Literal(0, datatype=XSD.nonNegativeInteger)
+    five = Literal(5, datatype=XSD.nonNegativeInteger)
+
+    for attr, kwarg in [
+        ("qualifiedCardinality", "qualifiedCardinality"),
+        ("maxQualifiedCardinality", "maxQualifiedCardinality"),
+        ("minQualifiedCardinality", "minQualifiedCardinality"),
+    ]:
+        r = Restriction(EX.hasChild, graph=g, onClass=EX.Parent, **{kwarg: five})
+        setattr(r, attr, zero)
+        val = getattr(r, attr)
+        assert val is not None
+        assert val.identifier == zero
+
+
+def test_qualified_cardinality_serialize_bare_onclass_uri() -> None:
+    g1 = _setup_graph()
+    g2 = _setup_graph()
+    r = Restriction(
+        EX.hasChild,
+        graph=g1,
+        qualifiedCardinality=Literal(2, datatype=XSD.nonNegativeInteger),
+        onClass=EX.Parent,
+    )
+
+    r.serialize(g2)
+
+    assert (
+        r.identifier,
+        OWL.qualifiedCardinality,
+        Literal(2, datatype=XSD.nonNegativeInteger),
+    ) in g2
+    assert (r.identifier, OWL.onClass, EX.Parent) in g2
+    assert (r.identifier, OWL.onProperty, EX.hasChild) in g2

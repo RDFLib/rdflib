@@ -1799,25 +1799,39 @@ def AllDifferent(members):  # noqa: N802
     pass  # pragma: no cover
 
 
-def _restriction_property(predicate, converter):
+def _restriction_property(predicate, converter, skip_class_membership=False):
     """Build a Restriction descriptor for a single-valued OWL restriction predicate."""
 
     def _get(self):
         for i in self.graph.objects(subject=self.identifier, predicate=predicate):
-            return Class(i, graph=self.graph)
+            cls = Class(
+                i, graph=self.graph, skipOWLClassMembership=skip_class_membership
+            )
+            if skip_class_membership and i is not None and not i:
+                # Individual.__init__ treats falsy literals (e.g. Literal(0)) as missing and substitutes BNode().
+                setattr(cls, "_Individual__identifier", i)
+            return cls
         return None
 
     def _set(self, other):
-        if not other:
+        if other is None:
             return
-        triple = (self.identifier, predicate, converter(other))
+        value = converter(other)
+        if predicate in Restriction.restrictionKinds:
+            self.restrictionType = predicate
+            self.restrictionRange = value
+        triple = (self.identifier, predicate, value)
         if triple in self.graph:
             return
         self.graph.set(triple)
 
-    @TermDeletionHelper(predicate)
     def _del(self):
-        pass  # pragma: no cover
+        self.graph.remove((self.identifier, predicate, None))
+        if (
+            predicate in Restriction.restrictionKinds
+            and self.restrictionType == predicate
+        ):
+            self.restrictionRange = None
 
     return property(_get, _set, _del)
 
@@ -1948,15 +1962,26 @@ class Restriction(Class):
         for s, p, o in self.graph.triples((self.identifier, None, None)):
             graph.add((s, p, o))
             if p in [OWL.allValuesFrom, OWL.someValuesFrom, OWL.onClass]:
-                CastClass(o, self.graph).serialize(graph)
+                cast_target = CastClass(o, self.graph)
+                if cast_target is not None:
+                    cast_target.serialize(graph)
 
     def isPrimitive(self):  # noqa: N802
         return False
 
-    def __hash__(self):
-        return hash(
-            (self.onProperty, self.restrictionType, self.restrictionRange, self.onClass)
+    def _restriction_key(self):
+        restriction = first(
+            # type error: Argument 1 to "triples_choices" of "Graph" has incompatible type "tuple[Any, list[URIRef], None]"; expected "Union[tuple[list[Node], Node, Node], tuple[Node, list[Node], Node], tuple[Node, Node, list[Node]]]"
+            self.graph.triples_choices((self.identifier, self.restrictionKinds, None))  # type: ignore[arg-type]
         )
+        if restriction is not None:
+            _, restriction_type, restriction_range = restriction
+        else:
+            restriction_type, restriction_range = None, None
+        return (self.onProperty, restriction_type, restriction_range, self.onClass)
+
+    def __hash__(self):
+        return hash(self._restriction_key())
 
     def __eq__(self, other):
         """
@@ -1965,12 +1990,7 @@ class Restriction(Class):
         """
         assert isinstance(other, Class), repr(other) + repr(type(other))
         if isinstance(other, Restriction):
-            return (
-                other.onProperty == self.onProperty
-                and other.restrictionType == self.restrictionType
-                and other.restrictionRange == self.restrictionRange
-                and other.onClass == self.onClass
-            )
+            return other._restriction_key() == self._restriction_key()
         else:
             return False
 
@@ -2133,15 +2153,17 @@ class Restriction(Class):
     )
 
     qualifiedCardinality = _restriction_property(  # noqa: N815
-        OWL.qualifiedCardinality, classOrTerm
+        OWL.qualifiedCardinality, classOrTerm, skip_class_membership=True
     )
     maxQualifiedCardinality = _restriction_property(  # noqa: N815
-        OWL.maxQualifiedCardinality, classOrTerm
+        OWL.maxQualifiedCardinality, classOrTerm, skip_class_membership=True
     )
     minQualifiedCardinality = _restriction_property(  # noqa: N815
-        OWL.minQualifiedCardinality, classOrTerm
+        OWL.minQualifiedCardinality, classOrTerm, skip_class_membership=True
     )
-    onClass = _restriction_property(OWL.onClass, classOrIdentifier)  # noqa: N815
+    onClass = _restriction_property(  # noqa: N815
+        OWL.onClass, classOrIdentifier, skip_class_membership=True
+    )
 
     def restrictionKind(self):  # noqa: N802
         for s, p, o in self.graph.triples_choices(
