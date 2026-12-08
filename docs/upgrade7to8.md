@@ -138,3 +138,14 @@ type. JSON-LD compaction, as in pyld, chooses the same.
 In SPARQL, `STRLANG` accepts an `xsd:string` literal. The W3C tests
 `strlang03-rdf11`, `distinct-2` and `distinct-9`, which were updated for
 RDF 1.1, pass.
+
+## Dataset.contexts
+
+`Dataset.contexts()` was deprecated in RDFLib 7 and is now removed. Use
+[`Dataset.graphs()`][rdflib.graph.Dataset.graphs], which takes the same
+optional triple argument and yields the same graphs, including the default
+graph.
+
+Accessing `contexts` on a `Dataset` now raises `AttributeError`, rather than
+falling back to the inherited `ConjunctiveGraph.contexts()`.
+`ConjunctiveGraph.contexts()` is unchanged.

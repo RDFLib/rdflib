@@ -2884,20 +2884,14 @@ class Dataset(ConjunctiveGraph):
             self.store.add_graph(self.default_graph)
         return self
 
-    def contexts(
-        self, triple: _TripleType | None = None
-    ) -> Generator[_ContextType, None, None]:
-        warnings.warn(
-            "Dataset.contexts is deprecated, use Dataset.graphs instead.",
-            DeprecationWarning,
-            stacklevel=2,
+    # A property, not a method, so that accessing Dataset.contexts raises
+    # instead of falling back to the inherited ConjunctiveGraph.contexts.
+    @property
+    def contexts(self) -> NoReturn:
+        """Removed in RDFLib 8, use [`graphs()`][rdflib.graph.Dataset.graphs] instead."""
+        raise AttributeError(
+            "Dataset.contexts was removed in RDFLib 8, use Dataset.graphs() instead."
         )
-        default = False
-        for c in super(Dataset, self).contexts(triple):
-            default |= c.identifier == DATASET_DEFAULT_GRAPH_ID
-            yield c
-        if not default:
-            yield self.graph(DATASET_DEFAULT_GRAPH_ID)
 
     def graphs(
         self, triple: Optional[_TripleType] = None
