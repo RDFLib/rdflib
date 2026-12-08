@@ -1,5 +1,6 @@
 from rdflib import RDF, BNode, ConjunctiveGraph, Graph, Literal, Namespace
 from rdflib.collection import Collection
+from rdflib.compare import isomorphic
 
 target1xml = """\
 <?xml version="1.0" encoding="utf-8"?>
@@ -68,7 +69,7 @@ def test_collection_render():
     resxml = g.serialize(format="pretty-xml")
     roundtrip = Graph()
     roundtrip.parse(data=resxml, format="xml")
-    assert roundtrip.isomorphic(g) is True
+    assert isomorphic(roundtrip, g)
 
 
 def test_bnode_list_with_extra_predicates_and_shared_tail() -> None:
@@ -88,7 +89,7 @@ def test_bnode_list_with_extra_predicates_and_shared_tail() -> None:
 
     resxml = g.serialize(format="pretty-xml")
     roundtrip = Graph().parse(data=resxml, format="xml")
-    assert roundtrip.isomorphic(g) is True
+    assert isomorphic(roundtrip, g)
 
 
 def test_pure_bnode_list_uses_collection_parsetype() -> None:
@@ -103,4 +104,22 @@ def test_pure_bnode_list_uses_collection_parsetype() -> None:
     resxml = g.serialize(format="pretty-xml")
     assert 'rdf:parseType="Collection"' in resxml
     roundtrip = Graph().parse(data=resxml, format="xml")
-    assert roundtrip.isomorphic(g) is True
+    assert isomorphic(roundtrip, g)
+
+
+def test_long_rejected_bnode_list_does_not_hit_recursion_limit() -> None:
+    foo = Namespace("http://www.example.org/foo/ns/")
+    ex = Namespace("http://www.example.org/example/foo/")
+
+    g = Graph()
+    head = BNode()
+    col = Collection(g, head, [ex[f"item{i}"] for i in range(1200)])
+    # Add an extra predicate on the last cell so Collection parseType cannot be used.
+    last_cell = col._get_container(1199)
+    assert last_cell is not None
+    g.add((last_cell, foo["extra"], Literal("tail-assertion")))
+    g.add((ex["holder"], foo["wraps"], head))
+
+    resxml = g.serialize(format="pretty-xml")
+    roundtrip = Graph().parse(data=resxml, format="xml")
+    assert isomorphic(roundtrip, g)

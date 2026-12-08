@@ -200,6 +200,7 @@ class PrettyXMLSerializer(Serializer):
         **kwargs: Any,
     ) -> None:
         self.__serialized: dict[Identifier, int] = {}
+        self.__rejected_collections: set[BNode] = set()
         store = self.store
         # if base is given here, use that, if not and a base is set for the graph use that
         if base is not None:
@@ -274,6 +275,7 @@ class PrettyXMLSerializer(Serializer):
 
         # Set to None so that the memory can get garbage collected.
         self.__serialized = None  # type: ignore[assignment]
+        self.__rejected_collections = None  # type: ignore[assignment]
 
     def subject(self, subject: Identifier, depth: int = 1):
         store = self.store
@@ -344,9 +346,17 @@ class PrettyXMLSerializer(Serializer):
         seen: set[BNode] = set()
         cur: Node = node
         while cur != RDF.nil:
-            if not isinstance(cur, BNode) or cur in self.__serialized or cur in seen:
+            if (
+                not isinstance(cur, BNode)
+                or cur in self.__serialized
+                or cur in self.__rejected_collections
+                or cur in seen
+            ):
+                self.__rejected_collections.update(cells)
                 return None
             if more_than(store.triples((None, None, cur)), 1):
+                self.__rejected_collections.update(cells)
+                self.__rejected_collections.add(cur)
                 return None
             seen.add(cur)
             cells.append(cur)
@@ -358,10 +368,13 @@ class PrettyXMLSerializer(Serializer):
                 elif p == RDF.rest:
                     rest_vals.append(o)
                 else:
+                    self.__rejected_collections.update(cells)
                     return None
             if len(first_vals) != 1 or len(rest_vals) != 1:
+                self.__rejected_collections.update(cells)
                 return None
             if isinstance(first_vals[0], Literal):
+                self.__rejected_collections.update(cells)
                 return None
             items.append(first_vals[0])
             cur = rest_vals[0]
@@ -429,16 +442,7 @@ class PrettyXMLSerializer(Serializer):
                     self.subject(object, depth + 1)
 
                 elif isinstance(object, BNode):
-                    if (
-                        object not in self.__serialized
-                        and (object, None, None) in store
-                        and len(list(store.subjects(object=object))) == 1
-                    ):
-                        # inline blank nodes if they haven't been serialized yet
-                        # and are only referenced once (regardless of depth)
-                        self.subject(object, depth + 1)
-                    else:
-                        writer.attribute(RDFVOC.nodeID, fix(object))
+                    writer.attribute(RDFVOC.nodeID, fix(object))
 
                 else:
                     writer.attribute(RDFVOC.resource, self.relativize(object))
