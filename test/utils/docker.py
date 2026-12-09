@@ -1,18 +1,14 @@
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
-from typing import TYPE_CHECKING, Any
+from contextlib import AbstractContextManager, ExitStack, contextmanager
+from typing import Any
 from unittest.mock import patch
 from urllib.parse import urlsplit
-
-if TYPE_CHECKING:
-    from testcontainers.core.container import DockerContainer
-
 
 DOCKER_REQUEST_TIMEOUT = 120
 
 
 @contextmanager
-def start_docker_container(container: "DockerContainer") -> Iterator[None]:
+def start_docker_container(container: AbstractContextManager[object]) -> Iterator[None]:
     """Start a test container with a socket timeout for implicit image pulls."""
     from docker.api.client import APIClient
 
