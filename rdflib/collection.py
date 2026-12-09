@@ -148,7 +148,7 @@ class Collection:
         c = self._get_container(key)
         if c:
             v = self.graph.value(c, RDF.first)
-            if v:
+            if v is not None:
                 return v
             else:
                 raise KeyError(key)
