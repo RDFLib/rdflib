@@ -4,6 +4,7 @@ import base64
 import copy
 import logging
 from collections.abc import Mapping
+from contextvars import ContextVar
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Optional
 from urllib.error import HTTPError
@@ -36,6 +37,10 @@ class SPARQLConnector:
     """
     this class deals with nitty gritty details of talking to a SPARQL server
     """
+
+    _lossless_query: ContextVar[tuple[SPARQLConnector, str] | None] = ContextVar(
+        "sparql_lossless_query", default=None
+    )
 
     def __init__(
         self,
@@ -95,7 +100,23 @@ class SPARQLConnector:
         if default_graph is not None and type(default_graph) is not BNode:
             params["default-graph-uri"] = default_graph
 
-        headers = {"Accept": self.response_mime_types()}
+        accept = self.response_mime_types()
+        lossless_query = self._lossless_query.get()
+        lossless = (
+            lossless_query is not None
+            and lossless_query[0] is self
+            and lossless_query[1] in query
+        )
+        if lossless:
+            formats = [part.strip() for part in accept.split(",")]
+            if "text/csv" in formats:
+                formats.remove("text/csv")
+                accept = ", ".join(
+                    formats
+                    or RESPONSE_TABLE_FORMAT_MIMETYPE_MAP["xml"]
+                    + RESPONSE_TABLE_FORMAT_MIMETYPE_MAP["json"]
+                )
+        headers = {"Accept": accept}
 
         args = copy.deepcopy(self.kwargs)
 

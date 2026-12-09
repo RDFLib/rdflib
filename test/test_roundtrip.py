@@ -25,6 +25,7 @@ import enum
 import logging
 import os.path
 from collections.abc import Callable, Iterable
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Union
 from xml.sax import SAXParseException
@@ -157,6 +158,9 @@ XFAILS = {
     ): pytest.mark.xfail(raises=BadSyntax, reason="no support for single quotes"),
 }
 
+# Formats whose serialization is binary
+BINARY_FORMATS = {"jelly"}
+
 # This is for files which can only be represented properly in one format
 CONSTRAINED_FORMAT_MAP = {
     "example-lots_of_graphs.n3": {"n3"}  # only n3 can serialize QuotedGraph
@@ -201,7 +205,12 @@ def roundtrip(
     else:
         g1.parse(source, format=infmt)
 
-    s = g1.serialize(format=testfmt)
+    s: str | bytes
+    if testfmt in BINARY_FORMATS:
+        # Graph.serialize returns str unless an encoding is given
+        s = g1.serialize(format=testfmt, encoding="utf-8")
+    else:
+        s = g1.serialize(format=testfmt)
 
     if logger.isEnabledFor(logging.DEBUG):
         logger.debug(
@@ -251,6 +260,8 @@ def get_formats() -> set[str]:
         _formats = {
             format for format in parsers.intersection(serializers) if "/" not in format
         }
+        if find_spec("pyjelly") is None:
+            _formats -= BINARY_FORMATS
     return _formats
 
 
