@@ -9,8 +9,9 @@ import os
 import pathlib
 import re
 from collections.abc import Collection, Generator, Iterable
-from contextlib import AbstractContextManager, ExitStack, contextmanager
+from contextlib import AbstractContextManager, ExitStack, closing, contextmanager
 from dataclasses import dataclass
+from email.message import Message
 from gzip import GzipFile
 from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
@@ -25,6 +26,8 @@ from typing import (
     TypeVar,
     Union,
 )
+from unittest.mock import patch
+from urllib.response import addinfourl
 
 import pytest
 from _pytest.mark.structures import ParameterSet
@@ -62,6 +65,24 @@ def test_too_many_arguments():
     """create_input_source() function has a few conflicting arguments."""
     with pytest.raises(ValueError):
         create_input_source(source="a", location="b")
+
+
+def test_url_timeout_applies_to_jsonld_alternate() -> None:
+    url = "https://example.org/document"
+    alternate_url = "https://example.org/document.jsonld"
+    headers = Message()
+    headers["Link"] = f'<{alternate_url}>; rel="alternate"; type="application/ld+json"'
+    initial = addinfourl(BytesIO(), headers, url)
+    alternate = addinfourl(BytesIO(), Message(), alternate_url)
+
+    with (
+        patch("rdflib.parser.urlopen", side_effect=[initial, alternate]) as open_url,
+        closing(URLInputSource(url, format="json-ld")) as source,
+    ):
+        assert source.getPublicId() == alternate_url
+        assert initial.closed
+
+    assert [call.kwargs["timeout"] for call in open_url.call_args_list] == [30, 30]
 
 
 @pytest.mark.parametrize("argument", ["source", "file"])

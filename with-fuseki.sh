@@ -15,7 +15,7 @@ wait_http_okay() {
     1>&2 echo "INFO: checking if ${url} (${label}) is okay"
     for ((i=1;i<=${timeout};i++))
     do
-        curl --silent "${url}" --fail -o /dev/null && {
+        curl --silent --fail --max-time 5 "${url}" -o /dev/null && {
             1>&2 echo "INFO: url ${url} (${label}) is okay"
             return 0
         }
@@ -130,10 +130,12 @@ main() {
     if ! [ -e "${jena_archive}" ]
     then
         mkdir -vp "${XDG_CACHE_HOME}"
-        curl --fail --location --retry 3 --retry-delay 2 \
+        curl --fail --location --remove-on-error --connect-timeout 30 \
+            --max-time 120 --retry 3 --retry-delay 2 --retry-max-time 120 \
             "${jena_uri}" -o "${jena_archive}" || {
             1>&2 echo "WARNING: CDN download failed; trying Apache archive"
-            curl --fail --location --retry 3 --retry-delay 2 \
+            curl --fail --location --remove-on-error --connect-timeout 30 \
+                --max-time 120 --retry 3 --retry-delay 2 --retry-max-time 120 \
                 "${jena_archive_uri}" -o "${jena_archive}"
         }
     fi

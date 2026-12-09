@@ -41,7 +41,8 @@ for s in plugin.plugins(None, Store):
         from urllib.request import urlopen
 
         try:
-            assert len(urlopen(HOST).read()) > 0
+            with urlopen(HOST, timeout=5) as response:
+                assert len(response.read()) > 0
         except Exception:
             continue
 

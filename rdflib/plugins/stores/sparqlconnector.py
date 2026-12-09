@@ -54,7 +54,8 @@ class SPARQLConnector:
         """
         auth, if present, must be a tuple of (username, password) used for Basic Authentication
 
-        Any additional keyword arguments will be passed to to the request, and can be used to setup timeouts etc.
+        The timeout keyword argument sets the socket timeout in seconds and
+        defaults to 30.
         """
         self._method: str
         self.returnFormat = returnFormat
@@ -119,6 +120,7 @@ class SPARQLConnector:
         headers = {"Accept": accept}
 
         args = copy.deepcopy(self.kwargs)
+        timeout = args.get("timeout", 30)
 
         # merge params/headers dicts
         args.setdefault("params", {})
@@ -131,7 +133,7 @@ class SPARQLConnector:
             args["params"].update(params)
             url = _add_query_params(self.query_endpoint, args["params"])
             try:
-                res = urlopen(Request(url, headers=args["headers"]))
+                res = urlopen(Request(url, headers=args["headers"]), timeout=timeout)
             except Exception as e:  # noqa: F841
                 raise ValueError(
                     "You did something wrong formulating either the URI or your SPARQL query"
@@ -146,7 +148,8 @@ class SPARQLConnector:
                         url,
                         data=query.encode(),
                         headers=args["headers"],
-                    )
+                    ),
+                    timeout=timeout,
                 )
             except HTTPError as e:
                 # type error: Incompatible return value type (got "tuple[int, str, None]", expected "Result")
@@ -160,7 +163,8 @@ class SPARQLConnector:
                         self.query_endpoint,
                         data=urlencode(args["params"]).encode(),
                         headers=args["headers"],
-                    )
+                    ),
+                    timeout=timeout,
                 )
             except HTTPError as e:
                 # type error: Incompatible return value type (got "tuple[int, str, None]", expected "Result")
@@ -202,7 +206,8 @@ class SPARQLConnector:
 
         url = _add_query_params(self.update_endpoint, args["params"])
         res = urlopen(  # noqa: F841
-            Request(url, data=query.encode(), headers=args["headers"])
+            Request(url, data=query.encode(), headers=args["headers"]),
+            timeout=args.get("timeout", 30),
         )
 
     def response_mime_types(self) -> str:

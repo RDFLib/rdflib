@@ -428,7 +428,7 @@ def _callService(
             data=urlencode(query_settings).encode(),
             headers=headers,
         )
-    with urlopen(request) as response:
+    with urlopen(request, timeout=30) as response:
         if response.status != 200:
             raise Exception(
                 f"Service: {_endpointWithoutSecrets(service_url)}"

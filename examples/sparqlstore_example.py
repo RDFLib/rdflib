@@ -26,7 +26,8 @@ HOST = "http://localhost:3030"
 
 if __name__ == "__main__":
     try:
-        assert len(urlopen(HOST).read()) > 0
+        with urlopen(HOST, timeout=5) as response:
+            assert len(response.read()) > 0
     except Exception:
         print(f"{HOST} is unavailable.")
         sys.exit(126)

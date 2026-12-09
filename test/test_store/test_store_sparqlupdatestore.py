@@ -25,7 +25,8 @@ graphuri = URIRef("urn:example:graph")
 othergraphuri = URIRef("urn:example:othergraph")
 
 try:
-    assert len(urlopen(HOST).read()) > 0
+    with urlopen(HOST, timeout=5) as response:
+        assert len(response.read()) > 0
 except Exception:
     pytest.skip(f"{HOST} is unavailable.", allow_module_level=True)
 

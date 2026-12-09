@@ -1208,8 +1208,9 @@ def test_service_closes_response(
     # an HTTP error status itself, so rdflib never gets that response.
     opened = []
 
-    def recording_urlopen(request: Request) -> HTTPResponse:
-        response = urlopen(request)
+    def recording_urlopen(request: Request, *, timeout: float) -> HTTPResponse:
+        assert timeout == 30
+        response = urlopen(request, timeout=timeout)
         opened.append(response)
         return response
 

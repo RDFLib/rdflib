@@ -37,21 +37,22 @@ class Resource:
 @dataclass
 class FileResource(Resource):
     def fetch(self, tmp_path: Path) -> None:
-        if self.local_path.exists():
-            logging.debug("info %s", self.local_path)
-            os.remove(self.local_path)
-
         with ExitStack() as xstack:
             request = (
                 self.remote
                 if isinstance(self.remote, Request)
                 else Request(self.remote)
             )
-            response = urlopen(request)
+            response = urlopen(request, timeout=30)
             remote_io: IO[bytes] = xstack.enter_context(response)
 
-            local_io = xstack.enter_context(self.local_path.open("wb+"))
-            shutil.copyfileobj(remote_io, local_io)
+            staging_dir = xstack.enter_context(
+                TemporaryDirectory(dir=self.local_path.parent)
+            )
+            staged_file = Path(staging_dir) / self.local_path.name
+            with staged_file.open("wb") as local_io:
+                shutil.copyfileobj(remote_io, local_io)
+            staged_file.replace(self.local_path)
 
         logging.info("Downloaded %s to %s", request.full_url, self.local_path)
 
@@ -68,16 +69,13 @@ class ArchiveResource(Resource):
     clean_local: bool = True
 
     def fetch(self, tmp_path: Path) -> None:
-        if self.clean_local and self.local_path.exists():
-            logging.debug("info %s", self.local_path)
-            shutil.rmtree(self.local_path)
         with ExitStack() as xstack:
             request = (
                 self.remote
                 if isinstance(self.remote, Request)
                 else Request(self.remote)
             )
-            response = urlopen(request)
+            response = urlopen(request, timeout=30)
             remote_io: IO[bytes] = xstack.enter_context(response)
             name = (
                 "".join(
@@ -101,6 +99,10 @@ class ArchiveResource(Resource):
                 # archive_file = xstack.enter_context(TarFile(tmp_file, mode="r|gz"))
             else:
                 raise ValueError(f"invalid type {self.type}")
+
+            if self.clean_local and self.local_path.exists():
+                logging.debug("info %s", self.local_path)
+                shutil.rmtree(self.local_path)
 
             for member_info in self._member_list(archive_file):
                 member_filename = self._member_filename(member_info)

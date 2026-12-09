@@ -583,7 +583,7 @@ class URLInputSource(InputSource):
 
         req = Request(system_id, None, myheaders)  # type: ignore[arg-type]
 
-        response: addinfourl = urlopen(req)
+        response: addinfourl = urlopen(req, timeout=30)
         self.url = response.geturl()  # in case redirections took place
         self.links = self.get_links(response)
         if format in ("json-ld", "application/ld+json"):
@@ -591,7 +591,8 @@ class URLInputSource(InputSource):
             for link in alts:
                 full_link = urljoin(self.url, link)
                 if full_link != self.url and full_link != system_id:
-                    response = urlopen(Request(full_link))
+                    response.close()
+                    response = urlopen(Request(full_link), timeout=30)
                     self.url = response.geturl()  # in case redirections took place
                     break
 

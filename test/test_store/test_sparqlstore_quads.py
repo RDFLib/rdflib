@@ -85,7 +85,8 @@ def test_quad_queries_use_lossless_results_when_csv_is_available(return_format):
     source = Dataset()
     source.graph(G1).add((S, P, Literal("")))
 
-    def response(request):
+    def response(request, *, timeout):
+        assert timeout == 30
         formats = request.get_header("Accept").split(", ")
         if "text/csv" in formats:
             return SimpleNamespace(
@@ -188,7 +189,8 @@ def test_fully_bound_default_quad_survives_a_tsv_round_trip() -> None:
         query_endpoint="http://example.invalid/query", returnFormat="tsv"
     )
 
-    def response(request):
+    def response(request, *, timeout):
+        assert timeout == 30
         query = parse_qs(urlsplit(request.full_url).query)["query"][0]
         result = source.query(query)
         return SimpleNamespace(
