@@ -145,12 +145,33 @@ triple's assertion status unchanged.
 
 ### Protect mutation and identity
 
-Accept wrapped references in reads and writes consistently. Unwrap
-before validating each position. IRI references can cross graphs. For
-a blank node from another handle require a known shared identity scope
-or reject implicit unwrapping. A [dataset can share blank nodes](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/)
-between graphs. Equal label strings from independent imports do not
-establish identity.
+When a caller supplies a Resource as a term in a read or write, use its
+`.identifier` and validate that term for the requested position. An IRI
+or blank node can come from another graph, including one in a different
+store. The receiving Resource's graph determines where the operation
+takes place. Passing a blank node explicitly reuses that term. A label
+such as `_:alice` in separately parsed Turtle documents has local scope.
+See [RDF Concepts on blank nodes](https://www.w3.org/TR/rdf12-concepts/#section-blank-nodes).
+
+For example, the authority graph describes Alice and the catalogue
+records her authorship. Passing `alice` has the same effect as passing
+`alice.identifier`.
+
+```python
+from rdflib import BlankNode, Graph, Literal, Namespace
+
+ex = Namespace("https://example.org/")
+authority = Graph()
+catalogue = Graph()
+alice = authority.resource(BlankNode())
+alice.add(ex.name, Literal("Alice"))
+book = catalogue.resource(ex.book)
+book.add(ex.author, alice)
+
+assert set(catalogue) == {(ex.book, ex.author, alice.identifier)}
+assert set(authority) == {(alice.identifier, ex.name, Literal("Alice"))}
+assert book.value(ex.author).graph is catalogue
+```
 
 Require an IRI predicate for writes. Reject paths, wildcard predicates,
 and missing or invalid replacement objects before any write. For removal
@@ -190,10 +211,15 @@ Keep legacy QName formatting separate from [prefixed names](20261207-namespaces.
 
 Test the example through two handles for the same graph and two
 independent stores with identical names. Verify subclass propagation,
-wrapped predicate round trips, cross-graph blank nodes, inverse and
-duplicate paths and invalid replacements under optimized Python. For
-a miss, check the default `None`, identity of a literal fallback and
+wrapped predicate round trips, inverse and duplicate paths, and invalid
+replacements under optimized Python. For a miss, check the default `None`, identity of a literal fallback and
 subclass-aware wrapping of both IRI and blank node fallbacks. Test exception alias identity, warnings and
 handlers imported under either name. Compare graph memberships before and after
 rejection. Exercise unasserted triple terms and directional literals
 when the underlying graph supports them.
+
+Exercise wrapped blank-node arguments across two graphs in one dataset
+and across independent stores. Compare reads and each of `add`, `set`
+and `remove` with passing the same raw identifier. Check the exact graph
+contents after each write and the graph of each returned Resource. A
+wrapped blank node in predicate position still fails write validation.
