@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDFLib · Single-result lookups</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f3;color:#192d2c;font:16px/1.46 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:30px 30px 60px}header{margin-bottom:24px}
+small,.over{display:block;color:#176756;font-weight:700;font-size:12px;letter-spacing:.11em;text-transform:uppercase}
+h1{font-size:clamp(29px,4vw,42px);letter-spacing:-.04em;line-height:1.18;margin:8px 0}
+h2{font-size:18px;letter-spacing:-.02em;margin:0 0 10px}p{margin:6px 0;color:#435653;max-width:83ch}
+section{background:white;border:1px solid #d6ded9;border-radius:13px;margin-top:16px;overflow:hidden}
+.inputs{display:grid;grid-template-columns:1.15fr 1fr;gap:0}
+.inputs>div,.guided{padding:20px 23px}.state{background:#e8f3ee;border-left:1px solid #cfdfd7;display:flex;flex-direction:column;justify-content:center}
+button{font:inherit;font-size:14px;background:white;border:1px solid #c9d4d0;border-radius:7px;color:inherit;cursor:pointer;padding:7px 12px;line-height:1.25}
+button[aria-pressed=true]{background:#176756;color:white;border-color:#176756}button:hover{border-color:#176756}
+button:focus-visible{outline:3px solid #d79e36;outline-offset:2px}.group{display:flex;gap:6px;flex-wrap:wrap}
+.controls{display:grid;gap:12px}.controls>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.label{font-size:14px;font-weight:600;min-width:84px} .counts{display:flex;gap:30px;margin:0 0 8px}
+.counts b{font-size:29px;font-weight:600;color:#135947;margin-right:5px}
+#matches,#why{font-size:14px;overflow-wrap:anywhere;margin-bottom:6px}
+code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;white-space:normal}
+.row{display:grid;grid-template-columns:1.1fr 3fr 1.62fr;gap:14px;align-items:center;padding:12px 22px;border-top:1px solid #e6ebe8}
+.row:first-child{border-top:0;background:#fafbf9;color:#4b655f;font-size:13px;font-weight:600}
+.row>strong{font-size:14px;font-weight:600}.row>span{font-size:14px}
+.result{color:#135947;font-weight:600}.err{color:#943d25}.muted{color:#647471}.tiny{font-size:13px}
+#guide{margin:13px 0;font-size:15px}.guideHead{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.guideHead h2{margin:0}#steps button{border-radius:20px}#steps button span{opacity:.8;margin-right:6px}
+.note{margin:12px 0;font-size:14px}.bottom{margin-top:14px;font-size:13px}
+@media(max-width:780px){.inputs{grid-template-columns:1fr}.state{border:0}.row{grid-template-columns:1fr;gap:5px;padding:14px 17px}.row:first-child{display:none}main{padding:20px 13px 32px}.inputs>div,.guided{padding:16px}.counts{gap:18px}.label{min-width:73px}.controls>div:first-child .label{width:100%}button{padding:8px 10px}}
+</style>
+<main>
+<header>
+<small>RDFLib &nbsp; / &nbsp; v8 design prototype &nbsp; / &nbsp; 09 Dec 2026</small>
+<h1>What counts as one answer?</h1>
+<p>Should a lookup return a fallback, choose a match or raise an error? Change the book’s authors and compare the same lookup across four proposed Python interfaces.</p>
+</header>
+<section class="inputs">
+<div class="controls" id="controls"></div>
+<div class="state" aria-live="polite">
+<small id="question"></small>
+<div class="counts"><span><b id="count"></b> matches</span><span><b id="terms"></b> distinct</span></div>
+<code id="matches"></code><p id="why"></p>
+</div>
+</section>
+<section id="table" aria-label="Results from Python"></section>
+<p class="note" id="note"></p>
+<section class="guided">
+<div class="guideHead"><h2>Walk through a case</h2><div id="tabs" class="group"></div></div>
+<p id="guide"></p><div class="group" id="steps"></div>
+</section>
+<p class="bottom">Offline experiment · 32 cases recorded with Python and RDFLib’s Memory store at 3b32b155. Current results show one observed ordering. The proposed calls use the same data. The Resource examples use a prototype wrapper with <code>unique</code> support.</p>
+</main>
+<script id="results" type="application/json"><!--results-->{
+ "none/authors/graph/optional": {
+  "matches": [],
+  "today": "None",
+  "check": "None",
+  "helper": "None",
+  "unique": "None",
+  "strict": "None",
+  "policy": "None",
+  "singular": "None"
+ },
+ "none/authors/graph/required": {
+  "matches": [],
+  "today": "None",
+  "check": "None",
+  "helper": "NoResultError",
+  "unique": "NoResultError",
+  "strict": "NoResultError",
+  "policy": "NoResultError",
+  "singular": "None"
+ },
+ "none/authors/resource/optional": {
+  "matches": [],
+  "today": "None",
+  "check": "None",
+  "helper": "None",
+  "unique": "None",
+  "strict": "None",
+  "policy": "None",
+  "singular": "None"
+ },
+ "none/authors/resource/required": {
+  "matches": [],
+  "today": "None",
+  "check": "None",
+  "helper": "NoResultError",
+  "unique": "NoResultError",
+  "strict": "NoResultError",
+  "policy": "NoResultError",
+  "singular": "None"
+ },
+ "none/countries/graph/optional": {
+  "matches": [],
+  "today": "None",
+  "check": "None",
+  "helper": "None",
+  "unique": "None",
+  "strict": "None",
+  "policy": "None",
+  "singular": "None"
+ },
+ "none/countries/graph/required": {
+  "matches": [],
+  "today": "None",
+  "check": "None",
+  "helper": "NoResultError",
+  "unique": "NoResultError",
+  "strict": "NoResultError",
+  "policy": "NoResultError",
+  "singular": "None"
+ },
+ "none/countries/resource/optional": {
+  "matches": [],
+  "today": "None",
+  "check": "None",
+  "helper": "None",
+  "unique": "None",
+  "strict": "None",
+  "policy": "None",
+  "singular": "None"
+ },
+ "none/countries/resource/required": {
+  "matches": [],
+  "today": "None",
+  "check": "None",
+  "helper": "NoResultError",
+  "unique": "NoResultError",
+  "strict": "NoResultError",
+  "policy": "NoResultError",
+  "singular": "None"
+ },
+ "alice/authors/graph/optional": {
+  "matches": [
+   "alice"
+  ],
+  "today": "alice",
+  "check": "alice",
+  "helper": "alice",
+  "unique": "alice",
+  "strict": "alice",
+  "policy": "alice",
+  "singular": "alice"
+ },
+ "alice/authors/graph/required": {
+  "matches": [
+   "alice"
+  ],
+  "today": "alice",
+  "check": "alice",
+  "helper": "alice",
+  "unique": "alice",
+  "strict": "alice",
+  "policy": "alice",
+  "singular": "alice"
+ },
+ "alice/authors/resource/optional": {
+  "matches": [
+   "Resource(alice)"
+  ],
+  "today": "Resource(alice)",
+  "check": "Resource(alice)",
+  "helper": "Resource(alice)",
+  "unique": "Resource(alice)",
+  "strict": "Resource(alice)",
+  "policy": "Resource(alice)",
+  "singular": "Resource(alice)"
+ },
+ "alice/authors/resource/required": {
+  "matches": [
+   "Resource(alice)"
+  ],
+  "today": "Resource(alice)",
+  "check": "Resource(alice)",
+  "helper": "Resource(alice)",
+  "unique": "Resource(alice)",
+  "strict": "Resource(alice)",
+  "policy": "Resource(alice)",
+  "singular": "Resource(alice)"
+ },
+ "alice/countries/graph/optional": {
+  "matches": [
+   "Australia"
+  ],
+  "today": "Australia",
+  "check": "Australia",
+  "helper": "Australia",
+  "unique": "Australia",
+  "strict": "Australia",
+  "policy": "Australia",
+  "singular": "Australia"
+ },
+ "alice/countries/graph/required": {
+  "matches": [
+   "Australia"
+  ],
+  "today": "Australia",
+  "check": "Australia",
+  "helper": "Australia",
+  "unique": "Australia",
+  "strict": "Australia",
+  "policy": "Australia",
+  "singular": "Australia"
+ },
+ "alice/countries/resource/optional": {
+  "matches": [
+   "Resource(Australia)"
+  ],
+  "today": "Resource(Australia)",
+  "check": "Resource(Australia)",
+  "helper": "Resource(Australia)",
+  "unique": "Resource(Australia)",
+  "strict": "Resource(Australia)",
+  "policy": "Resource(Australia)",
+  "singular": "Resource(Australia)"
+ },
+ "alice/countries/resource/required": {
+  "matches": [
+   "Resource(Australia)"
+  ],
+  "today": "Resource(Australia)",
+  "check": "Resource(Australia)",
+  "helper": "Resource(Australia)",
+  "unique": "Resource(Australia)",
+  "strict": "Resource(Australia)",
+  "policy": "Resource(Australia)",
+  "singular": "Resource(Australia)"
+ },
+ "both/authors/graph/optional": {
+  "matches": [
+   "alice",
+   "bob"
+  ],
+  "today": "alice",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "both/authors/graph/required": {
+  "matches": [
+   "alice",
+   "bob"
+  ],
+  "today": "alice",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "both/authors/resource/optional": {
+  "matches": [
+   "Resource(alice)",
+   "Resource(bob)"
+  ],
+  "today": "Resource(alice)",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "both/authors/resource/required": {
+  "matches": [
+   "Resource(alice)",
+   "Resource(bob)"
+  ],
+  "today": "Resource(alice)",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "both/countries/graph/optional": {
+  "matches": [
+   "Australia",
+   "Australia"
+  ],
+  "today": "Australia",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "Australia",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "Australia"
+ },
+ "both/countries/graph/required": {
+  "matches": [
+   "Australia",
+   "Australia"
+  ],
+  "today": "Australia",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "Australia",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "Australia"
+ },
+ "both/countries/resource/optional": {
+  "matches": [
+   "Resource(Australia)",
+   "Resource(Australia)"
+  ],
+  "today": "Resource(Australia)",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "Resource(Australia)",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "Resource(Australia)"
+ },
+ "both/countries/resource/required": {
+  "matches": [
+   "Resource(Australia)",
+   "Resource(Australia)"
+  ],
+  "today": "Resource(Australia)",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "Resource(Australia)",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "Resource(Australia)"
+ },
+ "split/authors/graph/optional": {
+  "matches": [
+   "alice",
+   "bob"
+  ],
+  "today": "alice",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "split/authors/graph/required": {
+  "matches": [
+   "alice",
+   "bob"
+  ],
+  "today": "alice",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "split/authors/resource/optional": {
+  "matches": [
+   "Resource(alice)",
+   "Resource(bob)"
+  ],
+  "today": "Resource(alice)",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "split/authors/resource/required": {
+  "matches": [
+   "Resource(alice)",
+   "Resource(bob)"
+  ],
+  "today": "Resource(alice)",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "split/countries/graph/optional": {
+  "matches": [
+   "Australia",
+   "Canada"
+  ],
+  "today": "Australia",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "split/countries/graph/required": {
+  "matches": [
+   "Australia",
+   "Canada"
+  ],
+  "today": "Australia",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "split/countries/resource/optional": {
+  "matches": [
+   "Resource(Australia)",
+   "Resource(Canada)"
+  ],
+  "today": "Resource(Australia)",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ },
+ "split/countries/resource/required": {
+  "matches": [
+   "Resource(Australia)",
+   "Resource(Canada)"
+  ],
+  "today": "Resource(Australia)",
+  "check": "UniquenessError",
+  "helper": "MultipleMatchesError",
+  "unique": "MultipleMatchesError",
+  "strict": "MultipleMatchesError",
+  "policy": "MultipleMatchesError",
+  "singular": "MultipleMatchesError"
+ }
+}<!--end--></script>
+<script>
+const samples=JSON.parse(document.getElementById('results').textContent.split('<!--results-->')[1].split('<!--end-->')[0]);
+const choices=[
+ ['Authors',[['none','None'],['alice','Alice'],['both','Both in Australia'],['split','Two countries']]],
+ ['Look up',[['authors','Author'],['countries','Country']]],
+ ['Read via',[['graph','Graph'],['resource','Resource']]],
+ ['On a miss',[['optional','Allow None'],['required','Require a result']]]
+];
+const walks=[
+ ['Two routes','Start with Alice. Add Bob in the same country, then give him a different country. Watch which calls count paths and which count distinct answers.',[
+  ['Alice alone','alice/countries/graph/required'],['Add Bob','both/countries/graph/required'],['Move Bob to Canada','split/countries/graph/required']]],
+ ['Missing data','Remove the author, then allow a missing answer. A strict value() call changes meaning when you pass default=None.',[
+  ['One author','alice/authors/graph/required'],['Remove Alice','none/authors/graph/required'],['Allow None','none/authors/graph/optional']]],
+ ['Navigation','Follow an author as a Resource. Add a second author and compare selecting an author with following both routes to their country.',[
+  ['Follow Alice','alice/authors/resource/optional'],['Add Bob','both/authors/resource/optional'],['Follow the countries','both/countries/resource/optional']]]
+];
+function compare(state){
+ const [a,q,m,k]=state, r=m==='resource', country=q==='countries', optional=k==='optional';
+ const row=samples[state.join('/')], matches=row.matches, n=matches.length, d=new Set(matches).size;
+ const base=r?'book':'g', args=(r?'':'ex.book, ')+(country?'ex.author / ex.country':'ex.author');
+ const def=optional?', default=None':'', call=base+'.value('+args, obj=base+'.objects('+args;
+ const details=!n?(optional?'No match. A fallback is allowed.':'No match. Required lookups should raise.'):n===1?'There is one match. Each design returns the same answer.':d===1?'Alice and Bob both live in Australia. Their two paths reach one country.':country?'Alice lives in Australia and Bob lives in Canada. The answers differ.':'The book has two authors. Either one can be returned by the current default.';
+ return {row,n,d,details,question:country?'Book → author → country':'Book → author',rows:[
+ ['Current default',call+')','today'],['Current check',call+', any=False)','check'],
+ ['Strict value()',call+def+')','strict'],
+ ['Explicit policy',call+', cardinality="'+(optional?'zero_or_one':'one')+'")','policy'],
+ ['Helper','one('+obj+')'+def+')','helper'],
+ ['Distinct helper','one('+obj+', unique=True)'+def+')','unique'],
+ ['Singular method',base+'.object('+args+')','singular']],
+ note:(optional?'The singular method counts distinct terms.':'The singular method permits a missing answer. A required field needs a separate check.')+' The current any=False check allows zero matches. The prototype renames UniquenessError to MultipleMatchesError.'};
+}
+</script>
+<script>
+const get=id=>document.getElementById(id);
+let state=['both','countries','graph','required'],tour=0,step=1;
+function elem(tag,txt,cls){const e=document.createElement(tag);e.textContent=txt;e.className=cls||'';return e}
+function button(label,selected,action){const b=elem('button',label);b.setAttribute('aria-pressed',selected);b.onclick=action;return b}
+function update(){
+ const view=compare(state);
+ for(const [id,v] of Object.entries({count:view.n,terms:view.d,question:view.question,matches:'['+view.row.matches.join(', ')+']',why:view.details,note:view.note}))get(id).textContent=v;
+ get('count').nextSibling.textContent=view.n===1?' match':' matches';
+ get('controls').replaceChildren(...choices.map(([label,options],i)=>{
+  const div=elem('div','');div.append(elem('span',label,'label'));
+  options.forEach(([id,txt])=>div.append(button(txt,id===state[i],()=>{state[i]=id;step=-1;update();get('controls').children[i].querySelector('[aria-pressed=true]').focus({preventScroll:true})})));return div;
+ }));
+ const header=elem('div','','row');for (const name of ['Interface','Python call','Observed result'])header.append(elem('span',name));
+ get('table').replaceChildren(header,...view.rows.map(([label,call,id])=>{
+   const div=elem('div','','row'), result=view.row[id];
+   div.append(elem('strong',label),elem('code',call),elem('code',result,'result '+(result.endsWith('Error')?'err':result==='None'?'muted':'')));return div;
+ }));
+ const select=(t,s)=>{tour=t;step=s;state=walks[t][2][s][1].split('/');update()};
+ get('tabs').replaceChildren(...walks.map(([name],i)=>button(name,tour===i,()=>select(i,0))));
+ get('guide').textContent=walks[tour][1];
+ get('steps').replaceChildren(...walks[tour][2].map(([name],i)=>button((i+1)+'. '+name,step===i,()=>select(tour,i))));
+}
+update();
+</script>
+</html>
