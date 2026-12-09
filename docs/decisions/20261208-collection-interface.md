@@ -11,9 +11,8 @@ cell in the same graph. When Alice adds a book, Bob should see it too.
 Two separately constructed lists can have identical contents without
 sharing any cells.
 
-Sharing can also start partway through a list. If two lists share a
-final cell, unlinking it from one predecessor should preserve the
-other link and any notes on the cell.
+Sharing can also start partway through a list. Two different heads can
+point to the same final cell. That cell can also carry a label or notes.
 The [current deletion code](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/collection.py#L189-L213)
 can remove every statement about that cell, including annotations.
 
@@ -132,31 +131,30 @@ have the same transaction limits as construction.
   see the addition.
 - Assignment replaces the selected cell's `rdf:first`. Every list
   containing that cell sees the replacement.
-- Deleting a later item redirects its predecessor's `rdf:rest`. Only
-  traversals through that predecessor follow the new link. A second
-  predecessor can still lead to the removed cell.
-- To delete the first item while keeping a nonempty list, copy the
-  successor's first and rest values into the head. Other references to
-  the successor still see its original values. The two cells now have
-  independent first values. Metadata stays with its original cell.
+- Deleting a later item sets its predecessor's `rdf:rest` to the removed
+  cell's successor and removes the cell's `rdf:first` and `rdf:rest`.
+- Deleting the first item of a list with two or more members copies the
+  successor's first and rest values into the head, then removes those
+  two triples from the successor. The head keeps its identity.
 
-Change only list structure. Preserve unrelated triples about every cell.
-Deleting an item from an ordinary chain can remove the detached cell's
-obsolete first and rest triples. When another list uses that cell, the
-proposed rule is to unlink it from the edited chain and retain the links
-the other list still traverses. The deletion succeeds. The same question
-arises when clearing a chain that joins a shared suffix. How to recognize
-cells whose structure can safely be removed across stores remains open. A caller who wants
-an independent chain can use `Collection.create(g, list(books))` and
-explicitly point the desired reference at the new head. This copies the
+Apply these edits without checking for other references to a cell.
+Preserve unrelated triples, including labels on discarded cells.
+For example, Alice's and Bob's lists have different heads, each pointing
+through `rdf:rest` to the same last cell. Deleting the last item through
+Alice's view sets her head's rest link to `rdf:nil` and removes the shared
+cell's first and rest triples. Bob's head still points to that cell.
+Traversing Bob's list raises `MalformedCollectionError` upon reaching it.
+
+For independent edits, use `Collection.create(g, list(books))` before
+mutation and point the desired reference at the new head. This copies the
 list structure and retains the original member terms.
 
 ### Clear and refill the same head
 
 For a populated non-nil head, `clear()` removes its `rdf:first` and sets
 its sole `rdf:rest` to `rdf:nil`. Deleting the only member produces the
-same triples. On an ordinary chain clear also removes the structural
-links of the discarded tail. Clearing an already empty collection is
+same triples. Clearing removes the first and rest triples of every
+discarded tail cell, including shared cells. Clearing an already empty collection is
 idempotent, including a view on `rdf:nil`.
 
 For example, after clearing Alice and Bob's shared reading list, the
@@ -201,7 +199,7 @@ nonempty initial sequence, warn and delegate to the factory through v8.
 Reject conflicting spellings. Existing callers can continue to edit
 nonempty lists by head while the head remains stable. Audit code that
 appends during construction, treats an undescribed node as an empty list
-or relies on destructive cleanup of detached cells. Today's `clear()`
+or relies on deletion removing cell metadata. Today's `clear()`
 removes both structural predicates. Code inspecting raw triples will see
 the retained rest link in v8. Refilling the selected head continues to work.
 
@@ -218,7 +216,10 @@ Compare exact triples before and after reading, empty creation, invalid
 inputs, failure mid-iteration and a no-op edit. Exercise two views on one
 head, two independent chains with equal members, two predecessors of an
 annotated tail and deletion at the head. Check both readers after each
-edit. Compare the exact triples after clearing a labelled shared head,
+edit. For deletion and clearing with a shared tail, verify that its first
+and rest triples are gone, its label and the other predecessor's link
+remain, and traversal from that predecessor reports the malformed cell.
+Compare the exact triples after clearing a labelled shared head,
 clearing it again, deleting its sole member and refilling it. Read the
 rest-only head both after a local edit and after a Turtle round trip.
 Verify literal zero and false remain members. Cover unrelated uses of `rdf:nil`,
