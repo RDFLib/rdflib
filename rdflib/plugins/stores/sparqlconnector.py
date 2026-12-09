@@ -52,11 +52,13 @@ class SPARQLConnector:
         auth: tuple[str, str] | None = None,
         **kwargs,
     ):
-        """
-        auth, if present, must be a tuple of (username, password) used for Basic Authentication
+        """Initialize a connection to a SPARQL server.
 
-        The timeout keyword argument sets the socket timeout in seconds.
-        The default is the process-wide socket timeout or 30 seconds if unset.
+        Args:
+            auth: A (username, password) tuple for HTTP Basic Authentication.
+            **kwargs: Request options. Set ``timeout`` to the socket timeout in
+                seconds. The default is the process-wide socket timeout or 30
+                seconds if unset.
         """
         self._method: str
         self.returnFormat = returnFormat
