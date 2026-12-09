@@ -229,3 +229,73 @@ def test_language_tag_case() -> None:
     parsed = Graph().parse(data=data, format="jelly")
     assert set(parsed) == set(graph)
     assert parsed.value(URIRef(f"{EG}s"), URIRef(f"{EG}q")) == Literal("x", lang="EN")
+
+
+@pytest.mark.parametrize("shared_store", [False, True])
+def test_read_only_aggregate_exports_only_members(shared_store):
+    from rdflib.graph import ReadOnlyGraphAggregate
+
+    dataset = Dataset()
+    member = dataset.graph(URIRef("urn:member"))
+    other = dataset.graph(URIRef("urn:other"))
+    triple = (URIRef("urn:s"), URIRef("urn:p"), Literal("shared"))
+    member.add(triple)
+    other.add(triple)
+    aggregate = ReadOnlyGraphAggregate(
+        [member], store=dataset.store if shared_store else "default"
+    )
+    result = Dataset().parse(
+        data=aggregate.serialize(format="jelly", encoding="utf-8"), format="jelly"
+    )
+    assert set(result.quads()) == {(*triple, member.identifier)}
+
+
+@pytest.mark.parametrize("builtin_memory", [False, True])
+def test_aggregate_writes_before_exhausting_store(builtin_memory):
+    from rdflib.graph import ReadOnlyGraphAggregate
+    from rdflib.plugins.stores.memory import Memory
+
+    class CustomStore(Memory):
+        """A store without pyjelly's direct Memory-index optimization."""
+
+    dest = BytesIO()
+
+    class GeneratedAggregate(ReadOnlyGraphAggregate):
+        def quads(self, pattern):
+            for index in range(5000):
+                yield URIRef(f"urn:s{index}"), URIRef("urn:p"), Literal(index), member
+            assert dest.tell() > 0
+
+    member = Graph(identifier=URIRef("urn:member"))
+    aggregate = GeneratedAggregate(
+        [member], store=Memory() if builtin_memory else CustomStore()
+    )
+    aggregate.serialize(dest, format="jelly")
+    assert len(Dataset().parse(data=dest.getvalue(), format="jelly")) == 5000
+
+
+def test_grouped_aggregate_reads_only_selected_quads():
+    from pyjelly import jelly
+    from pyjelly.integrations.rdflib.parse import parse_jelly_grouped
+    from pyjelly.serialize.streams import SerializerOptions
+
+    from rdflib.graph import ReadOnlyGraphAggregate
+
+    class FilteredAggregate(ReadOnlyGraphAggregate):
+        def quads(self, pattern):
+            for quad in super().quads(pattern):
+                if quad[0] == URIRef("urn:selected"):
+                    yield quad
+
+    graph = Graph(identifier=URIRef("urn:member"))
+    selected = (URIRef("urn:selected"), URIRef("urn:p"), Literal(1))
+    graph.add(selected)
+    graph.add((URIRef("urn:excluded"), URIRef("urn:p"), Literal(2)))
+    second = Graph(identifier=graph.identifier)
+    another = (URIRef("urn:selected"), URIRef("urn:p"), Literal(3))
+    second.add(another)
+    aggregate = FilteredAggregate([graph, second])
+    options = SerializerOptions(logical_type=jelly.LOGICAL_STREAM_TYPE_GRAPHS)
+    data = aggregate.serialize(format="jelly", encoding="utf-8", options=options)
+    groups = [set(group) for group in parse_jelly_grouped(BytesIO(data))]
+    assert [group for group in groups if group] == [{selected, another}]

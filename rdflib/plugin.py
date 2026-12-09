@@ -380,13 +380,13 @@ register(
 register(
     "application/x-jelly-rdf",
     Serializer,
-    "pyjelly.integrations.rdflib.serialize",
+    "rdflib.plugins.serializers.jelly",
     "RDFLibJellySerializer",
 )
 register(
     "jelly",
     Serializer,
-    "pyjelly.integrations.rdflib.serialize",
+    "rdflib.plugins.serializers.jelly",
     "RDFLibJellySerializer",
 )
 
