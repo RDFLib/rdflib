@@ -1,8 +1,8 @@
 # The Collection interface in RDFLib 8
 
 !!! note "Status"
-    Proposed on 8 December 2026. Edit shared lists in place. How to
-    handle transitions to and from the empty list remains open.
+    Proposed on 8 December 2026. Edit shared lists in place. Clearing a
+    mutable head leaves one `rdf:rest rdf:nil` link so it can be refilled.
 
 ## Context
 
@@ -15,8 +15,7 @@ Sharing can also start partway through a list. If two lists share a
 final cell, unlinking it from one predecessor should preserve the
 other link and any notes on the cell.
 The [current deletion code](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/collection.py#L189-L213)
-can remove every statement about that cell. Even an unshared list changes
-head when it becomes empty. Every empty list uses `rdf:nil`.
+can remove every statement about that cell, including annotations.
 
 [RDF Schema 1.2 §4](https://www.w3.org/TR/2026/WD-rdf12-schema-20261123/)
 allows branching and partial descriptions. RDFLib needs a narrower
@@ -57,13 +56,19 @@ including nested list heads, directional literals and triple terms.
 Membership uses RDF term equality. Reading a triple term never asserts it.
 
 Use one iterative traversal for the sequence and `Graph.items(head)`.
-Adopt the [SHACL list convention](https://www.w3.org/TR/shacl/#syntax-rule-SHACL-list)
-for this interface.
+Use the [SHACL list convention](https://www.w3.org/TR/shacl/#dfn-shacl-list)
+for populated chains, with the following RDFLib convention for an empty
+collection at the supplied head.
 
 - Each nonterminal cell has exactly one distinct `rdf:first` and one
   distinct `rdf:rest`. The next cell is an IRI or blank node. Allow
   unrelated properties, shared tails and cells without `rdf:type`.
-- Only `rdf:nil` represents the empty list. Reject outgoing first or rest links on
+- At the supplied head, either `rdf:nil` or a non-nil IRI or blank node
+  having no `rdf:first` and exactly one `rdf:rest rdf:nil` yields zero
+  members. Recognize the latter from the asserted triples, including in
+  parsed data. Unrelated metadata has no effect. This exception applies
+  at the start of traversal.
+- Reject outgoing first or rest links on
   `rdf:nil`, an undescribed nonterminal head, missing or multiple values,
   invalid targets and cycles. Raise `MalformedCollectionError(ValueError)`
   with the head, offending cell and reason. Never choose an arbitrary fork.
@@ -113,10 +118,12 @@ bob_books[0] = ex.fourth
 assert tuple(alice_books) == (ex.fourth, ex.second, ex.third)
 ```
 
-Support `append`, `extend`, `+=`, item assignment and deletion through
+Support `append`, `extend`, `+=`, item assignment, deletion and `clear()` through
 the same view. Follow Python list bounds and negative indexing.
 Validate the chain, all inputs and the proposed edit before writing.
-An invalid index, malformed list or failed input iterator leaves the
+For an explicit non-nil head with neither structural predicate, permit
+`append(item)` to initialize the first cell after validating the item and
+terminator. An invalid index, malformed list or failed input iterator leaves the
 graph unchanged. Skip writes for unchanged values. Backend failures
 have the same transaction limits as construction.
 
@@ -133,50 +140,51 @@ have the same transaction limits as construction.
   the successor still see its original values. The two cells now have
   independent first values. Metadata stays with its original cell.
 
-Change only the required structural triples. Never delete all statements
-about a cell or automatically reclaim detached cells. A caller who wants
+Change only list structure. Preserve unrelated triples about every cell.
+Deleting an item from an ordinary chain can remove the detached cell's
+obsolete first and rest triples. When another list uses that cell, the
+proposed rule is to unlink it from the edited chain and retain the links
+the other list still traverses. The deletion succeeds. The same question
+arises when clearing a chain that joins a shared suffix. How to recognize
+cells whose structure can safely be removed across stores remains open. A caller who wants
 an independent chain can use `Collection.create(g, list(books))` and
 explicitly point the desired reference at the new head. This copies the
 list structure and retains the original member terms.
 
-### Open question about empty lists
+### Clear and refill the same head
 
-Could a blank node with just a rest link stand for an empty list?
+For a populated non-nil head, `clear()` removes its `rdf:first` and sets
+its sole `rdf:rest` to `rdf:nil`. Deleting the only member produces the
+same triples. On an ordinary chain clear also removes the structural
+links of the discarded tail. Clearing an already empty collection is
+idempotent, including a view on `rdf:nil`.
+
+For example, after clearing Alice and Bob's shared reading list, the
+following triples remain. Both views have length zero.
 
 ```turtle
+@prefix : <https://example.org/> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
-_:list rdf:rest rdf:nil .
+:alice :reading _:head .
+:bob   :reading _:head .
+_:head rdfs:label "Our books" .
+_:head rdf:rest rdf:nil .
 ```
 
-This is valid RDF. The **tail** is empty. [RDF Schema 1.1 §5.2.4](https://www.w3.org/TR/rdf-schema/#ch_nil)
-and the [RDF 1.2 Schema draft §4.4](https://www.w3.org/TR/rdf12-schema/#ch_nil)
-use this exact pattern for a one-item list whose item is unspecified.
-That convention imposes no formal cardinality constraint on RDF graphs.
-Adding `_:list rdf:first "Tea" .` in the same document completes the cell.
+Calling `alice_books.append(ex.third)` then adds exactly
+`_:head rdf:first :third .` Both readers now see one book. Opening a
+view on `rdf:nil` itself and appending still raises `ValueError` before
+writing, since that node terminates all conventional RDF lists.
 
-Today RDFLib skips the missing item and yields no values. Treating
-that as an empty list would hide incomplete data. Under the proposed
-[SHACL list convention](https://www.w3.org/TR/shacl/#dfn-shacl-list),
-traversal raises `MalformedCollectionError` at this cell. Ordinary
-graph operations can still read or write the triple. Use `rdf:nil`
-itself for an empty list, written `()` in [Turtle](https://www.w3.org/TR/rdf12-turtle/#collection).
-
-Every list ends at `rdf:nil`, which also represents every empty list.
-If Alice and Bob both point to `rdf:nil`, the graph cannot tell us
-whether they intend to share future additions. Writing a first item
-on `rdf:nil` would also change the terminator of every unrelated list.
-
-Clearing a nonempty list or deleting its sole item poses the reverse
-problem. The old head cannot become `rdf:nil` in place. Redirecting
-every incoming triple could change unrelated statements about that node.
-
-For review, keep a head fixed and reject edits that require a different
-head before writing. Clearing an already empty list is a no-op. To cross
-the boundary, callers could explicitly relink the intended references
-to `rdf:nil` or to a newly created list. Decide whether these operations
-warrant a convenience method. Ordinary shared edits need no referring
-property and never copy the whole chain automatically.
+This is a Python Collection convention. RDF Schema describes a head
+with only a rest link to nil as a one-item list whose first item is
+unspecified. A SHACL list requires a first value at a non-nil head.
+A serializer must preserve the asserted head and rest triple on a
+graph round trip. Substituting Turtle `()` would change the object of
+both reading-list triples to `rdf:nil`. [RDF Schema §4.4](https://www.w3.org/TR/rdf12-schema/#ch_nil)
+and [Turtle collections](https://www.w3.org/TR/rdf12-turtle/#collection).
 
 ## Alternatives and migration
 
@@ -193,7 +201,9 @@ nonempty initial sequence, warn and delegate to the factory through v8.
 Reject conflicting spellings. Existing callers can continue to edit
 nonempty lists by head while the head remains stable. Audit code that
 appends during construction, treats an undescribed node as an empty list
-or relies on destructive cleanup of detached cells.
+or relies on destructive cleanup of detached cells. Today's `clear()`
+removes both structural predicates. Code inspecting raw triples will see
+the retained rest link in v8. Refilling the selected head continues to work.
 
 Migrate [SHACL construction](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/extras/shacl.py#L133-L176)
 and the [InfixOWL list proxy](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/extras/infixowl.py#L1474-L1548).
@@ -208,7 +218,10 @@ Compare exact triples before and after reading, empty creation, invalid
 inputs, failure mid-iteration and a no-op edit. Exercise two views on one
 head, two independent chains with equal members, two predecessors of an
 annotated tail and deletion at the head. Check both readers after each
-edit. Cover transitions to and from empty, unrelated uses of `rdf:nil`,
+edit. Compare the exact triples after clearing a labelled shared head,
+clearing it again, deleting its sole member and refilling it. Read the
+rest-only head both after a local edit and after a Turtle round trip.
+Verify literal zero and false remain members. Cover unrelated uses of `rdf:nil`,
 backend failures, long chains, malformed links, duplicate and false-valued
 members, external edits and sibling graph isolation. Test RDF/XML and
 Turtle round trips. Keep [SPARQL 1.2

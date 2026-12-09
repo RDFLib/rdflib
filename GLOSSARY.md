@@ -48,7 +48,7 @@ An **IRI** or **blank node** in a linear RDF list with one `rdf:first` value and
 
 **List head**
 
-The first **list cell** of a nonempty list, or `rdf:nil` for the empty list.
+The first **list cell** of a nonempty list, or `rdf:nil` for the conventional empty RDF list. A cleared RDFLib collection retains its original **IRI** or **blank node** as its head, with a sole `rdf:rest` link to `rdf:nil` and no `rdf:first`.
 
 **Shared tail**
 
