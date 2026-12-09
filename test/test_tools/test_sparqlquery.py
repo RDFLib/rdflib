@@ -272,3 +272,58 @@ class TestSPARQLQUERY:
         bindings = decoded_result["results"]["bindings"]
         values = {b["x"].get("value") for b in bindings}
         assert values == {"http://example.org/john"}
+
+
+@pytest.mark.parametrize(
+    ("query", "format"),
+    [
+        ("ASK { ?s ?p ?o }", "jelly"),
+        ("ASK { ?s ?p ?o }", "jellys"),
+        ("ASK { ?s ?p ?o }", "application/x-jelly-sparql"),
+        ("CONSTRUCT { <urn:s> <urn:p> <urn:o> } WHERE {}", "application/x-jelly-rdf"),
+    ],
+)
+def test_jelly_stdout_is_exact_serialization(query, format):
+    pytest.importorskip("pyjelly")
+    expected = (
+        Graph().parse(EXAMPLE_SPARQL_ADD1_PATH).query(query).serialize(format=format)
+    )
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "rdflib.tools.sparqlquery",
+            EXAMPLE_SPARQL_ADD1_PATH,
+            "--query",
+            query,
+            "--format",
+            format,
+        ],
+        check=True,
+        capture_output=True,
+    )
+    assert completed.stdout == expected
+
+
+def test_jelly_cli_honors_destination(tmp_path):
+    pytest.importorskip("pyjelly")
+    path = tmp_path / "result.jellys"
+    query = "ASK { ?s ?p ?o }"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "rdflib.tools.sparqlquery",
+            EXAMPLE_SPARQL_ADD1_PATH,
+            "--query",
+            query,
+            "--format",
+            f"jelly:destination={path}",
+        ],
+        capture_output=True,
+        check=True,
+    )
+    assert completed.stdout == b""
+    assert path.read_bytes() == Graph().parse(EXAMPLE_SPARQL_ADD1_PATH).query(
+        query
+    ).serialize(format="jelly")

@@ -79,6 +79,20 @@ def sparqlquery(
     except ParseException as err:
         raise InvalidQueryError(query) from err
 
+    if result_format in (
+        "jelly",
+        "jellys",
+        "application/x-jelly-rdf",
+        "application/x-jelly-sparql",
+    ):
+        keywords = result_keywords.copy()
+        destination = keywords.pop("destination", None)
+        results.serialize(
+            destination=sys.stdout.buffer if destination is None else destination,
+            format=result_format,
+            **keywords,
+        )
+        return
     if result_format is not None:
         ret_bytes = results.serialize(format=result_format, **result_keywords)
     else:
@@ -318,15 +332,10 @@ def _create_epilog_from_format(format_, construct) -> Optional[str]:
     sig = inspect.signature(serialize_method)
     available_keywords = [
         x
-        for x, y in sig.parameters.items()
+        for x, y in list(sig.parameters.items())[2:]  # skip self and the output stream
         if y.kind in [Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD]
+        and x != "encoding"
     ]
-    available_keywords.pop(0)  # pop self
-    available_keywords.pop(0)  # pop stream
-    if serializer_plugin_type == Serializer:
-        available_keywords.pop(1)  # pop encoding
-    else:
-        available_keywords.pop(0)  # pop encoding
 
     epilog = (
         f"For more customization for format '{format_}' use `pydoc {pydoc_target}`. "
