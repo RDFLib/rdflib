@@ -532,3 +532,50 @@ def test_streaming_cli_rejects_unsupported_format(tmp_path):
     assert result.returncode == 2
     assert "invalid choice" in result.stderr
     assert not result.stdout
+
+
+@requires_pyjelly
+def test_sink_rejects_non_delimited_jelly_before_whole_read():
+    from pyjelly.parse.ioutils import frame_iterator
+
+    (frame,) = frame_iterator(BytesIO(_jelly(1)))
+    data = frame.SerializeToString()
+    assert len(Graph().parse(data=data, format="jelly")) == 1
+    source = WholeReadsInput(data)
+    with pytest.raises(ValueError, match="delimited"):
+        Sink(lambda *_: pytest.fail("unexpected statement")).parse(
+            source, format="jelly"
+        )
+    assert not source.closed
+
+
+@requires_pyjelly
+def test_jelly_callback_with_writer_still_open():
+    import socket
+
+    def stop(triple, graph):
+        raise StopProcessingError
+
+    reader, writer = socket.socketpair()
+    with reader, writer, reader.makefile("rb") as stream:
+        reader.settimeout(2)
+        writer.sendall(_jelly(1))
+        with pytest.raises(StopProcessingError):
+            Sink(stop).parse(stream, format="jelly")
+        assert not stream.closed
+
+
+@requires_pyjelly
+def test_jelly_rejects_statement_columns_before_options():
+    from pyjelly.errors import JellyConformanceError
+    from pyjelly.parse.ioutils import frame_iterator
+    from pyjelly.serialize.ioutils import write_delimited
+
+    (frame,) = frame_iterator(BytesIO(_jelly(1)))
+    frame.ClearField("rows")
+    data = BytesIO()
+    write_delimited(frame, data)
+    with pytest.raises(JellyConformanceError, match="before the stream options"):
+        Sink(lambda *_: pytest.fail("unexpected statement")).parse(
+            data=data.getvalue(), format="jelly"
+        )

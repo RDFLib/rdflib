@@ -80,8 +80,10 @@ print(f"Processed {count} statements")
 
 An explicit format is required. Supported formats are N-Triples (`nt`, `nt11`, `ntriples`, `application/n-triples`),
 N-Quads (`nquads`, `application/n-quads`), RDF/XML (`xml`, `application/rdf+xml`) and [Jelly](plugins.md#jelly)
-(`jelly`, `application/x-jelly-rdf`). The existing parsers read these formats incrementally. Jelly is read a frame
-at a time, so statements arrive in batches of up to about a thousand. Turtle, TriG, N3 and JSON-LD are rejected because 
+(`jelly`, `application/x-jelly-rdf`). The existing parsers read these formats incrementally. The sink requires length-delimited Jelly
+and delivers statements as each frame arrives.
+Use `Graph.parse()` or `Dataset.parse()` for a non-delimited Jelly document.
+Turtle, TriG, N3 and JSON-LD are rejected because
 this interface does not provide bounded-input streaming for those formats yet. Existing `Graph.parse()` and 
 `Dataset.parse()` behavior is unchanged.
 

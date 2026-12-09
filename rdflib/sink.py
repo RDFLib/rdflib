@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pathlib
 from collections.abc import Callable
+from io import BufferedIOBase
+from itertools import chain
 from typing import IO, Any, BinaryIO, TextIO, cast
 
 from rdflib.graph import (
@@ -66,6 +68,52 @@ def _parser_source(source: InputSource) -> InputSource:
     if text is not None:
         result.setCharacterStream(cast(TextIO, _BorrowedStream(text)))
     return result
+
+
+def _parse_jelly(
+    source: InputSource, handler: _StatementHandler, *, validate_iris: bool = False
+) -> None:
+    from pyjelly.errors import JellyConformanceError
+    from pyjelly.integrations.rdflib.parse import parse_jelly_flat
+    from pyjelly.integrations.rdflib.statements import Quad, Triple
+    from pyjelly.parse.decode import options_from_frame
+    from pyjelly.parse.ioutils import detect_delimited, frame_iterator
+
+    inp = cast(BinaryIO | None, source.getByteStream())
+    if inp is None:
+        raise TypeError("expected a binary Jelly stream")
+    # pyjelly buffers raw non-seekable streams. Protect their ownership while
+    # letting it recognize streams that are already buffered (e.g. sockets).
+    if not isinstance(inp, BufferedIOBase) and not inp.seekable():
+        inp = cast(BinaryIO, _BorrowedStream(inp))
+    stream, delimited = detect_delimited(inp)
+    if not delimited:
+        if not stream.read(1):
+            return  # An empty Jelly document is an empty graph.
+        raise ValueError("Streaming Jelly requires length-delimited frames")
+
+    frames = frame_iterator(stream)
+    # Metadata-only frames can precede the options and contain no statements.
+    for first in frames:
+        if first.rows:
+            break
+        if first.HasField("columns"):
+            raise JellyConformanceError(
+                "the stream has statements before the stream options"
+            )
+    else:
+        return
+    options = options_from_frame(first, delimited=True)
+    for item in parse_jelly_flat(
+        stream, chain((first,), frames), options, validate_iris=validate_iris
+    ):
+        if isinstance(item, Triple):
+            handler(item, None)
+        elif isinstance(item, Quad):
+            name = (
+                None if item.g == DATASET_DEFAULT_GRAPH_ID else cast(Identifier, item.g)
+            )
+            handler((item.s, item.p, item.o), name)
 
 
 class _SinkStore(Memory):
@@ -164,6 +212,9 @@ class Sink:
             data=data,
         )
         try:
+            if format in ("jelly", "application/x-jelly-rdf"):
+                _parse_jelly(input_source, self.triple, **args)
+                return self
             graph = Dataset(store=_SinkStore(self.triple))
             graph.parse(source=_parser_source(input_source), format=format, **args)
         finally:
