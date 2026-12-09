@@ -3,10 +3,11 @@ from __future__ import annotations
 import logging
 import tempfile
 from collections.abc import Iterable
+from pathlib import Path
 
 import pytest
 
-from rdflib import ConjunctiveGraph, URIRef
+from rdflib import ConjunctiveGraph, Dataset, Literal, URIRef, XSD
 from rdflib.plugins.stores.berkeleydb import has_bsddb
 from rdflib.query import ResultRow
 from rdflib.store import VALID_STORE
@@ -106,6 +107,34 @@ def test_sparql_insert(get_graph: tuple[str, ConjunctiveGraph]):
 
     g.update(q)
     assert len(g) == 4, "After extra triple insert, length must be 4"
+
+
+def test_update_preserves_datetime_lexical_form(tmp_path: Path) -> None:
+    dataset = Dataset("BerkeleyDB")
+    dataset.open(str(tmp_path / "store"), create=True)
+    graph_id = URIRef("urn:example:graph")
+    subject = URIRef("urn:example:subject")
+    predicate = URIRef("urn:example:modified")
+    original = Literal("2024-01-29T12:59:54Z", datatype=XSD.dateTime, normalize=False)
+    graph = dataset.graph(graph_id)
+    try:
+        graph.add((subject, predicate, original))
+        assert list(graph.objects(subject, predicate)) == [original]
+
+        for timestamp in ("2024-02-01T00:00:00Z", "2024-02-02T00:00:00Z"):
+            dataset.update(
+                f"""
+                DELETE {{ GRAPH <{graph_id}> {{ <{subject}> <{predicate}> ?old }} }}
+                INSERT {{ GRAPH <{graph_id}> {{
+                    <{subject}> <{predicate}> "{timestamp}"^^<{XSD.dateTime}>
+                }} }}
+                WHERE {{ GRAPH <{graph_id}> {{ <{subject}> <{predicate}> ?old }} }}
+                """
+            )
+            updated = Literal(timestamp, datatype=XSD.dateTime, normalize=False)
+            assert list(graph.objects(subject, predicate)) == [updated]
+    finally:
+        dataset.close()
 
 
 def test_multigraph(get_graph: tuple[str, ConjunctiveGraph]):
