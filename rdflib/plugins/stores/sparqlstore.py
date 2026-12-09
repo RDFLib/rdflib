@@ -13,6 +13,7 @@ from typing import (
     Any,
     Optional,
     Union,
+    cast,
     overload,
 )
 
@@ -450,12 +451,15 @@ class SPARQLStore(SPARQLConnector, Store):
         )
         # Use the public query path so update stores flush pending writes
         # according to their autocommit/dirty_reads settings.
-        result = self.query(query, {}, {}, None)
-        if type(result) is tuple:
-            if result[0] == 401:  # type: ignore[unreachable]
+        # The connector can also return an HTTP error tuple for POST requests.
+        result = cast("Result | tuple[int, str, None]", self.query(query, {}, {}, None))
+        if isinstance(result, tuple):
+            status, message, _ = result
+            if status == 401:
                 raise ValueError(
                     "It looks like you need to authenticate with this SPARQL Store. HTTP unauthorized"
                 )
+            raise ValueError(message)
         # A fully bound default-graph match has no bindings. The Result
         # iterator skips empty rows, so read the solution mappings directly.
         for row in result.bindings:

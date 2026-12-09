@@ -257,12 +257,21 @@ def test_query_error_propagates() -> None:
 
 @pytest.mark.parametrize("method", ["POST", "POST_FORM"])
 @pytest.mark.parametrize("store_type", [SPARQLStore, SPARQLUpdateStore])
-def test_unauthorized_query(method, store_type):
+@pytest.mark.parametrize(
+    ("status", "reason", "message"),
+    [
+        (401, "Unauthorized", "HTTP unauthorized"),
+        (403, "Forbidden", "HTTP Error 403: Forbidden"),
+        (429, "Too Many Requests", "HTTP Error 429: Too Many Requests"),
+        (500, "Internal Server Error", "HTTP Error 500: Internal Server Error"),
+    ],
+)
+def test_quad_query_http_errors(method, store_type, status, reason, message):
     endpoint = "http://example.invalid/query"
     store = store_type(query_endpoint=endpoint, method=method)
     with patch(
         "rdflib.plugins.stores.sparqlconnector.urlopen",
-        side_effect=HTTPError(endpoint, 401, "Unauthorized", {}, None),
+        side_effect=HTTPError(endpoint, status, reason, {}, None),
     ):
-        with pytest.raises(ValueError, match="HTTP unauthorized"):
+        with pytest.raises(ValueError, match=message):
             list(Dataset(store).quads())
