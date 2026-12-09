@@ -130,7 +130,7 @@ class SPARQLStore(SPARQLConnector, Store):
     `returnFormat` parameter. This is a string that must have a
     matching plugin registered. Built in is support for `xml`,
     `json`, `csv`, `tsv`, `application/rdf+xml` and `jelly`
-    (Jelly-SPARQL and Jelly-RDF).
+    (Jelly-SPARQL and Jelly-RDF, with the `jelly` extra).
 
     The underlying SPARQLConnector uses the urllib library.
     Any extra kwargs passed to the SPARQLStore connector are passed to

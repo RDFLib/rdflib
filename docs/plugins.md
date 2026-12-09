@@ -166,8 +166,13 @@ For context-aware (multi-graph) serialization, the 'graph' field of the default 
 
 [Jelly](https://w3id.org/jelly) is a fast and compact binary format for streams of RDF triples
 or quads, based on Protocol Buffers. RDFLib reads and writes it with [pyjelly](https://w3id.org/jelly/pyjelly),
-which is installed with RDFLib. The format name is `jelly`, the media type is 
-`application/x-jelly-rdf`, and files end in `.jelly`.
+which is installed with the optional `jelly` extra:
+
+```bash
+pip install rdflib[jelly]
+```
+
+The format name is `jelly`, the media type is `application/x-jelly-rdf`, and files end in `.jelly`.
 
 To process a Jelly file statement by statement, without building a graph, use [`Sink`][rdflib.sink.Sink], see
 [Processing RDF without storing a graph](intro_to_parsing.md#processing-rdf-without-storing-a-graph).
@@ -213,3 +218,4 @@ Plugins for reading and writing of (SPARQL) [`Result`][rdflib.query.Result] - pa
 [Jelly-SPARQL](https://w3id.org/jelly) is the binary Jelly format for the
 results of SELECT and ASK queries. Its format name is `jelly` (or `jellys`),
 its media type is `application/x-jelly-sparql`, and files end in `.jellys`.
+It also needs the `jelly` extra.

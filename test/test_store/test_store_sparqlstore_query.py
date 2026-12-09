@@ -3,6 +3,7 @@ from __future__ import annotations
 import itertools
 import logging
 from collections.abc import Iterable
+from importlib.util import find_spec
 
 import pytest
 from _pytest.mark.structures import ParameterSet
@@ -12,6 +13,9 @@ from rdflib.plugins.stores.sparqlstore import SPARQLStore
 from test.utils import GraphHelper
 from test.utils.http import MethodName, MockHTTPResponse
 from test.utils.httpservermock import ServedBaseHTTPServerMock
+
+has_pyjelly = find_spec("pyjelly") is not None
+requires_pyjelly = pytest.mark.skipif(not has_pyjelly, reason="requires pyjelly")
 
 
 def make_test_query_construct_format_cases() -> Iterable[ParameterSet]:
@@ -130,6 +134,7 @@ def test_query_construct_format(
     assert request.path_query["query"][0] == query
 
 
+@requires_pyjelly
 def test_query_jelly(function_httpmock: ServedBaseHTTPServerMock) -> None:
     """
     With returnFormat="jelly", the store asks for Jelly-SPARQL and Jelly-RDF,
@@ -180,6 +185,7 @@ def test_query_jelly(function_httpmock: ServedBaseHTTPServerMock) -> None:
     GraphHelper.assert_isomorphic(expected_graph, construct_result.graph)
 
 
+@requires_pyjelly
 def test_query_jellys(function_httpmock: ServedBaseHTTPServerMock) -> None:
     """With returnFormat="jellys", the store asks for Jelly-SPARQL only."""
     graph = Graph().parse(

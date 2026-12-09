@@ -15,6 +15,8 @@ from test.data import TEST_DATA_DIR
 from test.utils import GraphHelper
 from test.utils.destination import DestinationType
 
+pytest.importorskip("pyjelly")
+
 GRAPH_DATA = """
 @prefix eg: <http://example.com/> .
 

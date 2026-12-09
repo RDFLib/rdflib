@@ -19,6 +19,8 @@ from rdflib.util import guess_format
 from test.utils import GraphHelper
 from test.utils.destination import DestinationType
 
+pytest.importorskip("pyjelly")
+
 EG = "http://example.com/"
 
 TRIG_DATA = """

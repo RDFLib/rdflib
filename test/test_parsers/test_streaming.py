@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tracemalloc
+from importlib.util import find_spec
 from io import BytesIO, RawIOBase, StringIO
 from pathlib import Path
 
@@ -18,6 +19,9 @@ from rdflib.graph import _TripleType
 from rdflib.parser import InputSource
 from rdflib.sink import Sink
 from rdflib.term import Identifier
+
+has_pyjelly = find_spec("pyjelly") is not None
+requires_pyjelly = pytest.mark.skipif(not has_pyjelly, reason="requires pyjelly")
 
 NT = b'<urn:s> <urn:p> "caf\xc3\xa9" .\n'
 NQ = b'<urn:s> <urn:p> "caf\xc3\xa9" <urn:g> .\n'
@@ -334,6 +338,7 @@ class ShortReadsRaw(RawIOBase):
 JELLY_COUNT = 3000
 
 
+@requires_pyjelly
 @pytest.mark.parametrize(("named", "context"), [(False, None), (True, URIRef("urn:g"))])
 def test_jelly_statements_arrive_before_eof(named, context):
     data = _jelly(JELLY_COUNT, named)
@@ -354,6 +359,7 @@ def test_jelly_statements_arrive_before_eof(named, context):
     assert not source.closed
 
 
+@requires_pyjelly
 def test_jelly_unbuffered_input():
     data = _jelly(JELLY_COUNT)
     source = ShortReadsRaw(data)
@@ -369,6 +375,7 @@ def test_jelly_unbuffered_input():
     assert count == JELLY_COUNT
 
 
+@requires_pyjelly
 def test_jelly_default_and_named_graphs():
     dataset = Dataset()
     dataset.parse(
@@ -388,6 +395,7 @@ def test_jelly_default_and_named_graphs():
     assert any(isinstance(graph, BNode) for graph in graphs)
 
 
+@requires_pyjelly
 @pytest.mark.parametrize("owned", [False, True])
 def test_jelly_callback_failure_stops_input_and_honors_ownership(owned):
     data = _jelly(JELLY_COUNT)
@@ -407,6 +415,7 @@ def test_jelly_callback_failure_stops_input_and_honors_ownership(owned):
     assert stream.closed is owned
 
 
+@requires_pyjelly
 def test_jelly_large_input_does_not_accumulate_statements():
     # The document is written before measuring, and is small, as Jelly is compact
     data = _jelly(50_000)

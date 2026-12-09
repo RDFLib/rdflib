@@ -1378,7 +1378,6 @@ version = "8.0.0a0"
 source = { editable = "." }
 default-groups = ["dev", "lint", "tests"]
 dependencies = [
-    { name = "pyjelly" },
     { name = "pyparsing" },
 ]
 
@@ -1391,6 +1390,9 @@ graphdb = [
 ]
 html = [
     { name = "html5rdf" },
+]
+jelly = [
+    { name = "pyjelly" },
 ]
 lxml = [
     { name = "lxml" },
@@ -1443,10 +1445,10 @@ requires-dist = [
     { name = "lxml", marker = "extra == 'lxml'", specifier = ">=4.9.1,<7.0" },
     { name = "networkx", marker = "extra == 'networkx'", specifier = ">=2.8.8,<4" },
     { name = "orjson", marker = "extra == 'orjson'", specifier = ">=3.9.14,<4" },
-    { name = "pyjelly", specifier = ">=0.9.0,<0.10.0" },
+    { name = "pyjelly", marker = "extra == 'jelly'", specifier = ">=0.9.0,<0.10.0" },
     { name = "pyparsing", specifier = ">=3.1.0,<4" },
 ]
-provides-extras = ["berkeleydb", "networkx", "html", "lxml", "orjson", "rdf4j", "graphdb"]
+provides-extras = ["berkeleydb", "networkx", "html", "lxml", "orjson", "jelly", "rdf4j", "graphdb"]
 
 [package.metadata.requires-dev]
 coverage = [

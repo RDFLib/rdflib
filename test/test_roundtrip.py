@@ -25,6 +25,7 @@ import enum
 import logging
 import os.path
 from collections.abc import Callable, Iterable
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Union
 from xml.sax import SAXParseException
@@ -259,6 +260,8 @@ def get_formats() -> set[str]:
         _formats = {
             format for format in parsers.intersection(serializers) if "/" not in format
         }
+        if find_spec("pyjelly") is None:
+            _formats -= BINARY_FORMATS
     return _formats
 
 
