@@ -184,7 +184,42 @@ graph round trip. Substituting Turtle `()` would change the object of
 both reading-list triples to `rdf:nil`. [RDF Schema §4.4](https://www.w3.org/TR/rdf12-schema/#ch_nil)
 and [Turtle collections](https://www.w3.org/TR/rdf12-turtle/#collection).
 
+### Give a book to a reader whose list is `rdf:nil`
+
+Suppose the graph contains `:alice :readingList () .`. A view opened on
+`rdf:nil` knows only its graph and head. The caller knows which reading
+list to update. Use the existing graph operations to replace that exact
+triple and keep the new Collection for subsequent appends.
+
+```python
+old = (ex.alice, ex.readingList, RDF.nil)
+if old not in g:
+    raise ValueError("Expected an empty reading list for Alice")
+
+books = Collection.create(g, [ex.theHobbit])
+g.add((ex.alice, ex.readingList, books.head))
+g.remove(old)
+```
+
+Adding the new link first keeps Alice's original triple in place until
+the new list exists and is linked. Removing the exact triple preserves
+any other reading lists Alice has and any other reader's empty list.
+`Graph.set` would replace every value of Alice's `readingList` property.
+All-or-nothing replacement under failure or concurrent edits depends
+on the store's transaction and isolation guarantees.
+
 ## Alternatives and migration
+
+Keep a Collection bound to its head. A constructor reference, a
+property-based factory or a dedicated Graph append method would add
+another contract for choosing a triple and handling stale references.
+The InfixOWL list proxy already has the subject and predicate needed to
+apply the example when editing a parsed empty list such as `owl:oneOf ()`.
+A user reported this first-append case in [RDFLib issue #2449](https://github.com/RDFLib/rdflib/issues/2449).
+The [LD Patch processor](https://github.com/pchampin/ld-patch-py/blob/master/ldpatch/processor.py#L276-L353)
+also rewrites the incoming triple as part of a more general list slice
+operation. Point callers from the `rdf:nil` append error to the example
+above so they can identify the triple to update.
 
 All six independent designs separated reading from creation. Five favoured
 live reads. Five proposed a sequence and one preferred iteration alone.
@@ -222,6 +257,9 @@ remain, and traversal from that predecessor reports the malformed cell.
 Compare the exact triples after clearing a labelled shared head,
 clearing it again, deleting its sole member and refilling it. Read the
 rest-only head both after a local edit and after a Turtle round trip.
+Exercise the empty reading list example with a second value for Alice's
+property and an empty list for Bob. Check that both triples survive and
+that a missing original triple fails before allocating any cells.
 Verify literal zero and false remain members. Cover unrelated uses of `rdf:nil`,
 backend failures, long chains, malformed links, duplicate and false-valued
 members, external edits and sibling graph isolation. Test RDF/XML and
