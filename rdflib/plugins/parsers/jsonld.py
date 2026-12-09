@@ -33,6 +33,7 @@ Example:
 # we should consider streaming the input to deal with arbitrarily large graphs.
 from __future__ import annotations
 
+import math
 import secrets
 import warnings
 from collections.abc import Iterable
@@ -67,6 +68,7 @@ from ..shared.jsonld.util import (
     VOCAB_DELIMS,
     context_from_urlinputsource,
     json,
+    number_datatype,
     orjson,
     source_to_json,
 )
@@ -76,6 +78,22 @@ __all__ = ["JsonLDParser", "to_rdf"]
 TYPE_TERM = Term(str(RDF.type), TYPE, VOCAB)
 
 ALLOW_LISTS_OF_LISTS = True  # NOTE: Not allowed in JSON-LD 1.0
+
+
+def _number_literal(value: int | float) -> Literal:
+    """Return the literal for a JSON number without a datatype.
+
+    The datatype follows the value, not the Python type: `1.0` is the
+    integer 1 (see `number_datatype`).
+    """
+    if number_datatype(value) == XSD.integer:
+        return Literal(int(value))
+    try:
+        return Literal(float(value), datatype=XSD.double)
+    except OverflowError:
+        # An integer beyond the range of a double, which a JavaScript reader
+        # would also read as infinity.
+        return Literal(math.inf if value > 0 else -math.inf, datatype=XSD.double)
 
 
 class _ContextAwareGraph(Graph):
@@ -379,6 +397,9 @@ class Parser:
             if term.type == JSON:
                 obj_nodes = [self._to_typed_json_value(obj)]
             elif LIST in term.container:
+                # Expansion drops a null value (step 13.10) before it makes a list.
+                if obj is None:
+                    return
                 obj_nodes = [self._expand_nested_list(obj_nodes)]
             elif isinstance(obj, dict):
                 obj_nodes = self._parse_container(context, term, obj)
@@ -478,10 +499,14 @@ class Parser:
                 if not isinstance(values, list):
                     values = [values]
                 if lang in context.get_keys(NONE):
-                    obj_nodes += values
+                    # A string under @none is a value object without a language,
+                    # so neither the default language nor term coercion applies.
+                    # Other (invalid) items keep their old handling.
+                    obj_nodes += [
+                        (v, None) if isinstance(v, str) else v for v in values
+                    ]
                 else:
-                    for v in values:
-                        obj_nodes.append((v, lang))
+                    obj_nodes += [(v, lang) for v in values]
             return obj_nodes
 
         v11 = context.version >= 1.1
@@ -601,26 +626,25 @@ class Parser:
                     return listref
 
         else:  # expand compacted value
-            if term and term.type:
-                if term.type == JSON:
-                    node = self._to_typed_json_value(node)
-                elif node is None:
-                    # type error: Return value expected
-                    return  # type: ignore[return-value]
-                elif term.type == ID and isinstance(node, str):
-                    node = {ID: context.resolve(node)}
-                elif term.type == VOCAB and isinstance(node, str):
-                    node = {ID: context.expand(node) or context.resolve_iri(node)}
-                else:
-                    node = {TYPE: term.type, VALUE: node}
+            if term and term.type == JSON:
+                node = self._to_typed_json_value(node)
+            elif node is None:
+                # type error: Return value expected
+                return  # type: ignore[return-value]
+            elif term and term.type == ID and isinstance(node, str):
+                node = {ID: context.resolve(node)}
+            elif term and term.type == VOCAB and isinstance(node, str):
+                node = {ID: context.expand(node) or context.resolve_iri(node)}
+            elif term and term.type and term.type not in (ID, VOCAB, NONE):
+                node = {TYPE: term.type, VALUE: node}
             else:
                 if node is None:
                     # type error: Return value expected
                     return  # type: ignore[return-value]
-                if isinstance(node, float):
-                    return Literal(node, datatype=XSD.double)
+                if isinstance(node, (int, float)) and not isinstance(node, bool):
+                    return _number_literal(node)
 
-                if term and term.language is not UNDEF:
+                if term and not term.type and term.language is not UNDEF:
                     lang = term.language
                 else:
                     lang = context.language
@@ -645,6 +669,8 @@ class Parser:
                 return Literal(value, lang=lang)
             elif datatype:
                 return Literal(value, datatype=context.expand(datatype))
+            elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                return _number_literal(value)
             else:
                 return Literal(value)
         else:
