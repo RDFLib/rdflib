@@ -244,3 +244,36 @@ def test_a_double_without_a_datatype_is_the_literal_it_is_with_xsd_double(
     )
 
     assert untyped == typed == _from_ntriples(f"{expected}^^<{XSD.double}>")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(1.2345678901234567, id="17-digits"),
+        pytest.param(0.1 + 0.2, id="sum"),
+        pytest.param(2.2250738585072014e-308, id="least-normal"),
+        pytest.param(1.7976931348623157e308, id="max"),
+        pytest.param(-1.7976931348623157e308, id="min"),
+        pytest.param(5e-324, id="least-subnormal"),
+        pytest.param(0.1, id="short"),
+        pytest.param(1e21, id="large"),
+    ],
+)
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param({"context": {"p": str(NS.p)}}, id="context"),
+        pytest.param({"use_native_types": True}, id="native"),
+    ],
+)
+def test_a_written_double_reads_back_as_itself(
+    value: float, options: dict[str, Any]
+) -> None:
+    """The reader rounds a native number to 16 digits, so a double that needs
+    17 is written as a string."""
+    graph = Graph()
+    graph.add((NS.s, NS.p, Literal(value)))
+
+    parsed = _object(_parse(json.loads(graph.serialize(format="json-ld", **options))))
+
+    assert parsed == Literal(value)
