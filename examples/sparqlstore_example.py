@@ -2,6 +2,7 @@
 Simple examples showing how to use the SPARQLStore
 """
 
+import socket
 import sys
 from urllib.request import urlopen
 
@@ -25,6 +26,7 @@ from rdflib.term import Identifier, Literal
 HOST = "http://localhost:3030"
 
 if __name__ == "__main__":
+    socket.setdefaulttimeout(30)
     try:
         with urlopen(HOST, timeout=5) as response:
             assert len(response.read()) > 0

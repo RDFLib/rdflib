@@ -22,14 +22,14 @@ from test.utils.httpservermock import ServedBaseHTTPServerMock
 @pytest.mark.parametrize("method", ["GET", "POST", "POST_FORM"])
 @pytest.mark.parametrize(
     "options, process_timeout, expected_timeout",
-    [({}, None, 30), ({}, 0.25, 0.25), ({"timeout": 2.5}, 60, 2.5)],
+    [({}, None, None), ({}, 0.25, 0.25), ({"timeout": 2.5}, 60, 2.5)],
 )
 def test_query_http_timeout(
     monkeypatch: pytest.MonkeyPatch,
     method: Literal["GET", "POST", "POST_FORM"],
     options: dict[str, Any],
     process_timeout: float | None,
-    expected_timeout: float,
+    expected_timeout: float | None,
 ) -> None:
     monkeypatch.setattr(socket, "getdefaulttimeout", lambda: process_timeout)
     store = SPARQLStore(
@@ -46,7 +46,7 @@ def test_query_http_timeout(
 
 @pytest.mark.parametrize(
     "options, process_timeout, expected_timeout",
-    [({}, None, 30), ({}, 0.25, 0.25), ({"timeout": None}, 60, None)],
+    [({}, None, None), ({}, 0.25, 0.25), ({"timeout": None}, 60, None)],
 )
 def test_update_http_timeout(
     monkeypatch: pytest.MonkeyPatch,

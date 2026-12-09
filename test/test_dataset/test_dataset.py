@@ -55,6 +55,8 @@ for s in plugin.plugins(None, Store):
 )
 def get_dataset(request):
     store = request.param
+    if store == "SPARQLUpdateStore":
+        request.getfixturevalue("network_timeout")
 
     try:
         dataset = Dataset(store=store)  # noqa: F841

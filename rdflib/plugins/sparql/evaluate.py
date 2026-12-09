@@ -32,7 +32,6 @@ from urllib.request import Request, urlopen
 from pyparsing import ParseException, ParseResults
 
 from rdflib import __version__
-from rdflib._networking import _default_http_timeout
 from rdflib.graph import Graph
 from rdflib.plugins.sparql import CUSTOM_EVALS, parser
 from rdflib.plugins.sparql.aggregates import Aggregator
@@ -429,7 +428,7 @@ def _callService(
             data=urlencode(query_settings).encode(),
             headers=headers,
         )
-    with urlopen(request, timeout=_default_http_timeout()) as response:
+    with urlopen(request) as response:
         if response.status != 200:
             raise Exception(
                 f"Service: {_endpointWithoutSecrets(service_url)}"

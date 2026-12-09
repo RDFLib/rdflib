@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import copy
 import logging
+import socket
 from collections.abc import Mapping
 from contextvars import ContextVar
 from io import BytesIO
@@ -11,7 +12,6 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
-from rdflib._networking import _default_http_timeout
 from rdflib.plugin import plugins
 from rdflib.query import Result, ResultParser
 from rdflib.term import BNode
@@ -57,8 +57,7 @@ class SPARQLConnector:
         Args:
             auth: A (username, password) tuple for HTTP Basic Authentication.
             **kwargs: Request options. Set ``timeout`` to the socket timeout in
-                seconds. The default is the process-wide socket timeout or 30
-                seconds if unset.
+                seconds. The default is the process-wide socket timeout.
         """
         self._method: str
         self.returnFormat = returnFormat
@@ -91,7 +90,7 @@ class SPARQLConnector:
         self._method = method
 
     def _request_timeout(self) -> float | None:
-        return self.kwargs.get("timeout", _default_http_timeout())
+        return self.kwargs.get("timeout", socket.getdefaulttimeout())
 
     def query(
         self,

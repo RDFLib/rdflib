@@ -17,6 +17,7 @@ from gzip import GzipFile
 from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from tempfile import SpooledTemporaryFile, TemporaryFile
+from threading import Event
 from typing import (
     IO,
     TYPE_CHECKING,
@@ -51,6 +52,7 @@ from test.utils.httpfileserver import (
     ProtoFileResource,
     ProtoRedirectResource,
 )
+from test.utils.httpservermock import ServedBaseHTTPServerMock
 from test.utils.outcome import ExceptionChecker
 
 from ..data import TEST_DATA_DIR
@@ -68,13 +70,26 @@ def test_too_many_arguments():
         create_input_source(source="a", location="b")
 
 
-@pytest.mark.parametrize(
-    "process_timeout, expected_timeout", [(None, 30), (0.25, 0.25), (60, 60)]
-)
-def test_url_timeout_applies_to_jsonld_alternate(
-    monkeypatch: pytest.MonkeyPatch,
-    process_timeout: float | None,
-    expected_timeout: float,
+def test_parse_times_out_when_server_does_not_respond(
+    function_httpmock: ServedBaseHTTPServerMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release = Event()
+    monkeypatch.setattr(
+        function_httpmock.Handler, "do_GET", lambda handler: release.wait(2)
+    )
+    previous = socket.getdefaulttimeout()
+    try:
+        socket.setdefaulttimeout(0.1)
+        with pytest.raises(TimeoutError):
+            Graph().parse(f"{function_httpmock.url}/data.ttl")
+    finally:
+        release.set()
+        socket.setdefaulttimeout(previous)
+
+
+@pytest.mark.parametrize("process_timeout", [None, 5])
+def test_url_input_source_inherits_timeout_across_alternate(
+    process_timeout: float | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(socket, "getdefaulttimeout", lambda: process_timeout)
     url = "https://example.org/document"
@@ -91,10 +106,8 @@ def test_url_timeout_applies_to_jsonld_alternate(
         assert source.getPublicId() == alternate_url
         assert initial.closed
 
-    assert [call.kwargs["timeout"] for call in open_url.call_args_list] == [
-        expected_timeout,
-        expected_timeout,
-    ]
+    for call in open_url.call_args_list:
+        assert call.kwargs.get("timeout", socket.getdefaulttimeout()) == process_timeout
 
 
 @pytest.mark.parametrize("argument", ["source", "file"])

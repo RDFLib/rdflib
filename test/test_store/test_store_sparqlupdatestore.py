@@ -32,7 +32,7 @@ except Exception:
 
 
 @pytest.fixture
-def get_graph():
+def get_graph(network_timeout):
     longMessage = True  # noqa: F841
     graph = ConjunctiveGraph("SPARQLUpdateStore")
 
