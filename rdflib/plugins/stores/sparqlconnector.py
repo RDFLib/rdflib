@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from contextvars import ContextVar
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Optional
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
@@ -139,7 +139,11 @@ class SPARQLConnector:
             url = _add_query_params(self.query_endpoint, args["params"])
             try:
                 res = urlopen(Request(url, headers=args["headers"]), timeout=timeout)
-            except Exception as e:  # noqa: F841
+            except TimeoutError:
+                raise
+            except Exception as e:
+                if isinstance(e, URLError) and isinstance(e.reason, TimeoutError):
+                    raise
                 raise ValueError(
                     "You did something wrong formulating either the URI or your SPARQL query"
                 )

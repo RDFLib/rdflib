@@ -19,6 +19,17 @@ from test.utils.http import MethodName, MockHTTPResponse
 from test.utils.httpservermock import ServedBaseHTTPServerMock
 
 
+@pytest.mark.parametrize("error", [TimeoutError(), URLError(TimeoutError())])
+def test_get_query_preserves_transport_timeout(error: Exception) -> None:
+    store = SPARQLStore("https://example.org/query")
+    with (
+        patch("rdflib.plugins.stores.sparqlconnector.urlopen", side_effect=error),
+        pytest.raises(type(error)) as raised,
+    ):
+        store.query("SELECT * WHERE { ?s ?p ?o }")
+    assert raised.value is error
+
+
 @pytest.mark.parametrize("method", ["GET", "POST", "POST_FORM"])
 @pytest.mark.parametrize(
     "options, process_timeout, expected_timeout",
