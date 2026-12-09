@@ -1,6 +1,7 @@
 from io import BytesIO
 from unittest.mock import patch
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -119,6 +120,29 @@ def test_single_graph_and_empty_dataset(named: bool) -> None:
         assert set(dataset.quads((S, P, OBJ))) == set(source)
 
 
+def test_fully_bound_default_quad_survives_a_tsv_round_trip() -> None:
+    source = Dataset()
+    source.default_graph.add((S, P, OBJ))
+    source.graph(G1).add((S, P, OBJ))
+    store = SPARQLStore(
+        query_endpoint="http://example.invalid/query", returnFormat="tsv"
+    )
+
+    def response(request):
+        query = parse_qs(urlsplit(request.full_url).query)["query"][0]
+        result = source.query(query)
+        return SimpleNamespace(
+            headers={"Content-Type": "text/tab-separated-values"},
+            read=lambda: result.serialize(format="tsv"),
+        )
+
+    with patch("rdflib.plugins.stores.sparqlconnector.urlopen", side_effect=response):
+        assert set(Dataset(store).quads((S, P, OBJ))) == {
+            (S, P, OBJ, DATASET_DEFAULT_GRAPH_ID),
+            (S, P, OBJ, G1),
+        }
+
+
 @pytest.mark.parametrize("store_type", [SPARQLStore, SPARQLUpdateStore])
 def test_custom_triples_override(store_type):
     class CustomStore(store_type):
@@ -195,6 +219,32 @@ def test_query_override_and_node_serialization(source: Dataset) -> None:
     store = CustomStore(node_to_sparql=serialize)
     assert set(Dataset(store).quads((blank, P, OBJ))) == {
         (blank, P, OBJ, graph) for graph in (G1, G2, DATASET_DEFAULT_GRAPH_ID)
+    }
+
+
+def test_fully_bound_quad_pattern_accepts_blank_node_property_list() -> None:
+    source = Dataset()
+    local_id = URIRef("urn:local-id")
+    for graph in (source.default_graph, source.graph(G1)):
+        for subject in (BNode(), BNode()):
+            graph.add((subject, local_id, Literal("id")))
+            graph.add((subject, P, OBJ))
+
+    class CustomStore(SPARQLStore):
+        def query(self, text, *args, **kwargs):
+            result = source.query(text)
+            return Result.parse(BytesIO(result.serialize(format="json")), format="json")
+
+    blank = BNode("alias")
+
+    def serialize(node: Node) -> str:
+        return '[ <urn:local-id> "id" ]' if node == blank else node.n3()
+
+    store = CustomStore(sparql11=False, node_to_sparql=serialize)
+    quads = list(Dataset(store).quads((blank, P, OBJ)))
+    assert len(quads) == 2
+    assert set(quads) == {
+        (blank, P, OBJ, graph) for graph in (G1, DATASET_DEFAULT_GRAPH_ID)
     }
 
 

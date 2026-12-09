@@ -436,21 +436,17 @@ class SPARQLStore(SPARQLConnector, Store):
         ]
         graph_variable = variable("g")
         projected = list(dict.fromkeys(t for t in terms if isinstance(t, Variable)))
-        constraint = ""
+        select = "SELECT"
         if not projected:
-            # A fully bound default-graph match must not produce an empty
-            # binding, which Result.__iter__ omits. This also works in SPARQL 1.0.
-            subject = self.node_to_sparql(terms[0])
-            subject_variable = variable("s")
-            terms[0] = subject_variable
-            projected.append(subject_variable)
-            constraint = f"FILTER(sameTerm({terms[0].n3()}, {subject}))"
-
+            select = "SELECT DISTINCT"
+            # A default-graph match leaves both columns unbound. TSV then
+            # represents it as a tab, so the parser keeps the row.
+            projected.append(variable("match"))
         pattern = " ".join(self.node_to_sparql(term) for term in terms)
         projection = " ".join(term.n3() for term in (*projected, graph_variable))
         query = (
-            f"SELECT {projection} WHERE {{ {{ {pattern} }} UNION "
-            f"{{ GRAPH {graph_variable.n3()} {{ {pattern} }} }} {constraint} }}"
+            f"{select} {projection} WHERE {{ {{ {pattern} }} UNION "
+            f"{{ GRAPH {graph_variable.n3()} {{ {pattern} }} }} }}"
         )
         # Use the public query path so update stores flush pending writes
         # according to their autocommit/dirty_reads settings.
@@ -460,16 +456,13 @@ class SPARQLStore(SPARQLConnector, Store):
                 raise ValueError(
                     "It looks like you need to authenticate with this SPARQL Store. HTTP unauthorized"
                 )
-        for row in result:
-            if TYPE_CHECKING:
-                assert isinstance(row, ResultRow)
+        # A fully bound default-graph match has no bindings. The Result
+        # iterator skips empty rows, so read the solution mappings directly.
+        for row in result.bindings:
             values = [
-                row[term]
-                if original is None or isinstance(original, Variable)
-                else original
-                for original, term in zip(triple_pattern, terms)
+                row[term] if isinstance(term, Variable) else term for term in terms
             ]
-            context = row[graph_variable]
+            context = row.get(graph_variable)
             yield (
                 values[0],
                 values[1],
