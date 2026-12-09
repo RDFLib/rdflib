@@ -130,14 +130,17 @@ main() {
     if ! [ -e "${jena_archive}" ]
     then
         mkdir -vp "${XDG_CACHE_HOME}"
-        curl --fail --location --remove-on-error --connect-timeout 30 \
-            --max-time 120 --retry 3 --retry-delay 2 --retry-max-time 120 \
-            "${jena_uri}" -o "${jena_archive}" || {
-            1>&2 echo "WARNING: CDN download failed; trying Apache archive"
-            curl --fail --location --remove-on-error --connect-timeout 30 \
-                --max-time 120 --retry 3 --retry-delay 2 --retry-max-time 120 \
-                "${jena_archive_uri}" -o "${jena_archive}"
-        }
+        (
+            download=$(mktemp "${jena_archive}.XXXXXX")
+            trap 'rm -f -- "${download}"' EXIT
+            curl_options=(--fail --location --connect-timeout 30
+                --max-time 120 --retry 3 --retry-delay 2 --retry-max-time 120)
+            curl "${curl_options[@]}" "${jena_uri}" -o "${download}" || {
+                1>&2 echo "WARNING: CDN download failed; trying Apache archive"
+                curl "${curl_options[@]}" "${jena_archive_uri}" -o "${download}"
+            }
+            mv -- "${download}" "${jena_archive}"
+        )
     fi
     printf "%s  %s\n" "${jena_sha512}" "${jena_archive_basename}" > "${jena_checksum}"
     (cd "${XDG_CACHE_HOME}" && shasum -c -a 512 "$(basename "${jena_checksum}")") || {
