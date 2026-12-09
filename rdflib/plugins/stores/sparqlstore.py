@@ -13,6 +13,7 @@ from typing import (
     Any,
     Optional,
     Union,
+    cast,
     overload,
 )
 
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from rdflib.graph import (
         _TripleType,
         _ContextType,
+        _OptionalQuadType,
         _QuadType,
         _TripleChoiceType,
         _TriplePatternType,
@@ -90,11 +92,15 @@ class SPARQLStore(SPARQLConnector, Store):
         Check out the [test suite on public endpoints](https://github.com/RDFLib/rdflib/blob/main/test/test_store/test_store_sparqlstore_public.py)
         for more details on how to successfully query different types of endpoints.
 
-    For ConjunctiveGraphs, reading is done from the "default graph". Exactly
+    For ConjunctiveGraphs, triple iteration reads the "default graph". Exactly
     what this means depends on your endpoint, because SPARQL does not offer a
     simple way to query the union of all graphs as it would be expected for a
     ConjuntiveGraph. This is why we recommend using Dataset instead, which is
     motivated by the SPARQL 1.1.
+
+    Quad iteration reads memberships in both the endpoint's default graph and
+    its named graphs. The endpoint determines whether its default graph is a
+    separate graph or a union of named graphs.
 
     Fuseki/TDB has a flag for specifying that the default graph
     is the union of all graphs (`tdb:unionDefaultGraph` in the Fuseki config).
@@ -398,6 +404,90 @@ class SPARQLStore(SPARQLConnector, Store):
             if result.askAnswer:
                 yield (s, p, o), None
 
+    def quads(
+        self, triple_pattern: _TriplePatternType, context: _ContextType | None = None
+    ) -> Iterator[_OptionalQuadType]:
+        """Read default and named graph memberships in one result set.
+
+        The default graph is the endpoint's configured default graph, which
+        may itself be a union. Explicit contexts and custom `triples()`
+        implementations retain their existing behavior.
+
+        Native quad reads require a lossless result format. If CSV is the
+        only configured format, quad reads request XML or JSON instead.
+        """
+        if (
+            context is not None
+            or getattr(self.triples, "__func__", None) is not SPARQLStore.triples
+        ):
+            yield from Store.quads(self, triple_pattern, context)
+        else:
+            yield from self._query_quads(triple_pattern)
+
+    def _query_quads(self, triple_pattern: _TriplePatternType) -> Iterator[_QuadType]:
+        # Keep generated variables distinct from variables supplied in the pattern.
+        used = {term for term in triple_pattern if isinstance(term, Variable)}
+
+        def variable(name: str) -> Variable:
+            result = Variable(name)
+            while result in used:
+                result = Variable(str(result) + "_")
+            used.add(result)
+            return result
+
+        terms = [
+            variable(name) if term is None else term
+            for name, term in zip(("s", "p", "o"), triple_pattern)
+        ]
+        graph_variable = variable("g")
+        projected = list(dict.fromkeys(t for t in terms if isinstance(t, Variable)))
+        select = "SELECT"
+        if not projected:
+            select = "SELECT DISTINCT"
+            # A default-graph match leaves both columns unbound. TSV then
+            # represents it as a tab, so the parser keeps the row.
+            projected.append(variable("match"))
+        pattern = " ".join(self.node_to_sparql(term) for term in terms)
+        projection = " ".join(term.n3() for term in (*projected, graph_variable))
+        query = (
+            f"{select} {projection} WHERE {{ {{ {pattern} }} UNION "
+            f"{{ GRAPH {graph_variable.n3()} {{ {pattern} }} }} }}"
+        )
+        # Use the public query path so update stores flush pending writes
+        # without changing the format configured for ordinary queries.
+        token = self._lossless_query.set((self, query))
+        try:
+            # The connector can also return an HTTP error tuple for POST requests.
+            result = cast(
+                "Result | tuple[int, str, None]", self.query(query, {}, {}, None)
+            )
+        finally:
+            self._lossless_query.reset(token)
+        if isinstance(result, tuple):
+            status, message, _ = result
+            if status == 401:
+                raise ValueError(
+                    "It looks like you need to authenticate with this SPARQL Store. HTTP unauthorized"
+                )
+            raise ValueError(message)
+        if result._source_format in ("csv", "text/csv"):
+            raise ValueError(
+                "SPARQL quad queries received CSV and require a lossless result format such as XML or JSON."
+            )
+        # A fully bound default-graph match has no bindings. The Result
+        # iterator skips empty rows, so read the solution mappings directly.
+        for row in result.bindings:
+            values = [
+                row[term] if isinstance(term, Variable) else term for term in terms
+            ]
+            context = row.get(graph_variable)
+            yield (
+                values[0],
+                values[1],
+                values[2],
+                Graph(self, DATASET_DEFAULT_GRAPH_ID if context is None else context),
+            )
+
     def triples_choices(
         self,
         _: _TripleChoiceType,
@@ -572,7 +662,7 @@ class SPARQLUpdateStore(SPARQLStore):
     graph only.
 
     In favor of the SPARQL 1.1 motivated Dataset, we advise against using this
-    with ConjunctiveGraphs, as it reads and writes from and to the
+    with ConjunctiveGraphs, as triple reads and writes use the
     "default graph". Exactly what this means depends on the endpoint and can
     result in confusion.
 
@@ -684,6 +774,17 @@ class SPARQLUpdateStore(SPARQLStore):
         if not self.autocommit and not self.dirty_reads:
             self.commit()
         return SPARQLStore.triples(self, *args, **kwargs)
+
+    def quads(
+        self, triple_pattern: _TriplePatternType, context: _ContextType | None = None
+    ) -> Iterator[_OptionalQuadType]:
+        if (
+            context is not None
+            or getattr(self.triples, "__func__", None) is not SPARQLUpdateStore.triples
+        ):
+            yield from Store.quads(self, triple_pattern, context)
+        else:
+            yield from self._query_quads(triple_pattern)
 
     # type error: Signature of "contexts" incompatible with supertype "Store"
     def contexts(  # type: ignore[override]
