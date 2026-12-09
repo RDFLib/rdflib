@@ -1481,7 +1481,13 @@ class Graph(Node):
         if base is None:
             base = self.base
 
-        serializer = plugin.get(format, Serializer)(self)
+        serializer_class = plugin.get(format, Serializer)
+        if destination is None and encoding is None and serializer_class.binary:
+            raise ValueError(
+                f"The {format!r} format is binary. Pass a destination, "
+                "or an encoding to get bytes."
+            )
+        serializer = serializer_class(self)
         stream: IO[bytes]
         if destination is None:
             stream = BytesIO()
@@ -1490,7 +1496,6 @@ class Graph(Node):
                 try:
                     return stream.getvalue().decode("utf-8")
                 except UnicodeDecodeError as error:
-                    # Binary formats, like Jelly, can't be returned as str
                     raise ValueError(
                         f"the output of the {format!r} format is not UTF-8 text, so"
                         " it can't be returned as str. Pass a destination, or an"

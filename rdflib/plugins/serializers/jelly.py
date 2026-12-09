@@ -52,6 +52,8 @@ class _AggregateStore(Memory):
 
 
 class RDFLibJellySerializer(_JellySerializer):
+    binary = True
+
     def __init__(self, store: Graph):
         if isinstance(store, ReadOnlyGraphAggregate) and type(store.store) is Memory:
             # pyjelly reads the private indexes of an exact Memory store. A view

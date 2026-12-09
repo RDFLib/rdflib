@@ -166,7 +166,7 @@ def test_parse_binary_io(graph: Graph) -> None:
 
 def test_serialize_to_str_fails(graph: Graph) -> None:
     """Jelly is binary, so it can't be returned as str."""
-    with pytest.raises(ValueError, match="not UTF-8 text"):
+    with pytest.raises(ValueError, match="binary"):
         graph.serialize(format="jelly")
 
 
@@ -299,3 +299,21 @@ def test_grouped_aggregate_reads_only_selected_quads():
     data = aggregate.serialize(format="jelly", encoding="utf-8", options=options)
     groups = [set(group) for group in parse_jelly_grouped(BytesIO(data))]
     assert [group for group in groups if group] == [{selected, another}]
+
+
+@pytest.mark.parametrize("format", ["jelly", "application/x-jelly-rdf"])
+def test_utf8_decodable_jelly_still_requires_binary_output(format):
+    from pyjelly.options import LookupPreset, StreamParameters
+    from pyjelly.serialize.streams import SerializerOptions
+
+    options = SerializerOptions(
+        params=StreamParameters(
+            version=1, generalized_statements=False, rdf_star=False
+        ),
+        lookup_preset=LookupPreset(max_names=16, max_prefixes=8, max_datatypes=8),
+    )
+    graph = Graph()
+    data = graph.serialize(format=format, encoding="utf-8", options=options)
+    assert data and data.isascii()
+    with pytest.raises(ValueError, match="binary"):
+        graph.serialize(format=format, options=options)
