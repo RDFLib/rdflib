@@ -1,7 +1,7 @@
 """Process RDF statements as they are parsed, without building a graph.
 
 The sink uses the existing parser and store interfaces. N-Triples, N-Quads,
-and RDF/XML read their inputs incrementally; formats whose parsers buffer
+RDF/XML and Jelly read their inputs incrementally; formats whose parsers buffer
 the entire document are deliberately not accepted.
 """
 
@@ -36,6 +36,8 @@ _STREAMING_FORMATS = frozenset(
         "application/n-quads",
         "xml",
         "application/rdf+xml",
+        "jelly",
+        "application/x-jelly-rdf",
     }
 )
 
@@ -133,7 +135,7 @@ class Sink:
         data: str | bytes | None = None,
         **args: Any,
     ) -> Sink:
-        """Parse N-Triples, N-Quads, or RDF/XML and return this sink.
+        """Parse N-Triples, N-Quads, RDF/XML, or Jelly and return this sink.
 
         Source arguments have the same meaning as in :meth:`Graph.parse`.
         An explicit supported format is required. Use a file or stream, rather
@@ -151,7 +153,7 @@ class Sink:
         if format not in _STREAMING_FORMATS:
             raise ValueError(
                 f"Format {format!r} is not supported for streaming; "
-                "use N-Triples, N-Quads, or RDF/XML"
+                "use N-Triples, N-Quads, RDF/XML, or Jelly"
             )
         input_source = create_input_source(
             source=source,
