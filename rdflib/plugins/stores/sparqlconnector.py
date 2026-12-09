@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import copy
 import logging
+import socket
 from collections.abc import Mapping
 from contextvars import ContextVar
 from io import BytesIO
@@ -54,8 +55,8 @@ class SPARQLConnector:
         """
         auth, if present, must be a tuple of (username, password) used for Basic Authentication
 
-        The timeout keyword argument sets the socket timeout in seconds and
-        defaults to 30.
+        The timeout keyword argument sets the socket timeout in seconds.
+        The default is the process-wide socket timeout or 30 seconds if unset.
         """
         self._method: str
         self.returnFormat = returnFormat
@@ -86,6 +87,11 @@ class SPARQLConnector:
             )
 
         self._method = method
+
+    def _request_timeout(self) -> float | None:
+        process_timeout = socket.getdefaulttimeout()
+        default = process_timeout if process_timeout is not None else 30
+        return self.kwargs.get("timeout", default)
 
     def query(
         self,
@@ -120,7 +126,7 @@ class SPARQLConnector:
         headers = {"Accept": accept}
 
         args = copy.deepcopy(self.kwargs)
-        timeout = args.get("timeout", 30)
+        timeout = self._request_timeout()
 
         # merge params/headers dicts
         args.setdefault("params", {})
@@ -207,7 +213,7 @@ class SPARQLConnector:
         url = _add_query_params(self.update_endpoint, args["params"])
         res = urlopen(  # noqa: F841
             Request(url, data=query.encode(), headers=args["headers"]),
-            timeout=args.get("timeout", 30),
+            timeout=self._request_timeout(),
         )
 
     def response_mime_types(self) -> str:

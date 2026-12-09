@@ -8,6 +8,7 @@ import logging
 import os
 import pathlib
 import re
+import socket
 from collections.abc import Collection, Generator, Iterable
 from contextlib import AbstractContextManager, ExitStack, closing, contextmanager
 from dataclasses import dataclass
@@ -67,7 +68,15 @@ def test_too_many_arguments():
         create_input_source(source="a", location="b")
 
 
-def test_url_timeout_applies_to_jsonld_alternate() -> None:
+@pytest.mark.parametrize(
+    "process_timeout, expected_timeout", [(None, 30), (0.25, 0.25), (60, 60)]
+)
+def test_url_timeout_applies_to_jsonld_alternate(
+    monkeypatch: pytest.MonkeyPatch,
+    process_timeout: float | None,
+    expected_timeout: float,
+) -> None:
+    monkeypatch.setattr(socket, "getdefaulttimeout", lambda: process_timeout)
     url = "https://example.org/document"
     alternate_url = "https://example.org/document.jsonld"
     headers = Message()
@@ -82,7 +91,10 @@ def test_url_timeout_applies_to_jsonld_alternate() -> None:
         assert source.getPublicId() == alternate_url
         assert initial.closed
 
-    assert [call.kwargs["timeout"] for call in open_url.call_args_list] == [30, 30]
+    assert [call.kwargs["timeout"] for call in open_url.call_args_list] == [
+        expected_timeout,
+        expected_timeout,
+    ]
 
 
 @pytest.mark.parametrize("argument", ["source", "file"])

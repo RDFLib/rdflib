@@ -13,6 +13,7 @@ from __future__ import annotations
 import codecs
 import os
 import pathlib
+import socket
 import sys
 from io import BufferedIOBase, BytesIO, RawIOBase, StringIO, TextIOBase, TextIOWrapper
 from typing import (
@@ -583,7 +584,9 @@ class URLInputSource(InputSource):
 
         req = Request(system_id, None, myheaders)  # type: ignore[arg-type]
 
-        response: addinfourl = urlopen(req, timeout=30)
+        process_timeout = socket.getdefaulttimeout()
+        timeout = process_timeout if process_timeout is not None else 30
+        response: addinfourl = urlopen(req, timeout=timeout)
         self.url = response.geturl()  # in case redirections took place
         self.links = self.get_links(response)
         if format in ("json-ld", "application/ld+json"):
@@ -592,7 +595,7 @@ class URLInputSource(InputSource):
                 full_link = urljoin(self.url, link)
                 if full_link != self.url and full_link != system_id:
                     response.close()
-                    response = urlopen(Request(full_link), timeout=30)
+                    response = urlopen(Request(full_link), timeout=timeout)
                     self.url = response.geturl()  # in case redirections took place
                     break
 

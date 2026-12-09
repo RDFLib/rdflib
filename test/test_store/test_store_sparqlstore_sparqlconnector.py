@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 from email.message import Message
 from typing import Any, Literal
 from unittest.mock import patch
@@ -20,13 +21,17 @@ from test.utils.httpservermock import ServedBaseHTTPServerMock
 
 @pytest.mark.parametrize("method", ["GET", "POST", "POST_FORM"])
 @pytest.mark.parametrize(
-    "options, expected_timeout", [({}, 30), ({"timeout": 2.5}, 2.5)]
+    "options, process_timeout, expected_timeout",
+    [({}, None, 30), ({}, 0.25, 0.25), ({"timeout": 2.5}, 60, 2.5)],
 )
 def test_query_http_timeout(
+    monkeypatch: pytest.MonkeyPatch,
     method: Literal["GET", "POST", "POST_FORM"],
     options: dict[str, Any],
+    process_timeout: float | None,
     expected_timeout: float,
 ) -> None:
+    monkeypatch.setattr(socket, "getdefaulttimeout", lambda: process_timeout)
     store = SPARQLStore(
         "https://example.org/query", returnFormat="json", method=method, **options
     )
@@ -40,9 +45,16 @@ def test_query_http_timeout(
 
 
 @pytest.mark.parametrize(
-    "options, expected_timeout", [({}, 30), ({"timeout": 2.5}, 2.5)]
+    "options, process_timeout, expected_timeout",
+    [({}, None, 30), ({}, 0.25, 0.25), ({"timeout": None}, 60, None)],
 )
-def test_update_http_timeout(options: dict[str, Any], expected_timeout: float) -> None:
+def test_update_http_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+    options: dict[str, Any],
+    process_timeout: float | None,
+    expected_timeout: float | None,
+) -> None:
+    monkeypatch.setattr(socket, "getdefaulttimeout", lambda: process_timeout)
     store = SPARQLUpdateStore(update_endpoint="https://example.org/update", **options)
     with patch("rdflib.plugins.stores.sparqlconnector.urlopen") as open_url:
         store.update("INSERT DATA { <urn:s> <urn:p> <urn:o> }")

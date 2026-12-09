@@ -19,6 +19,7 @@ import collections
 import itertools
 import logging
 import re
+import socket
 import sys
 from collections.abc import Generator, Iterable, Mapping
 from typing import (
@@ -428,7 +429,9 @@ def _callService(
             data=urlencode(query_settings).encode(),
             headers=headers,
         )
-    with urlopen(request, timeout=30) as response:
+    process_timeout = socket.getdefaulttimeout()
+    timeout = process_timeout if process_timeout is not None else 30
+    with urlopen(request, timeout=timeout) as response:
         if response.status != 200:
             raise Exception(
                 f"Service: {_endpointWithoutSecrets(service_url)}"
