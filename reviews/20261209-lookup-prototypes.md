@@ -129,3 +129,7 @@ iterators, pairs and distinguishing missing data from excess matches.
 If those are uncommon, preserve the existing API and keep the shared
 check private. No new method or deprecation of `value()` follows from
 this experiment.
+
+The [filtered cardinality survey](20261209-filtered-cardinality.md) found
+concentrated use on application records and recommends keeping the match
+check private for v8.
