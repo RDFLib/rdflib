@@ -2,8 +2,7 @@
 
 !!! note "Status"
     Proposed on 8 December 2026. Keep automatic navigation for IRIs
-    and blank nodes. The default for multiple matches in `value()`
-    remains open for Graph and Resource together.
+    and blank nodes. Resource delegates single-value lookups to Graph.
 
 ## Context
 
@@ -99,7 +98,7 @@ Use `.identifier` in raw triples and SPARQL bindings.
 | `r.objects(p)` | Follow outgoing links. Omitting the predicate selects all outgoing objects. |
 | `r.subjects(p)` | Follow incoming links. With an ordinary predicate the results are resources. |
 | `r.predicate_objects()` | Iterate outgoing predicate and object pairs. Iterating `r` yields outgoing triples. |
-| `r.value(p, any=False)` | Require at most one match. Return the caller's default unchanged for no match and raise `MultipleMatchesError` on a second match. |
+| `r.value(p, any=False)` | Require at most one match. Apply Resource wrapping to the fallback on a miss. Raise `MultipleMatchesError` on a second match. |
 | `r.add(p, o)`, `r.set(p, o)`, `r.remove(p, o)` | Add one edge, replace all values for that predicate or remove that edge. Return `None`. |
 | `r.remove(p)` | Remove all values of that predicate on this subject only. |
 
@@ -111,20 +110,20 @@ accordingly. Keep SPARQL evaluation on Graph and Dataset.
 
 ### How many matches are allowed?
 
-Keep `Graph.value()` and `Resource.value()` consistent. Both currently
-default to `any=True`. For one open position the proposed v8 behaviour
-is as follows. Wrap matched references as described above.
+Keep `Resource.value(p=RDF.value, o=None, default=None, any=True)`.
+Delegate the lookup to the bound graph. With `any=True`, return any
+matching value. With `any=False`, Graph raises `MultipleMatchesError` as
+soon as the iterator yields a second match. Both settings allow zero
+matches and use the supplied fallback. See the
+[Graph lookup contract](20261207-graph-interface.md#look-up-one-value).
 
-| Matches | `any=True` | `any=False` |
-|---|---|---|
-| None | Caller’s default, normally `None` | Same |
-| One | The match | Same |
-| Two or more | Any one match, with no ordering guarantee | Raise `MultipleMatchesError` on the second match |
+Wrap the result of the graph lookup in the usual way. This also applies
+to the fallback. An IRI or blank node becomes a Resource on the same
+graph, preserving the wrapper subclass. A literal, including zero, false
+or an empty string, is returned unchanged. A missing result with the
+default fallback returns `None`.
 
-The current exception, `UniquenessError`, refers to the caller's
-assumption that there is at most one match. Two different authors violate that assumption.
-Two routes to the same answer can also violate it. In the catalogue
-example, both authors might live in Australia.
+Two authors can yield two matches even when both live in Australia.
 
 ```python
 g.add((ex.alice, ex.country, ex.australia))
@@ -135,28 +134,13 @@ assert list(g.objects(ex.book, path, unique=True)) == [ex.australia]
 ```
 
 Both `g.value(ex.book, path, any=False)` and `book.value(path, any=False)`
-raise today. Checking for a single distinct country would require examining
-the remaining matches for a different term.
+raise on the second path to Australia. Resource propagates the error
+from Graph, which builds the diagnostic from the first two matches in
+the original iterator. The v8 deprecated name `UniquenessError` catches
+the same exception and is scheduled for removal in v9.
 
-Use `rdflib.exceptions.MultipleMatchesError` for a second match. Keep
-`rdflib.exceptions.UniquenessError` as a deprecated alias of the same
-class in v8, scheduled for removal in v9. Warn on access to the old
-name. Existing `except UniquenessError` clauses must catch the new
-exception. Raising or catching via the new name alone must stay quiet.
-Use a message such as “Expected at most one match, found at least two.”
-Build diagnostics from the original iterator within the selected graph.
-
-Keep the current default in the proposal pending review. A strict default
-would catch accidental selection of one answer. It would also break
-existing lookups that accept any answer, including paths that reach one
-term twice. Use `any=False` when a second match would be a mistake and
-`objects()` when all answers matter.
-
-Preserve zero, false and empty literals. Returning a supplied default
-unchanged would change current Resource behaviour for an IRI or blank
-node fallback, which is wrapped today. Review this independently of
-the match policy. A reifier can have multiple `rdf:reifies` values. Use `objects(RDF.reifies)` to
-retrieve them. Reading or adding a triple term leaves the described
+A reifier can have multiple `rdf:reifies` values. Use `objects(RDF.reifies)`
+to retrieve them. Reading or adding a triple term leaves the described
 triple's assertion status unchanged.
 
 ### Protect mutation and identity
@@ -194,7 +178,7 @@ uses the same semantics as Graph to keep repeated lookups predictable.
 
 Choose a graph before replacing dataset-level calls. For a literal or
 triple term as the starting object use `g.subjects(p, term)`. Audit
-ordering, dictionary keys, missing-value defaults and invalid writes.
+ordering, dictionary keys and invalid writes.
 Keep existing indexed reads, slices, assignment, transitive navigation
 and pair projections as compatibility spellings. Prefer named calls in
 new examples. Reject a supplied slice step. `subject_objects()` uses
@@ -207,8 +191,9 @@ Keep legacy QName formatting separate from [prefixed names](20261207-namespaces.
 Test the example through two handles for the same graph and two
 independent stores with identical names. Verify subclass propagation,
 wrapped predicate round trips, cross-graph blank nodes, inverse and
-duplicate paths, unchanged default objects, and invalid replacements
-under optimized Python. Test exception alias identity, warnings and
+duplicate paths and invalid replacements under optimized Python. For
+a miss, check the default `None`, identity of a literal fallback and
+subclass-aware wrapping of both IRI and blank node fallbacks. Test exception alias identity, warnings and
 handlers imported under either name. Compare graph memberships before and after
 rejection. Exercise unasserted triple terms and directional literals
 when the underlying graph supports them.

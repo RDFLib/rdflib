@@ -52,13 +52,6 @@ assert alice in ds.default_graph
   an invalid replacement without mutation, including under optimised
   Python. Document separately whether a backend failure can interrupt
   a multi-step write. Streaming batches may retain a successful prefix.
-- Keep reads and diagnostics within the graph. With `any=False`,
-  `Graph.value()` raises `MultipleMatchesError` on the second match,
-  even if a path reaches the same term twice. Use only the first two
-  matches for diagnostics. Never rescan the store for an error message.
-  Use the same [match rule and default as
-  Resource](20261208-resource-interface.md#how-many-matches-are-allowed).
-  The default remains under review.
 - Send dedicated dataset syntaxes such as N-Quads and TriG to Dataset
   for parsing. For formats such as JSON-LD that can express either shape,
   restrict the parser to a graph sink and reject named graph output.
@@ -75,6 +68,35 @@ assert alice in ds.default_graph
 - Store lifecycle operations such as committing a shared transaction
   have wider scope. Document that ownership separately from triple
   operations.
+
+### Look up one value
+
+Keep the existing `Graph.value()` signature and positional arguments.
+The predicate defaults to `RDF.value`. For a pattern with one open
+position, return the caller's `default` (normally `None`) on a miss
+under either setting of `any`.
+
+| Matches in this graph | `any=True` (default) | `any=False` |
+|---|---|---|
+| Zero | Return the fallback. | Return the fallback. |
+| One | Return the matching term. | Return the matching term. |
+| Two or more | Return the first term yielded. Ordering is unspecified. | Raise `MultipleMatchesError` on the second match. |
+
+Count each result yielded by the lookup, including two paths to the same
+term. Keep the at-most-one check in `Graph.value()`. Resource delegates
+to it. The proposed public and private `one()` helpers are dropped.
+
+Fix the strict lookup's error path in place. As soon as the original
+iterator yields a second match, raise `rdflib.exceptions.MultipleMatchesError`.
+Use the lookup pattern and the two observed matches for diagnostics.
+The current implementation rescans the store with an unrestricted context.
+That can expose sibling graph data or fail while formatting store-specific
+context information. The two matches already establish the error.
+
+Deprecate `rdflib.exceptions.UniquenessError` in v8 and remove the old
+name in v9. During v8 both names resolve to the same class, so existing
+imports and exception handlers still work. Emit `DeprecationWarning` on
+access to the old name. Using the new name alone emits no warning.
 
 ### Bind convenience views to one graph
 
@@ -141,7 +163,9 @@ bulk insertion with equal but separately constructed IRIs, isolation
 after an invalid replacement, and unchanged sibling data after rejected
 input. Give a sibling graph a third matching object. Verify that a
 strict lookup sees only local matches and that the exception cannot
-mention the sibling object or trigger another store scan.
+mention the sibling object or trigger another store scan. Exercise a store
+that supplies no context iterator and a lookup iterator that fails on a
+third pull. Both must report `MultipleMatchesError` on the second match.
 Exercise quoted formulas separately. Check that two independent
 stores with the same graph name compare unequal and that changing a
 predicate in a blank-node graph makes isomorphism fail.
