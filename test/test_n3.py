@@ -199,7 +199,7 @@ foo-bar:Ex foo-bar:name "Test" . """
             ("ex:Cat ex:p 5", True),
             ("ex:Cat ex:hasName", False),  # truncated before the object
             ("ex:Cat", False),  # subject only
-            ("ex:Cat ex:p true", False),
+            ("ex:Cat ex:p true", True),
             ("ex:Cat a", False),
             ("@prefix", False),
             ("PREFIX", False),
