@@ -4,6 +4,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 env:
@@ -23,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         os: [ubuntu-latest, macos-latest, windows-latest]
         # This is used for injecting additional tests for a specific python
         # version and OS.
@@ -157,6 +158,9 @@ jobs:
       - name: Test coverage artifact helper
         run: |
           uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_coverage_artifacts.py
+      - name: Test CI gate
+        run: |
+          uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_ci_gate.py
       - name: Test runtime diff helper
         run: |
           uv run --frozen --only-group lint --with strip-hints --with python-minifier \
@@ -199,3 +203,41 @@ jobs:
           retry_wait_seconds: 15
           retry_on: error
           command: uv run --frozen --only-group coverage coveralls
+
+  docker-build:
+    # The Docker Images workflow handles pushes and manual runs.
+    if: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/docker-build.yaml
+
+  ci-passed:
+    name: ${{ github.event_name == 'pull_request' && 'CI passed' || 'Validation summary' }}
+    if: ${{ always() }}
+    needs: [validate, extra-tasks, coverage, docker-build]
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check dependency results
+        shell: bash
+        env:
+          VALIDATE_RESULT: ${{ needs.validate.result }}
+          EXTRA_TASKS_RESULT: ${{ needs.extra-tasks.result }}
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
+          DOCKER_BUILD_RESULT: ${{ needs.docker-build.result }}
+        run: |
+          expected_docker_result=skipped
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            expected_docker_result=success
+          fi
+
+          printf 'validate: %s\nextra-tasks: %s\ncoverage: %s\ndocker-build: %s (expected %s)\n' \
+            "$VALIDATE_RESULT" "$EXTRA_TASKS_RESULT" "$COVERAGE_RESULT" \
+            "$DOCKER_BUILD_RESULT" "$expected_docker_result"
+
+          if [[ "$VALIDATE_RESULT" != success || "$EXTRA_TASKS_RESULT" != success ||
+                "$COVERAGE_RESULT" != success || "$DOCKER_BUILD_RESULT" != "$expected_docker_result" ]]; then
+            echo '::error::One or more required CI jobs did not succeed.'
+            exit 1
+          fi
