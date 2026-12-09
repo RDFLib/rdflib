@@ -2,6 +2,8 @@
 
 8 December 2026 · Evidence for the [Graph](../docs/decisions/20261207-graph-interface.md)
 and [Resource](../docs/decisions/20261208-resource-interface.md) proposals.
+The [prototype comparison](20261209-lookup-prototypes.md) examines
+required and optional results in existing callers.
 
 **Recommendation for review.** Keep valid `value()` calls working with
 their existing match policy in v8. Try one small operation over the
