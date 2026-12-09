@@ -1,4 +1,5 @@
 from io import BytesIO
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
@@ -67,6 +68,65 @@ def test_xml_default_and_named_memberships() -> None:
             (BNode("shared"), P, Literal(False), DATASET_DEFAULT_GRAPH_ID),
             (BNode("shared"), P, Literal(False), G1),
         }
+
+
+@pytest.mark.parametrize("return_format", ["csv", "text/csv", None])
+def test_quad_queries_use_lossless_results_when_csv_is_available(return_format):
+    endpoint = "http://example.invalid/query"
+    lookup_query = "SELECT ?o ?g WHERE { GRAPH ?g { <urn:s> <urn:p> ?o } }"
+
+    class CustomStore(SPARQLStore):
+        def query(self, text, *args):
+            lookup = super().query(lookup_query)
+            assert list(lookup) == [(None, Literal("urn:g1"))]
+            return super().query(text + "\n# Query sent by CustomStore", *args)
+
+    store = CustomStore(query_endpoint=endpoint, returnFormat=return_format)
+    source = Dataset()
+    source.graph(G1).add((S, P, Literal("")))
+
+    def response(request):
+        formats = request.get_header("Accept").split(", ")
+        if "text/csv" in formats:
+            return SimpleNamespace(
+                headers={"Content-Type": "text/csv"}, read=lambda: b"o,g\n,urn:g1\n"
+            )
+        assert "application/sparql-results+xml" in formats
+        result = source.query(lookup_query)
+        return SimpleNamespace(
+            headers={"Content-Type": "application/sparql-results+xml"},
+            read=lambda: result.serialize(format="xml"),
+        )
+
+    with patch("rdflib.plugins.stores.sparqlconnector.urlopen", side_effect=response):
+        dataset = Dataset(store)
+        assert list(dataset.quads((S, P, None))) == [(S, P, Literal(""), G1)]
+        # Ordinary queries still use the configured format.
+        query_result = store.query(lookup_query)
+        assert list(query_result) == [(None, Literal("urn:g1"))]
+
+
+def test_quad_queries_reject_a_csv_response_from_a_query_override() -> None:
+    class CustomStore(SPARQLStore):
+        def query(self, text, *args):
+            return Result.parse(BytesIO(b"g\nurn:g1\n"), format="csv")
+
+    store = CustomStore()
+    with pytest.raises(ValueError, match="CSV"):
+        list(Dataset(store).quads((S, P, OBJ)))
+
+
+def test_quad_queries_reject_an_unrequested_csv_response() -> None:
+    store = SPARQLStore(query_endpoint="http://example.invalid/query")
+    with patch(
+        "rdflib.plugins.stores.sparqlconnector.urlopen",
+        return_value=SimpleNamespace(
+            headers={"Content-Type": "text/csv; charset=utf-8"},
+            read=lambda: b"g\nurn:g1\n",
+        ),
+    ):
+        with pytest.raises(ValueError, match="CSV"):
+            list(Dataset(store).quads((S, P, OBJ)))
 
 
 @pytest.mark.parametrize(

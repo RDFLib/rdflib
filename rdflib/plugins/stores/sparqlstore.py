@@ -411,6 +411,9 @@ class SPARQLStore(SPARQLConnector, Store):
         The default graph is the endpoint's configured default graph, which
         may itself be a union. Explicit contexts and custom `triples()`
         implementations retain their existing behavior.
+
+        Native quad reads require a lossless result format. If CSV is the
+        only configured format, quad reads request XML or JSON instead.
         """
         if (
             context is not None
@@ -450,9 +453,15 @@ class SPARQLStore(SPARQLConnector, Store):
             f"{{ GRAPH {graph_variable.n3()} {{ {pattern} }} }} }}"
         )
         # Use the public query path so update stores flush pending writes
-        # according to their autocommit/dirty_reads settings.
-        # The connector can also return an HTTP error tuple for POST requests.
-        result = cast("Result | tuple[int, str, None]", self.query(query, {}, {}, None))
+        # without changing the format configured for ordinary queries.
+        token = self._lossless_query.set((self, query))
+        try:
+            # The connector can also return an HTTP error tuple for POST requests.
+            result = cast(
+                "Result | tuple[int, str, None]", self.query(query, {}, {}, None)
+            )
+        finally:
+            self._lossless_query.reset(token)
         if isinstance(result, tuple):
             status, message, _ = result
             if status == 401:
@@ -460,6 +469,10 @@ class SPARQLStore(SPARQLConnector, Store):
                     "It looks like you need to authenticate with this SPARQL Store. HTTP unauthorized"
                 )
             raise ValueError(message)
+        if result._source_format in ("csv", "text/csv"):
+            raise ValueError(
+                "SPARQL quad queries received CSV and require a lossless result format such as XML or JSON."
+            )
         # A fully bound default-graph match has no bindings. The Result
         # iterator skips empty rows, so read the solution mappings directly.
         for row in result.bindings:
