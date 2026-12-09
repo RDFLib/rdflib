@@ -564,6 +564,8 @@ class URLInputSource(InputSource):
             myheaders["Accept"] = "application/trig, */*;q=0.1"
         elif format == "trix":
             myheaders["Accept"] = "application/trix, */*;q=0.1"
+        elif format in ("jelly", "application/x-jelly-rdf"):
+            myheaders["Accept"] = "application/x-jelly-rdf"
         elif format == "json-ld":
             myheaders["Accept"] = (
                 "application/ld+json, application/json;q=0.9, */*;q=0.1"

@@ -938,3 +938,25 @@ def test_bytesio_wrapper():
         assert wrapper.seek(0) == 0
         assert wrapper.read(1) == b"<"
     assert wrapper.closed
+
+
+@pytest.mark.parametrize("requested", [None, "jelly", "application/x-jelly-rdf"])
+def test_jelly_http_negotiation(monkeypatch, requested):
+    from importlib.util import find_spec
+
+    class RequestCapturedError(Exception):
+        pass
+
+    def capture(request):
+        accept = set(request.get_header("Accept").split(", "))
+        jelly = "application/x-jelly-rdf"
+        if requested is None:
+            assert "text/turtle" in accept
+            assert (jelly in accept) == (find_spec("pyjelly") is not None)
+        else:
+            assert accept == {jelly}
+        raise RequestCapturedError
+
+    monkeypatch.setattr("rdflib.parser.urlopen", capture)
+    with pytest.raises(RequestCapturedError):
+        Graph().parse("http://example.test/data", format=requested)
