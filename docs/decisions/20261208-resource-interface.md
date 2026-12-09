@@ -98,7 +98,7 @@ Use `.identifier` in raw triples and SPARQL bindings.
 | `r.objects(p)` | Follow outgoing links. Omitting the predicate selects all outgoing objects. |
 | `r.subjects(p)` | Follow incoming links. With an ordinary predicate the results are resources. |
 | `r.predicate_objects()` | Iterate outgoing predicate and object pairs. Iterating `r` yields outgoing triples. |
-| `r.value(p, any=False)` | Require at most one match. Apply Resource wrapping to the fallback on a miss. Raise `MultipleMatchesError` on a second match. |
+| `r.value(p, any=False)` | Require at most one match. On a miss, use the fallback rules below. Raise `MultipleMatchesError` on a second match. |
 | `r.add(p, o)`, `r.set(p, o)`, `r.remove(p, o)` | Add one edge, replace all values for that predicate or remove that edge. Return `None`. |
 | `r.remove(p)` | Remove all values of that predicate on this subject only. |
 
@@ -117,11 +117,13 @@ soon as the iterator yields a second match. Both settings allow zero
 matches and use the supplied fallback. See the
 [Graph lookup contract](20261207-graph-interface.md#look-up-one-value).
 
-Wrap the result of the graph lookup in the usual way. This also applies
-to the fallback. An IRI or blank node becomes a Resource on the same
-graph, preserving the wrapper subclass. A literal, including zero, false
-or an empty string, is returned unchanged. A missing result with the
-default fallback returns `None`.
+Wrap a matching IRI or blank node in a Resource on the graph being
+searched, preserving the wrapper subclass. Apply the same rule to a raw
+IRI or blank node supplied as a fallback. If the fallback is already a
+Resource, return that exact Python object on a miss, even when it belongs
+to another graph. It retains its original graph and subclass. A literal,
+including zero, false or an empty string, is returned unchanged. The
+default fallback is `None`.
 
 Two authors can yield two matches even when both live in Australia.
 
@@ -212,8 +214,17 @@ Keep legacy QName formatting separate from [prefixed names](20261207-namespaces.
 Test the example through two handles for the same graph and two
 independent stores with identical names. Verify subclass propagation,
 wrapped predicate round trips, inverse and duplicate paths, and invalid
-replacements under optimized Python. For a miss, check the default `None`, identity of a literal fallback and
-subclass-aware wrapping of both IRI and blank node fallbacks. Test exception alias identity, warnings and
+replacements under optimized Python.
+
+On a miss with either setting of `any`, check the default `None`, identity
+of a literal fallback and subclass-aware wrapping of raw IRI and blank
+node fallbacks. Supply an existing Resource from another graph as
+`default=alice`. Assert `result is alice` and `result.graph is authority`,
+where `authority` is Alice's original graph. Then add a match for the
+same identifier in the graph being searched. Repeat the lookup and
+assert that the result wraps that identifier on the searched graph.
+
+Test exception alias identity, warnings and
 handlers imported under either name. Compare graph memberships before and after
 rejection. Exercise unasserted triple terms and directional literals
 when the underlying graph supports them.
