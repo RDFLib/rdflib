@@ -118,10 +118,10 @@ main() {
     # : ${FUSEKI_PORT:=3030}
     : "${XDG_CACHE_HOME:=${HOME}/.cache}"
 
-    local jena_archive_basename="apache-jena-fuseki-6.1.0.tar.gz"
+    local jena_archive_basename="apache-jena-fuseki-6.3.0.tar.gz"
     local jena_uri="https://dlcdn.apache.org/jena/binaries/${jena_archive_basename}"
     local jena_archive_uri="https://archive.apache.org/dist/jena/binaries/${jena_archive_basename}"
-    local jena_sha512="75457f45d14397876a41ed51abe7ae5d2f1e708dfe1315765f858158bc5c6813bc036ec1539ddc4dffd26201f5cc31fadec299ca5c3dc2548b723513ed31d326"
+    local jena_sha512="18bb611a667d70842243b423fecd36c247e43d495d12889908e38711b57bea547d07641bd8b6dcacba6e40c019e6fce736adb3240e63799676bfba31c3e3bc7f"
     local jena_archive="${XDG_CACHE_HOME}/${jena_archive_basename}"
     local jena_checksum="${jena_archive}.sha512"
     local jena_stem="${jena_archive_basename%%.tar.gz}"
