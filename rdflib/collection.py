@@ -15,6 +15,21 @@ __all__ = ["Collection"]
 class Collection:
     """See "Emulating container types": <https://docs.python.org/reference/datamodel.html#emulating-container-types>
 
+    To create an RDF list from existing terms, pass them as the third argument.
+
+    ```python
+    >>> from rdflib import BNode, Graph, Literal
+    >>> from rdflib.collection import Collection
+    >>> graph = Graph()
+    >>> head = BNode()
+    >>> collection = Collection(graph, head, [Literal("first"), Literal("second")])
+    >>> [str(item) for item in collection]
+    ['first', 'second']
+
+    ```
+
+    A collection can also wrap a list already stored as triples in a graph.
+
     ```python
     >>> from rdflib.term import Literal
     >>> from rdflib.graph import Graph
@@ -233,11 +248,10 @@ class Collection:
         >>> from rdflib.graph import Graph
         >>> listname = BNode()
         >>> g = Graph()
-        >>> c = Collection(g,listname,[Literal(1),Literal(2)])
-        >>> links = [
-        ...     list(g.subjects(object=i, predicate=RDF.first))[0] for i in c]
-        >>> len([i for i in links if (i, RDF.rest, RDF.nil) in g])
-        1
+        >>> c = Collection(g, listname, [Literal(1), Literal(2)])
+        >>> _ = c.append(Literal(3))
+        >>> [int(item) for item in c]
+        [1, 2, 3]
 
         ```
         """
