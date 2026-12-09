@@ -19,7 +19,6 @@ import collections
 import itertools
 import logging
 import re
-import socket
 import sys
 from collections.abc import Generator, Iterable, Mapping
 from typing import (
@@ -33,6 +32,7 @@ from urllib.request import Request, urlopen
 from pyparsing import ParseException, ParseResults
 
 from rdflib import __version__
+from rdflib._networking import _default_http_timeout
 from rdflib.graph import Graph
 from rdflib.plugins.sparql import CUSTOM_EVALS, parser
 from rdflib.plugins.sparql.aggregates import Aggregator
@@ -429,9 +429,7 @@ def _callService(
             data=urlencode(query_settings).encode(),
             headers=headers,
         )
-    process_timeout = socket.getdefaulttimeout()
-    timeout = process_timeout if process_timeout is not None else 30
-    with urlopen(request, timeout=timeout) as response:
+    with urlopen(request, timeout=_default_http_timeout()) as response:
         if response.status != 200:
             raise Exception(
                 f"Service: {_endpointWithoutSecrets(service_url)}"

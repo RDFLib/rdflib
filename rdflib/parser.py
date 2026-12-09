@@ -13,7 +13,6 @@ from __future__ import annotations
 import codecs
 import os
 import pathlib
-import socket
 import sys
 from io import BufferedIOBase, BytesIO, RawIOBase, StringIO, TextIOBase, TextIOWrapper
 from typing import (
@@ -31,6 +30,7 @@ from xml.sax import xmlreader
 
 import rdflib.util
 from rdflib import __version__
+from rdflib._networking import _default_http_timeout
 from rdflib.namespace import Namespace
 from rdflib.term import URIRef
 
@@ -584,8 +584,7 @@ class URLInputSource(InputSource):
 
         req = Request(system_id, None, myheaders)  # type: ignore[arg-type]
 
-        process_timeout = socket.getdefaulttimeout()
-        timeout = process_timeout if process_timeout is not None else 30
+        timeout = _default_http_timeout()
         response: addinfourl = urlopen(req, timeout=timeout)
         self.url = response.geturl()  # in case redirections took place
         self.links = self.get_links(response)

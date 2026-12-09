@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import copy
 import logging
-import socket
 from collections.abc import Mapping
 from contextvars import ContextVar
 from io import BytesIO
@@ -12,6 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
+from rdflib._networking import _default_http_timeout
 from rdflib.plugin import plugins
 from rdflib.query import Result, ResultParser
 from rdflib.term import BNode
@@ -91,9 +91,7 @@ class SPARQLConnector:
         self._method = method
 
     def _request_timeout(self) -> float | None:
-        process_timeout = socket.getdefaulttimeout()
-        default = process_timeout if process_timeout is not None else 30
-        return self.kwargs.get("timeout", default)
+        return self.kwargs.get("timeout", _default_http_timeout())
 
     def query(
         self,
