@@ -33,6 +33,7 @@ def test_example(example_file: Path) -> None:
     result = subprocess.run(
         [sys.executable, f"{example_file}"],
         capture_output=True,
+        timeout=120,
     )
 
     logging.debug("result = %s", result)

@@ -2,6 +2,7 @@
 Simple examples showing how to use the SPARQLStore
 """
 
+import socket
 import sys
 from urllib.request import urlopen
 
@@ -25,8 +26,10 @@ from rdflib.term import Identifier, Literal
 HOST = "http://localhost:3030"
 
 if __name__ == "__main__":
+    socket.setdefaulttimeout(30)
     try:
-        assert len(urlopen(HOST).read()) > 0
+        with urlopen(HOST, timeout=5) as response:
+            assert len(response.read()) > 0
     except Exception:
         print(f"{HOST} is unavailable.")
         sys.exit(126)
