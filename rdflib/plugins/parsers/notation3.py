@@ -1915,9 +1915,8 @@ class RDFSink:
         return f
 
     def newGraph(self, identifier: Identifier) -> Graph:
-        return Graph(
-            self.graph.store, identifier, namespace_manager=self.graph.namespace_manager
-        )
+        # The store already has the parent bindings. Keep QName caches local to each graph.
+        return Graph(self.graph.store, identifier, bind_namespaces="none")
 
     def newSymbol(self, *args: str) -> URIRef:
         return URIRef(args[0])

@@ -469,3 +469,33 @@ def test_trig_named_graph_keeps_namespace_bindings(graph_type, tmp_path):
     )
     assert dict(dataset.namespaces()) == expected
     assert set(recovered.get_context(local.g)) == set(named)
+
+
+def test_trig_named_graphs_with_rebound_prefixes():
+    dataset = Dataset()
+    dataset.parse(
+        data='@prefix a: <urn:aaa:> . <urn:first> { <urn:s> a:p "first" . }',
+        format="trig",
+    )
+    first = next(g for g in dataset.graphs() if g.identifier == URIRef("urn:first"))
+    assert set(Graph().parse(data=first.serialize(format="xml"), format="xml")) == set(
+        first
+    )
+
+    dataset.parse(
+        data=(
+            "@prefix b: <urn:aaa:> . @prefix a: <urn:bbb:> . "
+            '<urn:second> { <urn:s> b:p "earlier" ; a:p "later" . }'
+        ),
+        format="trig",
+    )
+    second = next(g for g in dataset.graphs() if g.identifier == URIRef("urn:second"))
+    expected = {
+        (URIRef("urn:s"), URIRef("urn:aaa:p"), Literal("earlier")),
+        (URIRef("urn:s"), URIRef("urn:bbb:p"), Literal("later")),
+    }
+    assert set(second) == expected
+    assert (
+        set(Graph().parse(data=second.serialize(format="xml"), format="xml"))
+        == expected
+    )
