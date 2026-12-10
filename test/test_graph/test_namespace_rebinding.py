@@ -1,6 +1,6 @@
 import pytest
 
-from rdflib import Dataset, Graph, Literal
+from rdflib import ConjunctiveGraph, Dataset, Graph, Literal
 from rdflib.namespace import OWL, Namespace, NamespaceManager
 from rdflib.plugins.stores.memory import Memory
 from rdflib.term import URIRef
@@ -427,3 +427,45 @@ def test_change_namespace_and_prefix():
         ("foaf2", foaf3_uri),
         ("foaf3", foaf4_uri),
     ]
+
+
+@pytest.mark.parametrize("graph_type", [ConjunctiveGraph, Dataset])
+@pytest.mark.parametrize("bindings", ["none", "core"])
+@pytest.mark.filterwarnings("ignore:ConjunctiveGraph is deprecated:DeprecationWarning")
+def test_dataset_namespace_bindings(graph_type, bindings):
+    dataset = graph_type(bind_namespaces=bindings)
+    expected = dict(Graph(bind_namespaces=bindings).namespaces())
+    default_graph = dataset.default_graph
+    assert dict(default_graph.namespaces()) == expected
+
+    dataset.parse(
+        data="@prefix local: <urn:example:> . local:s local:p local:o .",
+        format="turtle",
+    )
+    expected["local"] = URIRef("urn:example:")
+    assert dict(dataset.namespaces()) == expected
+    assert dict(dataset.get_context(URIRef("urn:other")).namespaces()) == expected
+    local = Namespace("urn:example:")
+    assert (local.s, local.p, local.o) in default_graph
+
+
+@pytest.mark.parametrize("graph_type", [ConjunctiveGraph, Dataset])
+@pytest.mark.filterwarnings("ignore:ConjunctiveGraph is deprecated:DeprecationWarning")
+def test_trig_named_graph_keeps_namespace_bindings(graph_type, tmp_path):
+    local = Namespace("urn:example:")
+    source = tmp_path / "named.trig"
+    source.write_text(
+        "@prefix local: <urn:example:> . local:g { local:s local:p local:o . }",
+        encoding="utf-8",
+    )
+    dataset = graph_type(bind_namespaces="none").parse(source, format="trig")
+    named = next(graph for graph in dataset.graphs() if graph.identifier == local.g)
+    expected = {"local": URIRef(local)}
+    assert dict(named.namespaces()) == expected
+    assert set(named) == {(local.s, local.p, local.o)}
+
+    recovered = graph_type(bind_namespaces="none").parse(
+        data=dataset.serialize(format="trig"), format="trig"
+    )
+    assert dict(dataset.namespaces()) == expected
+    assert set(recovered.get_context(local.g)) == set(named)

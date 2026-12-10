@@ -1915,7 +1915,9 @@ class RDFSink:
         return f
 
     def newGraph(self, identifier: Identifier) -> Graph:
-        return Graph(self.graph.store, identifier)
+        return Graph(
+            self.graph.store, identifier, namespace_manager=self.graph.namespace_manager
+        )
 
     def newSymbol(self, *args: str) -> URIRef:
         return URIRef(args[0])
