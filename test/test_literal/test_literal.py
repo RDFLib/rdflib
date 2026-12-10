@@ -683,6 +683,121 @@ def test_numeric_literals(
     assert result == expected, repr(result)
 
 
+@pytest.mark.parametrize(
+    "a, b, aplusb, aminusb",
+    [
+        # The result of a mixed numeric operation is rounded to 15 places. That
+        # used to need more digits than the default decimal context has once the
+        # integer part reached 14 digits, and raised decimal.InvalidOperation.
+        (
+            Literal(10**13),
+            Literal(Decimal("0.5")),
+            Literal(Decimal("10000000000000.5")),
+            Literal(Decimal("9999999999999.5")),
+        ),
+        (
+            Literal(10**14),
+            Literal(Decimal("0.5")),
+            Literal(Decimal("100000000000000.5")),
+            Literal(Decimal("99999999999999.5")),
+        ),
+        (
+            Literal(10**14, datatype=XSD.long),
+            Literal(1, datatype=XSD.int),
+            Literal(Decimal(10**14 + 1)),
+            Literal(Decimal(10**14 - 1)),
+        ),
+        (
+            Literal(2**63),
+            Literal(1.5),
+            Literal(Decimal(2**63) + Decimal("1.5")),
+            Literal(Decimal(2**63) - Decimal("1.5")),
+        ),
+        (
+            Literal(10**30),
+            Literal(Decimal("0.25")),
+            Literal(Decimal(10**30) + Decimal("0.25")),
+            Literal(Decimal(10**30) - Decimal("0.25")),
+        ),
+    ],
+)
+def test_mixed_numeric_addsub_with_large_values(
+    a: Literal, b: Literal, aplusb: Literal, aminusb: Literal
+) -> None:
+    assert a + b == aplusb
+    assert b + a == aplusb
+    assert a - b == aminusb
+
+
+def test_mixed_numeric_addsub_leaves_the_decimal_context_alone() -> None:
+    with localcontext() as ctx:
+        ctx.prec = 5
+        Literal(10**14) + Literal(Decimal("0.5"))
+        assert ctx.prec == 5
+    assert Literal(1) + Literal(Decimal("0.5")) == Literal(Decimal("1.5"))
+
+
+_IRI_DATATYPE = URIRef("http://example.org/datatype")
+
+
+@pytest.mark.parametrize(
+    "lexical, datatype",
+    [
+        ("x", XSD.integer),
+        ("x", XSD.decimal),
+        ("x", XSD.double),
+        ("x", XSD.date),
+        ("x", XSD.dateTime),
+        ("x", XSD.time),
+        ("x", XSD.duration),
+        ("a", _IRI_DATATYPE),
+    ],
+)
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+def test_addsub_without_a_python_value_is_a_type_error(
+    lexical: str, datatype: URIRef, op: Callable[[Literal, Literal], Literal]
+) -> None:
+    """
+    An ill-typed literal, or one with a datatype RDFLib has no Python type for,
+    can't be added to or subtracted from another of the same datatype. That used
+    to recurse until it raised `RecursionError`.
+    """
+    a = Literal(lexical, datatype=datatype)
+    b = Literal(lexical, datatype=datatype)
+    with pytest.raises(TypeError):
+        op(a, b)
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [
+        (
+            Literal("x", datatype=XSD.dateTime),
+            Literal("P1D", datatype=XSD.duration),
+        ),
+        (
+            Literal("2006-01-01T20:50:00", datatype=XSD.dateTime),
+            Literal("x", datatype=XSD.duration),
+        ),
+        (Literal("x", datatype=XSD.date), Literal("P1D", datatype=XSD.duration)),
+        (Literal("x", datatype=XSD.time), Literal("PT1H", datatype=XSD.duration)),
+        (Literal("x", datatype=XSD.integer), Literal(1.5)),
+        (Literal(1.5), Literal("x", datatype=XSD.integer)),
+        (Literal("x", datatype=XSD.integer), Literal(Decimal("1.5"))),
+    ],
+)
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+def test_addsub_with_an_ill_typed_operand_is_a_type_error(
+    a: Literal, b: Literal, op: Callable[[Literal, Literal], Literal]
+) -> None:
+    """
+    This used to be a `RecursionError`, or a `decimal.InvalidOperation` from
+    converting the lexical form.
+    """
+    with pytest.raises(TypeError):
+        op(a, b)
+
+
 _DECIMAL_40_DIGITS = "1.234567890123456789012345678901234567890"
 
 
