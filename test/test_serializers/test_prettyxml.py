@@ -354,3 +354,41 @@ def test_unshortenable_predicate_raises_in_both_serializers(rdf_format):
     )
     with pytest.raises(ValueError, match="Cannot serialize predicate"):
         g.serialize(format=rdf_format)
+
+
+@pytest.mark.parametrize("rdf_format", ["xml", "pretty-xml"])
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "http://example.org/has%20name",
+        "http://example.org/f(x)y",
+        "http://example.org/ns/a%2Fb",
+    ],
+)
+def test_percent_and_parentheses_not_in_xml_names(rdf_format, uri):
+    """ "%", "(" and ")" are allowed in Turtle local names but not in XML
+    names, so they must not end up in RDF/XML element names. The URI is
+    split after them instead, and the output reads back as the same graph."""
+    g = Graph()
+    g.add((URIRef("http://example.org/s"), URIRef(uri), Literal("v")))
+    g.add((URIRef("http://example.org/s"), RDF.type, URIRef(uri)))
+
+    serialized = g.serialize(format=rdf_format)
+
+    reparsed = Graph().parse(data=serialized, format="xml")
+    assert isomorphic(g, reparsed)
+
+
+@pytest.mark.parametrize("rdf_format", ["xml", "pretty-xml"])
+def test_predicate_ending_in_parenthesis_raises(rdf_format):
+    """A predicate whose URI ends in ")" has no valid XML local name."""
+    g = Graph()
+    g.add(
+        (
+            URIRef("http://example.org/s"),
+            URIRef("http://example.org/f(x)"),
+            Literal("v"),
+        )
+    )
+    with pytest.raises(ValueError, match="Cannot serialize predicate"):
+        g.serialize(format=rdf_format)

@@ -135,8 +135,8 @@ XFAILS = {
         raises=SAXParseException,
     ),
     ("xml", "rdflibtest-pnamebrackets.nt"): pytest.mark.xfail(
-        reason="results in invalid xml element name: <ns1:name(s)/>",
-        raises=SAXParseException,
+        reason="predicate ending in ')' has no valid xml element name",
+        raises=ValueError,
     ),
     ("n3", "data/suites/w3c/n3/N3Tests/cwm_syntax/decimal.n3"): pytest.mark.xfail(
         raises=AssertionError,
