@@ -23,6 +23,7 @@ from pyparsing import (
 )
 from pyparsing import Optional as PypOptional
 
+from rdflib.namespace import XSD
 from rdflib.plugins.sparql.parser import (
     BLANK_NODE_LABEL,
     IRIREF,
@@ -157,7 +158,10 @@ def _tsv_quote_encode(s: str) -> str:
 def _serialize_literal(literal: RDFLiteral) -> str:
     """Serialize a literal with shorthand or TSV-safe quoted text."""
     plain = literal._plain_literal_n3()
-    if plain is not None:
+    # SPARQL parses a leading sign separately, losing the double's lexical form.
+    if plain is not None and not (
+        literal.datatype == XSD.double and plain.startswith(("+", "-"))
+    ):
         return plain
 
     # Full encoding: TSV-safe quoted lexical form + language or datatype suffix.

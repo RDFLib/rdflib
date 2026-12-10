@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from pyparsing import ParserElement
 
+import rdflib
 from rdflib.namespace import XSD
 from rdflib.plugins.sparql.parserutils import CompValue
 from rdflib.plugins.sparql.results.tsvresults import (
@@ -52,6 +53,22 @@ def test_noninteger_value_keeps_integer_datatype_on_round_trip() -> None:
     buffer.seek(0)
     parsed = Result.parse(buffer, format="tsv")
     assert parsed.bindings[0][variable] == Literal("1.1", datatype=XSD.integer)
+
+
+@pytest.mark.parametrize("lexical", ["-1E999", "+1E999", "-2.00E+01"])
+def test_signed_double_tsv_round_trip(
+    lexical: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rdflib, "NORMALIZE_LITERALS", False)
+    variable = Variable("value")
+    result = Result("SELECT")
+    result.vars = [variable]
+    result.bindings = [{variable: Literal(lexical, datatype=XSD.double)}]
+
+    buffer = BytesIO()
+    result.serialize(destination=buffer, format="tsv")
+    buffer.seek(0)
+    assert Result.parse(buffer, format="tsv").bindings == result.bindings
 
 
 def test_empty_tsvresults_bindings() -> None:
