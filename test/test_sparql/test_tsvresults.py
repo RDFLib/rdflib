@@ -282,7 +282,9 @@ def test_tsv_quote_encode(input_str: str, expected: str) -> None:
         pytest.param(Literal(0), "0", id="zero_integer"),
         pytest.param(Literal("5.5", datatype=XSD.decimal), "5.5", id="decimal"),
         pytest.param(
-            Literal("3", datatype=XSD.decimal), "3.0", id="decimal_integer_form"
+            Literal("3", datatype=XSD.decimal),
+            '"3"^^<http://www.w3.org/2001/XMLSchema#decimal>',
+            id="decimal_integer_form",
         ),
         # Abbreviated boolean literals
         pytest.param(Literal(True), "true", id="boolean_true"),
@@ -301,24 +303,17 @@ def test_serialize_term(term, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("term", "substring"),
+    ("text", "expected"),
     [
-        pytest.param(
-            Literal("1.5", datatype=XSD.double),
-            "e",
-            id="double_scientific_notation",
-        ),
-        pytest.param(
-            Literal("1.0E6", datatype=XSD.double),
-            "e",
-            id="double_large_scientific_notation",
-        ),
+        ("1.5", '"1.5"^^<http://www.w3.org/2001/XMLSchema#double>'),
+        ("1.0E6", "1.0E6"),
+        ("1.5\n", '"1.5\\n"^^<http://www.w3.org/2001/XMLSchema#double>'),
     ],
 )
-def test_serialize_term_double_notation(term, substring: str) -> None:
-    """Verify xsd:double uses scientific notation (exact form varies)."""
-    result = _serialize_term(term)
-    assert substring in result.lower()
+def test_serialize_term_double_notation(text: str, expected: str) -> None:
+    assert (
+        _serialize_term(Literal(text, datatype=XSD.double, normalize=False)) == expected
+    )
 
 
 @pytest.mark.parametrize(

@@ -1614,6 +1614,31 @@ class Literal(Identifier):
         else:
             return self._literal_n3()
 
+    def _plain_literal_n3(self) -> str | None:
+        """Return a shorthand spelling that preserves the term, if available."""
+        if self.datatype not in _PLAIN_LITERAL_TYPES or self.value is None:
+            return None
+        lexical = str(self)
+        if self.datatype == _XSD_DOUBLE:
+            if "e" in lexical.lower() and _XSD_DOUBLE_LEXICAL.fullmatch(lexical):
+                return lexical
+        elif self.datatype == _XSD_DECIMAL:
+            if (
+                "." in lexical
+                and "e" not in lexical.lower()
+                and str(self.value) == lexical
+            ):
+                return lexical
+        elif self.datatype == _XSD_INTEGER:
+            if str(self.value) == lexical:
+                return lexical
+        elif self.datatype == _XSD_BOOLEAN:
+            if lexical in ("true", "false"):
+                return lexical
+        else:
+            return lexical
+        return None
+
     def _literal_n3(
         self,
         use_plain: bool = False,
@@ -1678,31 +1703,10 @@ class Literal(Identifier):
 
             ```
         """
-        if (
-            use_plain
-            and self.datatype in _PLAIN_LITERAL_TYPES
-            and self.value is not None
-        ):
-            # Only use shorthand when reading it back preserves the RDF term.
-            lexical = str(self)
-            if self.datatype == _XSD_DOUBLE:
-                if "e" in lexical.lower() and _XSD_DOUBLE_LEXICAL.fullmatch(lexical):
-                    return lexical
-            elif self.datatype == _XSD_DECIMAL:
-                if (
-                    "." in lexical
-                    and "e" not in lexical.lower()
-                    and str(self.value) == lexical
-                ):
-                    return lexical
-            elif self.datatype == _XSD_INTEGER:
-                if str(self.value) == lexical:
-                    return lexical
-            elif self.datatype == _XSD_BOOLEAN:
-                if lexical in ("true", "false"):
-                    return lexical
-            else:
-                return lexical
+        if use_plain:
+            plain = self._plain_literal_n3()
+            if plain is not None:
+                return plain
 
         encoded: str = self._quote_encode()
 
