@@ -41,6 +41,19 @@ W3C_DATA_DIR = (
 # ===========================================================================
 
 
+def test_noninteger_value_keeps_integer_datatype_on_round_trip() -> None:
+    variable = Variable("value")
+    result = Result("SELECT")
+    result.vars = [variable]
+    result.bindings = [{variable: Literal(1.1, datatype=XSD.integer)}]
+
+    buffer = BytesIO()
+    result.serialize(destination=buffer, format="tsv")
+    buffer.seek(0)
+    parsed = Result.parse(buffer, format="tsv")
+    assert parsed.bindings[0][variable] == Literal("1.1", datatype=XSD.integer)
+
+
 def test_empty_tsvresults_bindings() -> None:
     # check that optional bindings are ordered properly
     source = """?s\t?p\t?o

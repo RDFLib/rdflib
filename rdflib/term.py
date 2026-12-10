@@ -1623,14 +1623,12 @@ class Literal(Identifier):
             if "e" in lexical.lower() and _XSD_DOUBLE_LEXICAL.fullmatch(lexical):
                 return lexical
         elif self.datatype == _XSD_DECIMAL:
-            if (
-                "." in lexical
-                and "e" not in lexical.lower()
-                and str(self.value) == lexical
+            if str(self.value) == lexical and re.fullmatch(
+                r"[+-]?[0-9]*\.[0-9]+", lexical
             ):
                 return lexical
         elif self.datatype == _XSD_INTEGER:
-            if str(self.value) == lexical:
+            if str(self.value) == lexical and re.fullmatch(r"[+-]?[0-9]+", lexical):
                 return lexical
         elif self.datatype == _XSD_BOOLEAN:
             if lexical in ("true", "false"):

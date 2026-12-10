@@ -15,6 +15,8 @@ def test_typed_literals_keep_their_lexical_forms(monkeypatch, rdf_format):
     terms = [
         ("1", XSD.boolean),
         ("007", XSD.integer),
+        (1.1, XSD.integer),
+        (1.5j, XSD.decimal),
         ("1", XSD.decimal),
         ("20", XSD.double),
         ("true", XSD.boolean),
@@ -23,8 +25,8 @@ def test_typed_literals_keep_their_lexical_forms(monkeypatch, rdf_format):
         ("2.00E+01", XSD.double),
     ]
     expected = {
-        (URIRef("urn:s"), URIRef("urn:p"), Literal(text, datatype=datatype))
-        for text, datatype in terms
+        (URIRef(f"urn:s:{index}"), URIRef("urn:p"), Literal(text, datatype=datatype))
+        for index, (text, datatype) in enumerate(terms)
     }
     dataset = Dataset()
     for triple in expected:
