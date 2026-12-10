@@ -53,6 +53,7 @@ __all__ = [
     "get",
     "plugins",
     "PluginException",
+    "PluginDependencyException",
     "Plugin",
     "PluginT",
     "PKGPlugin",
@@ -74,6 +75,10 @@ _plugins: dict[tuple[str, type[Any]], Plugin] = {}
 
 class PluginException(Error):  # noqa: N818
     pass
+
+
+class PluginDependencyException(PluginException):
+    """A registered plugin could not be loaded because an optional package is missing."""
 
 
 #: A generic type variable for plugins
@@ -110,7 +115,7 @@ class Plugin(Generic[PluginT]):
                 extra = _OPTIONAL_PACKAGE_EXTRAS.get((err.name or "").partition(".")[0])
                 if extra is None:
                     raise
-                raise PluginException(
+                raise PluginDependencyException(
                     f"The {self.name!r} plugin needs the optional package "
                     f"{err.name!r}. Install it with: pip install rdflib[{extra}]"
                 ) from err
