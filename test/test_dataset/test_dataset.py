@@ -41,7 +41,8 @@ for s in plugin.plugins(None, Store):
         from urllib.request import urlopen
 
         try:
-            assert len(urlopen(HOST).read()) > 0
+            with urlopen(HOST, timeout=5) as response:
+                assert len(response.read()) > 0
         except Exception:
             continue
 
@@ -54,6 +55,8 @@ for s in plugin.plugins(None, Store):
 )
 def get_dataset(request):
     store = request.param
+    if store == "SPARQLUpdateStore":
+        request.getfixturevalue("network_timeout")
 
     try:
         dataset = Dataset(store=store)  # noqa: F841
