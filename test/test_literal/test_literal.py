@@ -716,17 +716,21 @@ def test_numeric_literals(
         (
             Literal(10**30),
             Literal(Decimal("0.25")),
-            Literal(Decimal(10**30) + Decimal("0.25")),
-            Literal(Decimal(10**30) - Decimal("0.25")),
+            Literal(Decimal("1000000000000000000000000000000.25")),
+            Literal(Decimal("999999999999999999999999999999.75")),
         ),
     ],
 )
 def test_mixed_numeric_addsub_with_large_values(
     a: Literal, b: Literal, aplusb: Literal, aminusb: Literal
 ) -> None:
+    # compare the lexical forms too, a lost fraction would otherwise go unnoticed
     assert a + b == aplusb
+    assert str(a + b) == str(aplusb)
     assert b + a == aplusb
+    assert str(b + a) == str(aplusb)
     assert a - b == aminusb
+    assert str(a - b) == str(aminusb)
 
 
 def test_mixed_numeric_addsub_leaves_the_decimal_context_alone() -> None:

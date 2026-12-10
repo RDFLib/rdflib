@@ -519,17 +519,26 @@ class BNode(IdentifiedNode):
         return URIRef(urljoin(authority, skolem))
 
 
-def _round_decimal_result(value: Decimal) -> Decimal:
-    """Round the result of a mixed numeric `+` or `-` to 15 decimal places.
+def _add_or_subtract_decimals(a: Decimal, b: Decimal, subtract: bool) -> Decimal:
+    """Add or subtract two decimals exactly, then round to 15 decimal places.
 
-    `round` raises `decimal.InvalidOperation` when the rounded value needs more
-    digits than the current context's precision, which is 28 by default. That
-    is the case from 14 integer digits on, so give the rounding the digits it
-    needs and leave the caller's context as it was.
+    The decimal context's precision, 28 digits by default, is too small both for
+    the sum of a large and a small number, which would lose the small one, and
+    for `round`, which raises `decimal.InvalidOperation` once the result has 14
+    or more integer digits. So work in a context with the digits that are
+    needed and leave the caller's context as it was.
     """
     with localcontext() as ctx:
-        ctx.prec = max(ctx.prec, value.adjusted() + 16)
-        return round(value, 15)
+        if a.is_finite() and b.is_finite():
+            integer_digits = max(a.adjusted(), b.adjusted(), 0) + 2
+            fraction_digits = max(
+                -int(a.as_tuple().exponent), -int(b.as_tuple().exponent), 0
+            )
+            ctx.prec = max(ctx.prec, integer_digits + fraction_digits)
+        result = a - b if subtract else a + b
+        if result.is_finite():
+            ctx.prec = max(ctx.prec, result.adjusted() + 16)
+        return round(result, 15)
 
 
 def _require_values(a: Literal, b: Literal, action: str) -> None:
@@ -933,7 +942,7 @@ class Literal(Identifier):
             _require_values(self, val, "add")
             return Literal(
                 Decimal(
-                    f"{_round_decimal_result(Decimal(self.toPython()) + Decimal(val.toPython())):f}".rstrip(
+                    f"{_add_or_subtract_decimals(Decimal(self.toPython()), Decimal(val.toPython()), False):f}".rstrip(
                         "0"
                     ).rstrip(".")
                 ),
@@ -1050,7 +1059,7 @@ class Literal(Identifier):
             _require_values(self, val, "subtract")
             return Literal(
                 Decimal(
-                    f"{_round_decimal_result(Decimal(self.toPython()) - Decimal(val.toPython())):f}".rstrip(
+                    f"{_add_or_subtract_decimals(Decimal(self.toPython()), Decimal(val.toPython()), True):f}".rstrip(
                         "0"
                     ).rstrip(".")
                 ),
