@@ -4,6 +4,8 @@ RDFLib is designed to access arbitrary network and file resources, in some cases
 
 An example of where indirect resources are accessed is JSON-LD processing, where network or file resources referenced by `@context` values will be loaded and processed.
 
+This includes serializing JSON-LD with a context: the JSON-LD serializer loads the remote contexts that the given context refers to, including scoped contexts and `@import`s inside them, when it first uses them. Only URLs named in the given context are loaded; which ones depends on the terms and types the data uses.
+
 RDFLib also supports SPARQL, which has federated query capabilities that allow
 queries to query arbitrary remote endpoints.
 
