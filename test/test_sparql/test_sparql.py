@@ -1213,6 +1213,44 @@ def test_compvalue_preserves_list_errors() -> None:
 
 
 @pytest.mark.parametrize(
+    ("projection", "order_by", "expected"),
+    [
+        # ?s is a GROUP BY variable that the SELECT clause leaves out.
+        ("(COUNT(*) AS ?n)", "?s", [2, 1, 3]),
+        ("(COUNT(*) AS ?n)", "DESC(?s)", [3, 1, 2]),
+        ("(COUNT(*) AS ?n)", "(0 - ?s)", [3, 1, 2]),
+        ("(STR(?s) AS ?n)", "DESC(?s)", ["3", "2", "1"]),
+        # Variables that the SELECT clause or a trailing VALUES clause binds are
+        # ordered by those bindings.
+        ("?s (COUNT(*) AS ?n)", "DESC(?s)", [3, 1, 2]),
+        ("(COUNT(*) AS ?n)", "DESC(?n)", [3, 2, 1]),
+        (
+            "?s (COUNT(*) AS ?n)",
+            '?v VALUES (?s ?v) { (1 "c") (2 "a") (3 "b") }',
+            [1, 3, 2],
+        ),
+    ],
+)
+def test_order_by_in_grouped_query(
+    projection: str, order_by: str, expected: list[int | str]
+) -> None:
+    """ORDER BY in a grouped query can use a GROUP BY variable that is not projected.
+
+    SPARQL 1.1 section 18.2.4.1 replaces such a variable with SAMPLE(?s), so the
+    groups are ordered by their ?s value instead of the order they were found in.
+    """
+    query = (
+        f"SELECT {projection} WHERE {{ "
+        "VALUES (?s ?o) { (2 1) (1 1) (1 2) (3 1) (3 2) (3 3) } } "
+        f"GROUP BY ?s ORDER BY {order_by}"
+    )
+    result = Graph().query(query)
+    assert [row[Variable("n")] for row in result.bindings] == [
+        Literal(value) for value in expected
+    ]
+
+
+@pytest.mark.parametrize(
     "expression",
     [
         "?o = ?u",
