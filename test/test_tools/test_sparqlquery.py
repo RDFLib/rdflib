@@ -229,6 +229,7 @@ class TestSPARQLQUERY:
                 "--format",
                 "json",
             ],
+            timeout=30,
             capture_output=True,
             text=True,
         )

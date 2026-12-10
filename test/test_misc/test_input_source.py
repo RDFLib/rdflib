@@ -8,13 +8,16 @@ import logging
 import os
 import pathlib
 import re
+import socket
 from collections.abc import Collection, Generator, Iterable
-from contextlib import AbstractContextManager, ExitStack, contextmanager
+from contextlib import AbstractContextManager, ExitStack, closing, contextmanager
 from dataclasses import dataclass
+from email.message import Message
 from gzip import GzipFile
 from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from tempfile import SpooledTemporaryFile, TemporaryFile
+from threading import Event
 from typing import (
     IO,
     TYPE_CHECKING,
@@ -25,6 +28,8 @@ from typing import (
     TypeVar,
     Union,
 )
+from unittest.mock import patch
+from urllib.response import addinfourl
 
 import pytest
 from _pytest.mark.structures import ParameterSet
@@ -47,6 +52,7 @@ from test.utils.httpfileserver import (
     ProtoFileResource,
     ProtoRedirectResource,
 )
+from test.utils.httpservermock import ServedBaseHTTPServerMock
 from test.utils.outcome import ExceptionChecker
 
 from ..data import TEST_DATA_DIR
@@ -62,6 +68,46 @@ def test_too_many_arguments():
     """create_input_source() function has a few conflicting arguments."""
     with pytest.raises(ValueError):
         create_input_source(source="a", location="b")
+
+
+def test_parse_times_out_when_server_does_not_respond(
+    function_httpmock: ServedBaseHTTPServerMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release = Event()
+    monkeypatch.setattr(
+        function_httpmock.Handler, "do_GET", lambda handler: release.wait(2)
+    )
+    previous = socket.getdefaulttimeout()
+    try:
+        socket.setdefaulttimeout(0.1)
+        with pytest.raises(TimeoutError):
+            Graph().parse(f"{function_httpmock.url}/data.ttl")
+    finally:
+        release.set()
+        socket.setdefaulttimeout(previous)
+
+
+@pytest.mark.parametrize("process_timeout", [None, 5])
+def test_url_input_source_inherits_timeout_across_alternate(
+    process_timeout: float | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(socket, "getdefaulttimeout", lambda: process_timeout)
+    url = "https://example.org/document"
+    alternate_url = "https://example.org/document.jsonld"
+    headers = Message()
+    headers["Link"] = f'<{alternate_url}>; rel="alternate"; type="application/ld+json"'
+    initial = addinfourl(BytesIO(), headers, url)
+    alternate = addinfourl(BytesIO(), Message(), alternate_url)
+
+    with (
+        patch("rdflib.parser.urlopen", side_effect=[initial, alternate]) as open_url,
+        closing(URLInputSource(url, format="json-ld")) as source,
+    ):
+        assert source.getPublicId() == alternate_url
+        assert initial.closed
+
+    for call in open_url.call_args_list:
+        assert call.kwargs.get("timeout", socket.getdefaulttimeout()) == process_timeout
 
 
 @pytest.mark.parametrize("argument", ["source", "file"])

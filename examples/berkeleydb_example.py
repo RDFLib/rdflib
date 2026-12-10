@@ -112,7 +112,9 @@ def example_2():
     # gsq_vocabs = "https://api.github.com/repos/geological-survey-of-queensland/vocabularies/git/trees/master"
     gsq_vocabs = "https://api.github.com/repos/geological-survey-of-queensland/vocabularies/git/trees/cd7244d39337c1f4ef164b1cf1ea1f540a7277db"
     try:
-        res = urlopen(Request(gsq_vocabs, headers={"Accept": "application/json"}))
+        res = urlopen(
+            Request(gsq_vocabs, headers={"Accept": "application/json"}), timeout=30
+        )
     except HTTPError as e:
         return e.code, str(e), None
 
@@ -123,7 +125,7 @@ def example_2():
         # process the element in GitHub result if it's a Turtle file
         if v["path"].endswith(".ttl"):
             # for each file, call it by URL, decode it and parse it into the graph
-            r = urlopen(v["url"])
+            r = urlopen(v["url"], timeout=30)
             content = json.loads(r.read().decode())["content"]
             g.parse(data=base64.b64decode(content).decode(), format="turtle")
             print(len(g))

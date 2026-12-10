@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from http.client import (
@@ -1199,17 +1200,22 @@ def test_service_endpoint_failure_raises(
     "failure",
     [None, *(failure for failure in ENDPOINT_FAILURES if failure != "http-error")],
 )
+@pytest.mark.parametrize("process_timeout", [None, 5])
 def test_service_closes_response(
     function_httpmock: ServedBaseHTTPServerMock,
     monkeypatch: pytest.MonkeyPatch,
     failure: Optional[str],
+    process_timeout: float | None,
 ) -> None:
     # The response is closed whether or not the call succeeds. urllib raises
     # an HTTP error status itself, so rdflib never gets that response.
     opened = []
 
-    def recording_urlopen(request: Request) -> HTTPResponse:
-        response = urlopen(request)
+    monkeypatch.setattr(socket, "getdefaulttimeout", lambda: process_timeout)
+
+    def recording_urlopen(request: Request, **kwargs: Any) -> HTTPResponse:
+        assert kwargs.get("timeout", socket.getdefaulttimeout()) == process_timeout
+        response = urlopen(request, **kwargs)
         opened.append(response)
         return response
 

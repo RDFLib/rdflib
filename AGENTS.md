@@ -7,8 +7,12 @@ touch network, file or remote-endpoint access, also read
 
 ## Before starting a change
 
-List the open PRs that touch the files you will change, and build on any that
-overlap:
+Search open issues, open PRs, and recently merged PRs for the behavior and API
+you plan to change. Read the closest matches. For a bug fix, reproduce the
+remaining problem on the intended target branch. If a PR is related, explain
+what it covers and what your change adds. Build on it if your fix depends on it.
+
+This command finds open PRs by file path:
 
 ```bash
 gh pr list --repo RDFLib/rdflib --state open --limit 300 --json number,title,files \
@@ -17,6 +21,16 @@ gh pr list --repo RDFLib/rdflib --state open --limit 300 --json number,title,fil
 
 ## Checks
 
+- For a user-visible bug, exercise the entry point and conditions from the
+  report. Verify the test fails for the reported reason on the target branch
+  and passes with the fix. When the fix distinguishes two similar cases, test
+  the closest case that should keep its existing behavior. If a dependency,
+  store, or service affects which code runs, test the relevant configurations.
+- For a standards-conformance fix, cite the specification section or official
+  test case. If an existing conformance test now passes, remove its
+  expected-failure marker. Assert the observable RDF or SPARQL result. When
+  testing that a serializer preserves data, parse its output and compare the
+  relevant RDF terms, triples, or named graphs.
 - Run the tests for the area you changed with `uv run pytest <paths>`:
   - `rdflib/plugins/sparql/`: `test/test_sparql`, plus
     `test/test_w3c_spec/test_sparql10_w3c.py`, `test_sparql11_w3c.py` and
@@ -30,8 +44,18 @@ gh pr list --repo RDFLib/rdflib --state open --limit 300 --json number,title,fil
   `git checkout -- test_reports/` before committing, unless your change is
   meant to alter test outcomes.
 
+## Commit messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+for every commit you create or propose.
+
 ## Pull requests
 
+- Before requesting review, compare the final diff with the target branch and
+  check that the PR summary accounts for each change. Give the shortest command
+  that verifies the central claim, its observed result, and any relevant checks
+  or configurations you skipped or could not run. Run changed documentation
+  examples as written.
 - `CHANGELOG.md` is updated in release-prep PRs only.
 - `gh pr create --body` skips the template, so fill in
   `.github/PULL_REQUEST_TEMPLATE.md` yourself.
