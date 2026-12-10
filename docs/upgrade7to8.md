@@ -139,6 +139,18 @@ In SPARQL, `STRLANG` accepts an `xsd:string` literal. The W3C tests
 `strlang03-rdf11`, `distinct-2` and `distinct-9`, which were updated for
 RDF 1.1, pass.
 
+## JSON-LD error codes
+
+The JSON-LD error codes in `rdflib.plugins.shared.jsonld.errors`, such as
+`INVALID_CONTEXT_ENTRY`, are now subclasses of `JSONLDException` instead of
+shared instances of it, so each error raises a new exception. A caught
+exception is therefore never the same object as the code: replace
+`e is errors.INVALID_CONTEXT_ENTRY` or `e == errors.INVALID_CONTEXT_ENTRY` with
+`isinstance(e, errors.INVALID_CONTEXT_ENTRY)`, or catch the code with
+`except errors.INVALID_CONTEXT_ENTRY`. The message is the error code, as
+before, and the `code` attribute also holds it, so
+`str(errors.INVALID_CONTEXT_ENTRY)` becomes `errors.INVALID_CONTEXT_ENTRY.code`.
+
 ## Turtle serialization
 
 `format="turtle"`, and its aliases `ttl` and `text/turtle`, now select the
@@ -183,3 +195,75 @@ no longer used, and nothing reports it, so rename such overrides:
 
 `getQName` keeps its name. It was already deprecated in RDFLib 7 and still
 warns; use `get_pname` instead.
+
+## JSON-LD prefixes
+
+The JSON-LD parser and serializer use a term as the prefix of a compact IRI
+only if JSON-LD 1.1 makes it a prefix ([JSON-LD 1.1 Processing Algorithms and
+API, §4.2.2](https://www.w3.org/TR/json-ld11-api/#create-term-definition),
+steps 14.2.5 and 25): a simple term definition whose IRI ends with a
+gen-delim character such as `/` or `#` or is a blank node identifier, or an
+expanded term definition with `"@prefix": true`. RDFLib 7 used any term whose
+IRI ends with a gen-delim, and inside a context any term at all.
+
+- With `{"ex": {"@id": "http://example.org/"}}` in a context, `ex:foo` is now
+  the absolute IRI `ex:foo`, as for other JSON-LD processors, not
+  `http://example.org/foo`, and the serializer writes full IRIs rather than
+  `ex:` compact IRIs. Add `"@prefix": true` to such a term definition, or
+  write it as a string, to keep it a prefix.
+- With `{"ex": "http://example.org/ex"}`, RDFLib 7 already read the key
+  `ex:foo` as an absolute IRI and the serializer already wrote full IRIs.
+  Only a value in the context, such as `"t": "ex:foo"`, changes: `t` now
+  means `ex:foo`, not `http://example.org/exfoo`.
+- With `version=1.0`, the parser expands a compact IRI with any term, as
+  JSON-LD 1.0 does.
+
+## Invalid JSON-LD term definitions
+
+The JSON-LD parser and serializer, and `Context`, raise `JSONLDException`
+for these term definitions in a context, which JSON-LD 1.1 does not allow
+([JSON-LD 1.1 Processing Algorithms and API,
+§4.2.2](https://www.w3.org/TR/json-ld11-api/#create-term-definition)).
+RDFLib 7 accepted them.
+
+- "invalid type mapping" (step 12): an `@type` that is not a string, or is not
+  `@id`, `@json`, `@none` or `@vocab` and does not expand to an IRI. Examples
+  are `"@type": "x"` without `@vocab`, a blank node identifier such as
+  `"_:b"`, and another keyword such as `"@type"`. RDFLib 7 read the values of
+  such a term as strings or with a broken datatype. `"@type": null` is still
+  accepted.
+- "invalid term definition" (step 25.1): `@prefix` on a term whose name
+  contains `:` or `/`, such as `"ex:a"`. RDFLib 7 used such a term as a
+  prefix. Also `"@prefix": true` on a term whose IRI is a keyword, such as
+  `"@id": "@type"` (step 25.3).
+- "invalid @prefix value" (step 25.2): an `@prefix` that is not `true` or
+  `false`, such as `"true"`. RDFLib 7 ignored the value.
+- "invalid container mapping" (step 19): an `@container` that is not one of
+  the keywords or combinations step 19.1 lists, such as `["@list", "@set"]`,
+  `["@id", "@type"]` or `["@id", "@id"]`. With `version=1.0`, only `@index`,
+  `@language`, `@list` and `@set` are allowed, and not as an array (step
+  19.2). RDFLib 7 read the values of a term with `["@list", "@set"]` as a
+  list. `"@container": null` and, in JSON-LD 1.1, `"@container": []` are
+  still accepted as no container.
+- "invalid reverse property" (step 13.5): an `@reverse` term whose
+  `@container` is not `@set` or `@index`, such as `@list`. RDFLib 7 made the
+  list node the subject of the reverse property.
+- "invalid type mapping" (step 19.4.2): an `@type` other than `@id` or
+  `@vocab` on a term whose `@container` includes `@type`. `"@type": null` is
+  still accepted.
+
+A term whose name starts with `@` but does not have the form of a keyword
+(`@` and letters only), such as `@foo1` or `@foo-bar`, is now a term like any
+other, so these checks apply to it. RDFLib 7 ignored such a term.
+
+To load such a context, fix the term definition: give `@type` as an IRI or a
+compact IRI, or as `@id` or `@vocab` on a term with an `@type` container;
+give `@prefix` as `true` or `false`, or remove it from the term; and give the
+term a container that step 19.1 allows, or on an `@reverse` term `@set`,
+`@index` or none.
+
+`Context.to_dict()` now writes a single container as a string, such as
+`"@container": "@list"`, where RDFLib 7 wrote `["@list"]`. It does so in
+JSON-LD 1.1 too, so that a context RDFLib writes can also be read with
+`version=1.0`, where step 19.2 allows no array. Code that reads the output of
+`to_dict()` should accept both forms, as JSON-LD does.
