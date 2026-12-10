@@ -183,3 +183,9 @@ no longer used, and nothing reports it, so rename such overrides:
 
 `getQName` keeps its name. It was already deprecated in RDFLib 7 and still
 warns; use `get_pname` instead.
+
+## JSON-LD language tags
+
+The JSON-LD parser now drops only a value whose language tag is ill-formed,
+such as `en_US`, and warns about it, where RDFLib 7 raised `ValueError` part
+way through the parse, leaving the triples added before it.
