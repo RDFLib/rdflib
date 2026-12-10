@@ -581,6 +581,85 @@ def test_a_term_without_id_has_its_iri_from_vocab(prefix: dict[str, Any]) -> Non
     )
 
 
+_PREFIX_NODE = {
+    "@id": "compact-iris:are-considered",
+    "property": "@prefix does not require a gen-delim",
+}
+
+
+@pytest.mark.parametrize(
+    ("test", "expected_node"),
+    [
+        ("p005", _PREFIX_NODE),
+        ("p006", _PREFIX_NODE),
+        ("p007", {"@id": "foo:bar/a", "foo:bar/b": "c"}),
+    ],
+)
+def test_the_serializer_uses_a_prefix_wherever_its_iri_ends(
+    test: str, expected_node: dict[str, Any]
+) -> None:
+    """W3C JSON-LD 1.1 compaction tests tp005, tp006 and tp007.
+
+    The node is the one the test expects; the serializer does not nest it.
+    """
+    folder = Path(__file__).parent / "1.1" / "compact"
+    source = json.loads((folder / f"{test}-context.jsonld").read_text())
+    g = Graph().parse(folder / f"{test}-in.jsonld", format="json-ld")
+
+    data = json.loads(g.serialize(format="json-ld", context=source["@context"]))
+
+    assert isomorphic(Graph().parse(data=json.dumps(data), format="json-ld"), g)
+    del data["@context"]
+    assert expected_node in data.get("@graph", [data])
+
+
+@pytest.mark.parametrize(
+    ("source", "iri", "expected"),
+    [
+        # The shortest compact IRI, whichever prefix IRI is longer.
+        (
+            {"a": "http://example.org/", "b": "http://example.org/x/"},
+            "http://example.org/x/y",
+            "b:y",
+        ),
+        (
+            {"long": "http://example.org/x/", "a": "http://example.org/"},
+            "http://example.org/x/y",
+            "a:x/y",
+        ),
+        # Of two as short, the lexicographically least.
+        (
+            {
+                "b": "http://example.org/",
+                "aa": {"@id": "http://example.org/x", "@prefix": True},
+            },
+            "http://example.org/xy",
+            "aa:y",
+        ),
+    ],
+)
+def test_the_shortest_compact_iri_is_used(
+    source: dict[str, Any], iri: str, expected: str
+) -> None:
+    """IRI Compaction, section 6.2, step 7; pyld 3.3.0 gives the same."""
+    ctx = Context(source)
+
+    assert ctx.shrink_iri(iri) == ctx.to_symbol(iri) == expected
+
+
+def test_a_prefix_does_not_compact_its_own_iri() -> None:
+    """IRI Compaction, section 6.2, step 7.1; pyld 3.3.0 gives the same."""
+    ctx = Context(
+        {
+            "a": "http://example.org/",
+            "v": {"@id": "http://example.org/v#", "@prefix": True},
+        }
+    )
+
+    assert ctx.shrink_iri("http://example.org/") == "http://example.org/"
+    assert ctx.shrink_iri("http://example.org/v#") == "a:v#"
+
+
 # Mock external sources loading
 SOURCES: dict[str, dict[str, Any]] = {}
 # type error: Module "rdflib.plugins.shared.jsonld.context" does not explicitly export attribute "source_to_json"
@@ -1034,6 +1113,327 @@ def test_to_dict_datatype_round_trips_with_base(datatype: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "source",
+    [
+        {"@vocab": f"{EG}"},
+        {"a": f"{EG.p}", "b": f"{EG.p}"},
+        {
+            "a": {"@id": f"{EG.p}", "@container": ["@index", "@set"]},
+            "b": {"@id": f"{EG.p}", "@container": "@set"},
+        },
+        {
+            "@vocab": f"{EG}vocab#",
+            "@base": f"{EG}doc",
+            "@language": "en",
+            "eg": f"{EG}",
+            "id": "@id",
+            "name": f"{EG.name}",
+            "label": {"@id": f"{EG.name}", "@language": "de"},
+            "names": {"@id": f"{EG.name}", "@container": "@set"},
+            "knows": {"@id": f"{EG.knows}", "@type": "@id"},
+            "knownBy": {"@reverse": f"{EG.knows}"},
+            "ignored": None,
+            "rel": {"@type": "eg:T"},
+        },
+        {"@base": f"{EG}doc", "p": {"@id": f"{EG.p}", "@type": f"{EG}T"}},
+        {
+            "@base": f"{EG}doc",
+            "@vocab": "http://v.example.org/",
+            "p": {"@id": f"{EG.p}", "@type": f"{EG}T"},
+        },
+        {"@type": {"@container": "@set"}},
+        {"@vocab": f"{EG}", "@type": {"@container": "@set", "@protected": True}},
+        {"p": {"@type": "@id"}},
+        {
+            "@version": 1.1,
+            "name": f"{EG.name}",
+            "knows": {"@id": f"{EG.knows}", "@context": {"name": f"{EG.other}"}},
+            "reset": {"@id": f"{EG.reset}", "@context": None},
+            "byLang": {"@id": f"{EG.label}", "@container": "@index", "@index": "lang"},
+            "locked": {"@id": f"{EG.locked}", "@protected": True},
+            "nested": {"@id": f"{EG.nested}", "@nest": "@nest"},
+        },
+        {
+            "@protected": True,
+            "eg": f"{EG}",
+            "id": "@id",
+            "type": "@type",
+            "@type": {"@container": "@set"},
+            "name": f"{EG.name}",
+        },
+        {"@propagate": False, "name": f"{EG.name}"},
+        {
+            "@protected": True,
+            "eg": f"{EG}",
+            "b": {"@id": f"{EG.b}", "@protected": False},
+        },
+        {"eg": {"@id": f"{EG}x", "@prefix": True}},
+    ],
+    ids=[
+        "vocab",
+        "same-iri",
+        "same-iri-set",
+        "mixed",
+        "type-with-base",
+        "type-with-base-and-vocab",
+        "type-entry",
+        "type-entry-protected",
+        "no-iri",
+        "term-entries",
+        "protected-context",
+        "propagate",
+        "partly-protected-prefix",
+        "prefix-flag",
+    ],
+)
+def test_to_dict_round_trip(source: dict[str, Any]) -> None:
+    """
+    A context read back from its to_dict, written as JSON, is the same context,
+    so it reads every document the same way.
+    """
+    ctx = Context(source)
+    result = Context(json.loads(json.dumps(ctx.to_dict())))
+
+    assert result.terms == ctx.terms
+    assert result._alias == ctx._alias
+    assert result.vocab == ctx.vocab
+    assert result.base == ctx.base
+    assert result.language == ctx.language
+    assert result.propagate == ctx.propagate
+    assert result.version == ctx.version
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # A type mapping is not resolved against @base (Create Term
+        # Definition, step 14.2), so it is never written relative to it.
+        ({"@base": f"{EG}doc", "p": {"@type": f"{EG}T"}}, f"{EG}T"),
+        ({"@base": f"{EG}T", "p": {"@type": f"{EG}T"}}, f"{EG}T"),
+        ({"eg": f"{EG}", "p": {"@type": f"{EG}T"}}, "eg:T"),
+        # A term named like the compact IRI comes before the prefix (IRI
+        # Expansion, step 4).
+        ({"eg": f"{EG}", "eg:T": f"{EG.U}", "p": {"@type": f"{EG}T"}}, f"{EG}T"),
+        ({"p": {"@type": "@id"}}, "@id"),
+    ],
+    ids=["base", "base-itself", "prefix", "term-named-like-compact-iri", "keyword"],
+)
+def test_to_dict_type_mapping(source: dict[str, Any], expected: str) -> None:
+    """A term's type mapping is written as a compact IRI or in full."""
+    assert Context(source).to_dict()["p"]["@type"] == expected
+
+
+def test_to_dict_term_entries() -> None:
+    """
+    to_dict writes the @version of the source, and each term's scoped context,
+    index, protected flag and nest value; the @type entry gets no @id.
+    """
+    source = {
+        "@version": 1.1,
+        "@type": {"@container": "@set"},
+        "knows": {"@id": f"{EG.knows}", "@context": {"name": f"{EG.other}"}},
+        "byLang": {"@id": f"{EG.label}", "@container": "@index", "@index": "lang"},
+        "locked": {"@id": f"{EG.locked}", "@protected": True},
+        "nested": {"@id": f"{EG.nested}", "@nest": "@nest"},
+    }
+
+    assert Context(source).to_dict() == source
+
+
+def test_to_dict_unprotected_type_entry() -> None:
+    """The @type entry may not be an empty map (Create Term Definition, step 4)."""
+    source = {"@type": {"@protected": False}}
+
+    assert Context(source).to_dict() == source
+
+
+@pytest.mark.parametrize("as_list", [False, True])
+def test_to_dict_resolves_a_relative_scoped_context(
+    tmp_path: Path, as_list: bool
+) -> None:
+    """A relative scoped-context URL is written as rdflib loaded it, against the
+    document base, so the dictionary loads it from anywhere."""
+    (tmp_path / "scope.jsonld").write_text(
+        json.dumps({"@context": {"name": "urn:scoped-name"}})
+    )
+    scoped = ["scope.jsonld"] if as_list else "scope.jsonld"
+    ctx = Context(
+        {"T": {"@id": "urn:T", "@context": scoped}},
+        base=(tmp_path / "doc.jsonld").as_uri(),
+    )
+
+    result = Context(json.loads(json.dumps(ctx.to_dict())))
+
+    scope = result.get_context_for_term(result.terms["T"])
+    assert scope.terms["name"].id == "urn:scoped-name"
+
+
+def test_to_dict_partly_protected_prefix() -> None:
+    """
+    A protected prefix in a context where not every term is protected is
+    written as an expanded definition with "@prefix": true, without which a
+    JSON-LD 1.1 processor does not use it as a prefix.
+    """
+    ctx = Context(
+        {
+            "@protected": True,
+            "eg": f"{EG}",
+            "b": {"@id": f"{EG.b}", "@protected": False},
+        }
+    )
+
+    assert ctx.to_dict()["eg"] == {"@id": f"{EG}", "@protected": True, "@prefix": True}
+
+
+_EX = "http://example.org/"
+
+
+@pytest.mark.parametrize(
+    ("source", "version", "expected"),
+    [
+        ({"ex": {"@id": _EX, "@type": "@id"}}, 1.1, {"@id": _EX, "@type": "@id"}),
+        ({"ex": {"@id": _EX, "@prefix": False}}, 1.1, {"@id": _EX}),
+        ({"ex": {"@id": _EX, "@prefix": True}}, 1.1, _EX),
+        ({"ex": f"{_EX}x"}, 1.1, f"{_EX}x"),
+        (
+            {"ex": {"@id": f"{_EX}x", "@prefix": True}},
+            1.1,
+            {"@id": f"{_EX}x", "@prefix": True},
+        ),
+        ({"ex": _EX}, 1.0, _EX),
+        ({"ex": {"@id": _EX, "@prefix": False}}, 1.0, {"@id": _EX}),
+        ({"ex": {"@id": _EX, "@prefix": True}}, 1.0, {"@id": _EX}),
+        (
+            {
+                "@protected": True,
+                "ex": _EX,
+                "b": {"@id": f"{_EX}b", "@protected": False},
+            },
+            1.0,
+            {"@id": _EX, "@protected": True},
+        ),
+    ],
+    ids=[
+        "expanded-not-prefix",
+        "prefix-false",
+        "prefix-true-delim",
+        "string-not-prefix",
+        "prefix-true-no-delim",
+        "1.0-string",
+        "1.0-prefix-false",
+        "1.0-prefix-true",
+        "1.0-partly-protected",
+    ],
+)
+def test_to_dict_prefix_flag(
+    source: dict[str, Any], version: float, expected: Any
+) -> None:
+    """
+    A term is written as a prefix exactly when it is one: an expanded term
+    definition is a prefix only with "@prefix": true, a string one only if its
+    IRI ends with a gen-delim (Create Term Definition, steps 14.2.5 and 25).
+    JSON-LD 1.0 has no @prefix, so none is written there; it makes any term
+    a prefix, so the flag doesn't change how a document is read.
+    """
+    ctx = Context(source, version=version)
+    result = ctx.to_dict()
+
+    assert result["ex"] == expected
+    if version >= 1.1:
+        assert Context(result, version=version).terms == ctx.terms
+
+
+def test_to_dict_protected_context() -> None:
+    """
+    A context whose terms are all protected is written as protected, so its
+    simple term definitions stay simple.
+    """
+    source = {"@protected": True, "eg": f"{EG}", "type": "@type"}
+
+    assert Context(source).to_dict() == source
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        {
+            "@protected": True,
+            "type": "@type",
+            "p": {"@id": "urn:p", "@protected": False},
+        },
+        [
+            {"p": "urn:p", "eg": f"{EG}"},
+            {"@protected": True, "type": "@type"},
+        ],
+        {"@protected": True, "type": "@type", "n": {"@id": None, "@protected": False}},
+        [
+            {"@type": {"@container": "@set"}},
+            {
+                "@protected": True,
+                "type": "@type",
+                "p": {"@id": "urn:p", "@protected": False},
+            },
+        ],
+        [{"a": "@type"}, {"@protected": True, "type": "@type"}],
+    ],
+    ids=[
+        "partly-protected-type-alias",
+        "protected-type-alias-with-unprotected-prefix",
+        "protected-type-alias-with-unprotected-null-term",
+        "protected-type-alias-with-unprotected-type-entry",
+        "mixed-protected-and-unprotected-type-aliases",
+    ],
+)
+def test_to_dict_partly_protected_context_preserves_type_alias(
+    source: dict[str, Any] | list[Any],
+) -> None:
+    ctx = Context(source)
+    reloaded = Context(ctx.to_dict())
+
+    assert reloaded.terms == ctx.terms
+    assert reloaded.terms["type"].id == "@type"
+    assert reloaded.terms["type"].protected is True
+
+
+def test_to_dict_mutual_datatype_prefixes_stay_acyclic() -> None:
+    ctx = Context(
+        {
+            "a": {
+                "@id": "http://ex.org/a/",
+                "@prefix": True,
+                "@type": "http://ex.org/b/T",
+            },
+            "b": {
+                "@id": "http://ex.org/b/",
+                "@prefix": True,
+                "@type": "http://ex.org/a/T",
+            },
+        }
+    )
+    saved = ctx.to_dict()
+
+    assert saved["a"]["@type"] == "b:T"
+    assert saved["b"]["@type"] == "http://ex.org/a/T"
+    assert Context(saved).terms == ctx.terms
+
+
+def test_serializer_partly_protected_type_alias_round_trips_datatype() -> None:
+    ctx = Context(
+        {
+            "@protected": True,
+            "type": "@type",
+            "p": {"@id": "urn:p", "@protected": False},
+        }
+    )
+    g = Graph()
+    g.add((URIRef("urn:s"), URIRef("urn:p"), RDFLiteral("v", datatype=URIRef("urn:T"))))
+
+    data = g.serialize(format="json-ld", context=ctx)
+
+    assert isomorphic(Graph().parse(data=data, format="json-ld"), g)
+
+
+@pytest.mark.parametrize(
     ("source", "term_name", "expected_type"),
     [
         (
@@ -1139,6 +1539,126 @@ def test_to_dict_omits_null_term_shadowing_another_term_iri() -> None:
 
     data = g.serialize(format="json-ld", context=ctx)
     assert isomorphic(Graph().parse(data=data, format="json-ld"), g)
+
+
+@pytest.mark.parametrize(
+    ("source", "term_name", "expected_type"),
+    [
+        (
+            {
+                "t": {
+                    "@id": "http://ex.org/type-",
+                    "@prefix": True,
+                    "@type": "http://ex.org/type-T",
+                }
+            },
+            "t",
+            "http://ex.org/type-T",
+        ),
+        (
+            {
+                "t": {
+                    "@id": "http://ex.org/type/",
+                    "@prefix": True,
+                    "@type": "http://ex.org/type/T",
+                }
+            },
+            "t",
+            "http://ex.org/type/T",
+        ),
+        (
+            {
+                "z": {"@id": "http://ex.org/type-", "@prefix": True},
+                "t": {
+                    "@id": "http://ex.org/type-",
+                    "@prefix": True,
+                    "@type": "http://ex.org/type-T",
+                },
+            },
+            "t",
+            "z:T",
+        ),
+        (
+            {
+                "p": "http://ex.org/",
+                "p:T": {"@id": "http://ex.org/T", "@type": "http://ex.org/T"},
+            },
+            "p:T",
+            "http://ex.org/T",
+        ),
+    ],
+    ids=[
+        "prefix-no-delim-self-reference",
+        "prefix-slash-self-reference",
+        "fallback-to-other-prefix",
+        "colon-term-self-reference",
+    ],
+)
+def test_to_dict_datatype_does_not_self_reference_term(
+    source: dict[str, Any], term_name: str, expected_type: str
+) -> None:
+    ctx = Context(source)
+    saved = ctx.to_dict()
+
+    assert saved[term_name]["@type"] == expected_type
+    assert Context(saved).terms == ctx.terms
+
+
+def test_to_dict_redefined_term() -> None:
+    """A term redefined by a later context is written with its new definition."""
+    ctx = Context([{"a": f"{EG.p}"}, {"a": f"{EG.q}", "b": f"{EG.q}"}])
+
+    assert ctx.to_dict() == {"a": f"{EG.q}", "b": f"{EG.q}"}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        [{"a": f"{EG.p}"}, {"a": f"{EG.q}"}],
+        [{"a": f"{EG.p}"}, {"a": f"{EG.q}", "b": f"{EG.q}"}],
+        [
+            {"a": f"{EG.p}"},
+            {"a": {"@id": f"{EG.p}", "@container": "@index"}},
+            {"a": f"{EG.p}"},
+        ],
+    ],
+    ids=["other-iri", "other-iri-shared", "container-and-back"],
+)
+def test_a_redefined_term_is_not_used_for_its_old_definition(
+    source: list[Any],
+) -> None:
+    g = Graph()
+    g.add((URIRef("urn:s"), EG.p, EG.o))
+    ctx = Context(source)
+
+    data = g.serialize(format="json-ld", context=ctx)
+
+    assert isomorphic(Graph().parse(data=data, format="json-ld"), g)
+
+
+def test_serializer_propagate_false_context_round_trips() -> None:
+    ctx = Context({"@propagate": False, "p": "urn:p"})
+    g = Graph()
+    g.add((URIRef("urn:s"), URIRef("urn:p"), RDFLiteral("v")))
+
+    data = g.serialize(format="json-ld", context=ctx)
+
+    assert json.loads(data)["@context"]["@propagate"] is False
+    assert isomorphic(Graph().parse(data=data, format="json-ld"), g)
+
+
+def test_serializer_propagate_false_context_with_embedded_subcontext_reloads() -> None:
+    ctx = Context({"@propagate": False, "p": "urn:p"})
+    doc = {
+        "@context": ctx.to_dict(),
+        "@id": "urn:s",
+        "p": {"@context": {"q": "urn:q"}, "@id": "urn:o", "q": "w"},
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    assert (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")) in g
+    assert (URIRef("urn:o"), URIRef("urn:q"), RDFLiteral("w")) in g
 
 
 def test_undef_is_falsy() -> None:

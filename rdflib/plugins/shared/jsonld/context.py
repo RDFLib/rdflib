@@ -6,6 +6,7 @@ Implementation of the JSON-LD Context structure. See: http://json-ld.org/
 from __future__ import annotations
 
 import re
+from bisect import insort
 from collections.abc import Generator, Set
 from enum import Enum
 from typing import (
@@ -126,6 +127,10 @@ _ExpandedTermDict = TypedDict(
         "@container": _ContainerType,
         "@language": str | None,
         "@reverse": str,
+        "@index": str,
+        "@context": Any,
+        "@protected": bool,
+        "@nest": str,
         "@prefix": bool,
     },
     total=False,
@@ -171,6 +176,8 @@ class Context:
         version: float | None = 1.1,
     ):
         self.version: float = version or 1.1
+        # Whether a source context had @version, which to_dict then writes.
+        self._version_entry = False
         self.language: Optional[str] = None
         self.vocab: str | None = None
         self._base: str | None
@@ -179,8 +186,14 @@ class Context:
         self.terms: dict[str, Any] = {}
         # _alias maps NODE_KEY to list of aliases
         self._alias: dict[str, list[str]] = {}
-        self._lookup: dict[tuple[str | None, Any, Defined | str, bool], Term] = {}
-        self._prefixes: dict[str, str] = {}
+        self._lookup: dict[tuple[str, Any, Defined | str, bool], Term] = {}
+        # The prefix names for each IRI, shortest, then least, first.
+        self._prefixes: dict[str, list[str]] = {}
+        # Whether _lookup and _prefixes are built from the current terms.
+        self._indexed = False
+        # The distinct lengths of the IRIs in _prefixes, in ascending order, to
+        # find the prefixes of an IRI without trying each one.
+        self._prefix_sizes: list[int] = []
         self.active = False
         self.parent: Context | None = None
         self.propagate = True
@@ -218,14 +231,16 @@ class Context:
 
     def subcontext(self, source: Any, propagate: bool = True) -> Context:
         # IMPROVE: to optimize, implement SubContext with parent fallback support
-        parent = self.parent if self.propagate is False else self
-        # type error: Item "None" of "Optional[Context]" has no attribute "_subcontext"
-        return parent._subcontext(source, propagate)  # type: ignore[union-attr]
+        parent = (
+            self.parent if self.propagate is False and self.parent is not None else self
+        )
+        return parent._subcontext(source, propagate)
 
     def _subcontext(
         self, source: Any, propagate: bool, override_protected: bool = False
     ) -> Context:
         ctx = Context(version=self.version)
+        ctx._version_entry = self._version_entry
         ctx.propagate = propagate
         ctx.parent = self
         ctx.language = self.language
@@ -234,8 +249,6 @@ class Context:
         ctx.doc_base = self.doc_base
         ctx._alias = {k: l[:] for k, l in self._alias.items()}  # noqa: E741
         ctx.terms = self.terms.copy()
-        ctx._lookup = self._lookup.copy()
-        ctx._prefixes = self._prefixes.copy()
         ctx._context_cache = self._context_cache
         ctx.load(source, override_protected=override_protected)
         return ctx
@@ -245,8 +258,7 @@ class Context:
         self.vocab = None
         self.terms = {}
         self._alias = {}
-        self._lookup = {}
-        self._prefixes = {}
+        self._indexed = False
         self.active = False
         self.propagate = True
 
@@ -258,7 +270,7 @@ class Context:
             )
         return self
 
-    def get_context_for_type(self, node: Any) -> Context | None:
+    def get_context_for_type(self, node: Any) -> Context:
         if self.version >= 1.1:
             rtype = self.get_type(node) if isinstance(node, dict) else None
             if not isinstance(rtype, list):
@@ -279,7 +291,9 @@ class Context:
                 if subcontext:
                     return subcontext
 
-        return self.parent if self.propagate is False else self
+        return (
+            self.parent if self.propagate is False and self.parent is not None else self
+        )
 
     def get_id(self, obj: dict[str, Any]) -> Any:
         return self._get(obj, ID)
@@ -330,16 +344,6 @@ class Context:
     rev_key = property(lambda self: self.get_key(REV))
     graph_key = property(lambda self: self.get_key(GRAPH))
 
-    @staticmethod
-    def _lookup_key(term: Term) -> tuple[str | None, Any, Defined | str, bool]:
-        container_key: Defined | str
-        for container_key in (LIST, LANG, SET):  # , INDEX, ID, GRAPH):
-            if container_key in term.container:
-                break
-        else:
-            container_key = UNDEF
-        return (term.id, term.type or term.language, container_key, term.reverse)
-
     def add_term(
         self,
         name: str,
@@ -353,6 +357,7 @@ class Context:
         prefix: bool | None = None,
         protected: bool = False,
         override_protected: bool = False,
+        nest: str | Defined = UNDEF,
     ):
         if prefix is None:
             prefix = _is_simple_prefix(name, idref)
@@ -360,15 +365,10 @@ class Context:
         if not self._accept_term(name):
             return
 
-        existing = self.terms.get(name)
-        if existing is not None:
-            if self.version >= 1.1 and not override_protected and existing.protected:
+        if self.version >= 1.1 and not override_protected:
+            existing = self.terms.get(name)
+            if existing and existing.protected:
                 return
-            old_key = self._lookup_key(existing)
-            if self._lookup.get(old_key) is existing:
-                del self._lookup[old_key]
-            if existing.id and self._prefixes.get(existing.id) == name:
-                del self._prefixes[existing.id]
 
         container_set: set[_ContainerLiteral]
         if isinstance(container, (list, set, tuple)):
@@ -390,14 +390,33 @@ class Context:
             context,
             prefix,
             protected,
+            nest,
         )
 
         self.terms[name] = term
+        # A redefined term can hide or uncover another one, so the index is
+        # built again when it is next needed (by the serializer only).
+        self._indexed = False
 
-        self._lookup[self._lookup_key(term)] = term
-
-        if term.prefix is True:
-            self._prefixes[idref] = name
+    def _index(self) -> None:
+        """Build _lookup and _prefixes from the terms if they have changed."""
+        if self._indexed:
+            return
+        self._lookup = {}
+        self._prefixes = {}
+        self._prefix_sizes = []
+        # Of several terms that fit the same values, compaction takes the
+        # shortest, then the lexicographically least one, whatever their order
+        # in the context (Inverse Context Creation, JSON-LD 1.1 Processing
+        # Algorithms and API, section 4.3, step 3; for prefixes, IRI
+        # Compaction, section 6.2.2, step 7.3).
+        for term in sorted(self.terms.values(), key=_term_order):
+            self._lookup.setdefault(_lookup_key(term), term)
+            if term.prefix is True and term.id is not None:
+                self._prefixes.setdefault(term.id, []).append(term.name)
+                if len(term.id) not in self._prefix_sizes:
+                    insort(self._prefix_sizes, len(term.id))
+        self._indexed = True
 
     def find_term(
         self,
@@ -407,6 +426,7 @@ class Context:
         language: str | None = None,
         reverse: bool = False,
     ):
+        self._index()
         lu = self._lookup
 
         if coercion is None:
@@ -494,15 +514,50 @@ class Context:
 
         return self.resolve_iri(term_curie_or_iri)
 
+    def _compact_iri_candidates(self, iri: str) -> list[str]:
+        self._index()
+        candidates: list[str] = []
+        for size in self._prefix_sizes:
+            if size >= len(iri):
+                break
+            candidates.extend(
+                f"{pfx}:{iri[size:]}" for pfx in self._prefixes.get(iri[:size], ())
+            )
+        if len(candidates) > 1:
+            candidates.sort(key=lambda candidate: (len(candidate), candidate))
+        return candidates
+
+    def _compact_iri(self, iri: str, use_vocab: bool) -> str | None:
+        # IRI Compaction (JSON-LD 1.1 API, section 6.2.2, step 7): shortest,
+        # then lexicographically least, prefix candidate that expands back to
+        # the IRI without hitting a conflicting term definition (step 7.3).
+        for candidate in self._compact_iri_candidates(iri):
+            if self.expand(candidate, use_vocab=use_vocab) == iri:
+                return candidate
+        return None
+
+    def _compact_type(self, name: str, iri: str, deps: dict[str, set[str]]) -> str:
+        # Skip candidates whose dependency already reaches `name`, so writing
+        # a compact @type never introduces a cyclic IRI mapping on reload.
+        forbidden = {name}
+        stack = [name]
+        while stack:
+            target = stack.pop()
+            for src, dsts in deps.items():
+                if target in dsts and src not in forbidden:
+                    forbidden.add(src)
+                    stack.append(src)
+        for candidate in self._compact_iri_candidates(iri):
+            dep = candidate if candidate in self.terms else candidate.split(":", 1)[0]
+            if dep not in forbidden and self.expand(candidate, use_vocab=True) == iri:
+                deps.setdefault(name, set()).add(dep)
+                return candidate
+        return iri
+
     def shrink_iri(self, iri: str) -> str:
-        ns, name = split_iri(str(iri))
-        pfx = self._prefixes.get(ns)
-        if pfx:
-            compact = f"{pfx}:{name}"
-            # Like a name from to_symbol, a compact IRI is only right if it
-            # expands back to the IRI: the prefix may have been redefined.
-            if self.expand(compact, use_vocab=False) == str(iri):
-                return compact
+        compact = self._compact_iri(str(iri), use_vocab=False)
+        if compact:
+            return compact
         value = str(iri)
         if self._base and value == self._base:
             # The empty reference resolves to the base (RFC 3986, section
@@ -538,25 +593,19 @@ class Context:
         if term:
             return term.name
         ns, name = split_iri(iri)
-        # An IRI equal to the vocabulary mapping or a prefix is not shortened
-        # (IRI Compaction, section 6.2.2, steps 5 and 7: the IRI must be
-        # longer). A keyword-shaped name would be read as that keyword.
-        if not name or name.startswith("@"):
-            return iri
-        candidates = []
-        if ns == self.vocab:
-            candidates.append(name)
-        pfx = self._prefixes.get(ns)
-        if pfx:
-            candidates.append(f"{pfx}:{name}")
-        # A vocabulary-relative name or a compact IRI is only right if it
-        # expands back to the IRI: the context can define it as a term for a
-        # different IRI (IRI Compaction, JSON-LD 1.1 Processing Algorithms and
-        # API, section 6.2.2, steps 5.1 and 7.3).
-        for candidate in candidates:
-            if self.expand(candidate) == iri:
-                return candidate
-        return iri
+        # An IRI equal to the vocabulary mapping is not shortened (IRI
+        # Compaction, section 6.2, step 5.1: the IRI must be longer). A
+        # keyword-shaped name would be read as that keyword. A vocabulary-
+        # relative name is only right if it expands back to the IRI: the
+        # context can define it as a term for a different IRI.
+        if (
+            ns == self.vocab
+            and name
+            and not name.startswith("@")
+            and self.expand(name) == iri
+        ):
+            return name
+        return self._compact_iri(iri, use_vocab=True) or iri
 
     def load(
         self,
@@ -683,6 +732,7 @@ class Context:
             source = imported
 
         self.version = source.get(VERSION, self.version)
+        self._version_entry = self._version_entry or VERSION in source
         # @base goes first, since a relative @vocab can depend on it.
         if BASE in source and not source_url and not imports:
             self.base = source[BASE]
@@ -807,6 +857,7 @@ class Context:
                 self.version >= 1.1 and not rev and dfn.get(PREFIX) is True,
                 protected=protected,
                 override_protected=override_protected,
+                nest=dfn.get(NEST, UNDEF),
             )
         else:
             if isinstance(dfn, str):
@@ -958,36 +1009,76 @@ class Context:
             return self.vocab + key if self.vocab else None
         return None
 
-    def _term_dict(self, term: Term) -> _TermSerialization:
+    def _term_dict(
+        self,
+        term: Term,
+        protected: bool = False,
+        deps: dict[str, set[str]] | None = None,
+    ) -> _TermSerialization:
         """
         Converts a Term object into a term definition suitable for JSON-LD
         (§9.15, §9.15.1).
 
         If the term only has an ID, a simple term definition (the bare IRI) is
-        returned instead of an expanded term definition.
+        returned instead of an expanded term definition. With `protected`,
+        the context is written as protected, so the term isn't marked itself.
         """
         tdict: _ExpandedTermDict = {}
-        if term.type is not UNDEF:
-            tdict["@type"] = term.type
+        if term.type is None:
+            tdict["@type"] = None
+        elif term.type != UNDEF:
+            # Create Term Definition, step 12.2, and IRI Expansion, step 5:
+            # expand a type mapping via vocabulary/prefix, never against @base.
+            if deps is not None:
+                tdict["@type"] = self._compact_type(term.name, term.type, deps)
+            else:
+                tdict["@type"] = (
+                    self._compact_iri(term.type, use_vocab=True) or term.type
+                )
         if term.container:
             container = list(term.container)
             tdict["@container"] = container[0] if len(container) == 1 else container
         if term.language != UNDEF:
             tdict["@language"] = term.language
+        if isinstance(term.index, str):
+            tdict["@index"] = term.index
+        if term.context is not UNDEF:
+            scoped = term.context
+            if self.doc_base:
+                # rdflib loads a relative scoped-context URL against doc_base.
+                items = [
+                    urljoin(self.doc_base, c) if isinstance(c, str) else c
+                    for c in (scoped if isinstance(scoped, list) else [scoped])
+                ]
+                scoped = items if isinstance(scoped, list) else items[0]
+            tdict["@context"] = scoped
+        # The @type entry keeps its own: it may not be an empty map (step 4).
+        if term.protected and (not protected or term.name == TYPE):
+            tdict["@protected"] = True
+        elif term.name == TYPE and not tdict:
+            tdict["@protected"] = False
+        if term.nest is not UNDEF:
+            tdict["@nest"] = term.nest
         # @reverse cannot be null (§9.15.1), so a null id is always written as @id
         if term.reverse and term.id is not None:
             tdict["@reverse"] = term.id
-        else:
+        elif term.name != TYPE and term.id is not UNDEF:
+            # The @type entry has no IRI mapping, and a term read without one
+            # is written without one.
             tdict["@id"] = term.id
-        if tdict.keys() == {"@id"} and term.prefix == _is_simple_prefix(
-            term.name, term.id
+        # A string is a prefix if simple_prefix, an expanded definition only
+        # with "@prefix": true (Create Term Definition, steps 14.2.5 and 25),
+        # and JSON-LD 1.0 has no @prefix.
+        simple_prefix = _is_simple_prefix(term.name, term.id)
+        if (
+            self.version >= 1.1
+            and term.prefix
+            and (not simple_prefix or tdict.keys() != {"@id"})
         ):
+            tdict["@prefix"] = True
+        if tdict.keys() == {"@id"} and "@id" in tdict and term.prefix == simple_prefix:
             # Return a simplified representation if the term only has an ID
             return tdict["@id"]
-        # Only "@prefix": true makes an expanded term definition a prefix
-        # (Create Term Definition, step 25).
-        if term.prefix:
-            tdict["@prefix"] = True
         return tdict
 
     def to_dict(self) -> dict[str, Any]:
@@ -998,22 +1089,73 @@ class Context:
         Returns:
             a dictionary representation of the context.
         """
+        r: dict[str, Any] = {}
+        if self._version_entry:
+            r[VERSION] = self.version
+        if self.base:
+            r[BASE] = self.base
+        if self.vocab is not None:
+            r[VOCAB] = self.vocab
+        if self.language:
+            r[LANG] = self.language
+        if not self.propagate:
+            r[PROPAGATE] = False
+        protected = bool(self.terms) and all(t.protected for t in self.terms.values())
+        if protected:
+            r[PROTECTED] = True
+        # From terms, not _lookup: that index keeps one term per IRI and
+        # container key.
         referenced = {
             v
             for term in self.terms.values()
             for v in (term.id, term.type)
             if isinstance(v, str)
         }
-        r: dict[str, _TermSerialization] = {
-            name: self._term_dict(term)
-            for name, term in self.terms.items()
-            if not (term.id is None and name in referenced)
-        }
-        if self.base:
-            r[BASE] = self.base
-        if self.language:
-            r[LANG] = self.language
+        deps: dict[str, set[str]] = {}
+        r.update(
+            {
+                name: self._term_dict(term, protected, deps)
+                for name, term in self.terms.items()
+                if not (term.id is None and name in referenced)
+            }
+        )
         return r
+
+
+def _term_order(term: Term) -> tuple[int, str]:
+    """Order terms shortest name first, then lexicographically least."""
+    return len(term.name), term.name
+
+
+def _lookup_key(term: Term) -> tuple[str, Any, Defined | str, bool]:
+    """Return the key of `term` in `Context._lookup`, which `find_term` uses."""
+    container_key: Defined | str
+    container_set = term.container
+    maps = container_set & {INDEX, ID, TYPE}
+    value_key = term.type or term.language
+    if (
+        (GRAPH in container_set and not container_set & {INDEX, ID})
+        or (TYPE in container_set and not term.type)
+        or (maps and SET not in container_set and value_key in (UNDEF, VOCAB))
+    ):
+        # The serializer writes no maps, and expansion (JSON-LD 1.1 API)
+        # reads some values it writes under this term differently: any
+        # value under @graph alone as a graph object (5.1.2 step 13.12);
+        # a string under @type, without a type mapping, as an IRI (4.2.2
+        # step 21.4.1); a single node or value object under @index, @id
+        # or @type as that map (5.1.2 step 13.8; not an array, nor the
+        # string written for an @id, datatype or language). So the term
+        # gets its own key, its inverse context container key, which
+        # find_term never asks for.
+        container_key = "".join(sorted(container_set))
+    else:
+        for container_key in (LIST, LANG, SET):
+            if container_key in container_set:
+                break
+        else:
+            container_key = UNDEF
+    # type error: Incompatible return value type (got "tuple[str | None, ...]")
+    return (term.id, value_key, container_key, term.reverse)  # type: ignore[return-value]
 
 
 class Term(NamedTuple):
@@ -1063,3 +1205,7 @@ class Term(NamedTuple):
     #: redefine it unless the new definition is identical.
     #: See https://www.w3.org/TR/json-ld11/#protected-term-definitions (§4.1.11)
     protected: bool = False
+    #: The property this term's values are nested under when compacting:
+    #: @nest or a term aliasing it.
+    #: See https://www.w3.org/TR/json-ld11/#property-nesting (§4.4)
+    nest: str | Defined = UNDEF
