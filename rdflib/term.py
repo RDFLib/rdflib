@@ -92,14 +92,11 @@ rdflib_skolem_genid = "/.well-known/genid/rdflib/"
 skolems: dict[str, BNode] = {}
 
 
-_invalid_uri_chars = '<>" {}|\\^`'
+_invalid_uri_pattern = compile(r'[\x00-\x20\x7f<>"{}|\\^`]')
 
 
 def _is_valid_uri(uri: str) -> bool:
-    for c in _invalid_uri_chars:
-        if c in uri:
-            return False
-    return True
+    return _invalid_uri_pattern.search(str(uri)) is None
 
 
 _lang_tag_regex = compile("^[a-zA-Z]+(?:-[a-zA-Z0-9]+)*$")
