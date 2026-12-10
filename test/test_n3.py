@@ -23,6 +23,21 @@ def test_bad_syntax_exposes_error_message() -> None:
     assert error.msg == str(error)
 
 
+@pytest.mark.parametrize(
+    ("data", "fmt"),
+    [
+        ('@prefix : <http://e/> .\n:a :b "no closing quote', "turtle"),
+        ('@prefix : <http://e/> .\n:a :b """no closing quote', "turtle"),
+        ('@prefix : <http://e/> .\n:a :b "no closing quote', "n3"),
+    ],
+    ids=["turtle", "turtle-long-string", "n3"],
+)
+def test_unterminated_string_literal_raises_badsyntax(data: str, fmt: str) -> None:
+    """An unterminated string literal must raise BadSyntax, not AssertionError."""
+    with pytest.raises(BadSyntax):
+        Graph().parse(data=data, format=fmt)
+
+
 test_data = """
 #  Definitions of terms describing the n3 model
 #
