@@ -927,6 +927,10 @@ def split_uri(
             # back to one inside an escape when there is no other.
             fallback = None
             for j in range(-1 - i, length):
+                if j >= 0 and fallback is not None:
+                    # Wrapped around to the start of the IRI: keep the
+                    # split inside the escape rather than a later one.
+                    break
                 if category(uri[j]) in split_start or uri[j] == "_":
                     # _ prevents early split, roundtrip not generate
                     ns = uri[:j]

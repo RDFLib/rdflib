@@ -1,3 +1,4 @@
+import xml.dom.minidom
 from io import BytesIO
 
 import pytest
@@ -405,3 +406,7 @@ def test_percent_escape_not_split_in_xml_names():
         )
     )
     assert '="http://example.org/ns/a%2F"' in g.serialize(format="xml")
+    # A relative predicate must still get a well-formed element name
+    g = Graph()
+    g.add((URIRef("http://example.org/s"), URIRef("/a%2e"), Literal("v")))
+    xml.dom.minidom.parseString(g.serialize(format="xml"))
