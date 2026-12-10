@@ -100,6 +100,26 @@ def test_empty_list_item_access_raises_index_error() -> None:
     assert set(g) == set()
 
 
+@pytest.mark.parametrize("cleared", [False, True], ids=["fresh", "cleared"])
+def test_mutable_empty_list_item_access(cleared: bool) -> None:
+    g = Graph()
+    c = Collection(g, BNode())
+    if cleared:
+        c.append(Literal("old"))
+        c.clear()
+
+    with pytest.raises(IndexError):
+        c[0]
+    with pytest.raises(IndexError):
+        c[0] = Literal("z")
+    with pytest.raises(IndexError):
+        del c[0]
+
+    assert len(g) == 0
+    c.append(Literal("new"))
+    assert c[0] == Literal("new")
+
+
 def test_in_range_item_access() -> None:
     g = Graph()
     c = Collection(g, BNode(), [Literal("a"), Literal("b"), Literal("c")])

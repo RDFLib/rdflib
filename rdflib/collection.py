@@ -95,6 +95,9 @@ class Collection:
         """Gets the first, rest holding node at index."""
         assert isinstance(index, int)
         graph = self.graph
+        # An empty mutable collection has a head node but no first item.
+        if index == 0 and (self.uri, RDF.first, None) not in graph:
+            return None
         container: Optional[Node] = self.uri
         i = 0
         while i < index:
