@@ -821,6 +821,23 @@ def test_operator_exception(
         ),
         pytest.param(
             """
+            SELECT ?found {
+                BIND(
+                    EXISTS {
+                        {
+                            SELECT (EXISTS { SELECT ?s { FILTER(1 = 0) } } AS ?inner) {}
+                        }
+                        FILTER(?inner)
+                    }
+                    AS ?found
+                )
+            }
+            """,
+            [{Variable("found"): Literal(False)}],
+            id="select-nested-exists-in-subquery-projection",
+        ),
+        pytest.param(
+            """
             SELECT ?s WHERE {
                 VALUES ?s { rdfs:Class rdfs:Resource }
             }
