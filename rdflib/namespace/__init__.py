@@ -923,14 +923,22 @@ def split_uri(
         if not category(c) in NAME_CATEGORIES:  # noqa: E713
             if c in allowed_chars:
                 continue
+            # The first split point that is not inside a %XX escape, falling
+            # back to one inside an escape when there is no other.
+            fallback = None
             for j in range(-1 - i, length):
                 if category(uri[j]) in split_start or uri[j] == "_":
                     # _ prevents early split, roundtrip not generate
                     ns = uri[:j]
                     if not ns:
                         break
-                    ln = uri[j:]
-                    return (ns, ln)
+                    if "%" not in allowed_chars and "%" in ns[-2:]:
+                        if fallback is None:
+                            fallback = j
+                        continue
+                    return (ns, uri[j:])
+            if fallback is not None:
+                return (uri[:fallback], uri[fallback:])
             break
     raise ValueError("Can't split '{}'".format(uri))
 

@@ -392,3 +392,16 @@ def test_predicate_ending_in_parenthesis_raises(rdf_format):
     )
     with pytest.raises(ValueError, match="Cannot serialize predicate"):
         g.serialize(format=rdf_format)
+
+
+def test_percent_escape_not_split_in_xml_names():
+    """The namespace / local name split must not cut a %XX escape in two."""
+    g = Graph()
+    g.add(
+        (
+            URIRef("http://example.org/s"),
+            URIRef("http://example.org/ns/a%2Fb"),
+            Literal("v"),
+        )
+    )
+    assert '="http://example.org/ns/a%2F"' in g.serialize(format="xml")
