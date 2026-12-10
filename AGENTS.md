@@ -30,6 +30,11 @@ gh pr list --repo RDFLib/rdflib --state open --limit 300 --json number,title,fil
   `git checkout -- test_reports/` before committing, unless your change is
   meant to alter test outcomes.
 
+## Commit messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+for every commit you create or propose.
+
 ## Pull requests
 
 - `CHANGELOG.md` is updated in release-prep PRs only.
