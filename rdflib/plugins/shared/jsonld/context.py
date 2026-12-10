@@ -309,6 +309,10 @@ class Context:
             # "@container": null is the same as no container (§9.15.1)
             container_set = set()
 
+        if TYPE in container_set and coercion is UNDEF:
+            # Create Term Definition (JSON-LD 1.1 API 4.2.2) step 21.4.1
+            coercion = ID
+
         term = Term(
             idref,
             name,
