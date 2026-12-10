@@ -204,6 +204,7 @@ def test_lang_range_check(
     [
         (r"REPLACE('abcd', 'b|c', '[$0]')", Literal("a[b][c]d")),
         (r"REPLACE('abc', '(b)', '$1$1')", Literal("abbc")),
+        (r"REPLACE('abc', 'b', '$')", Literal("a$c")),
     ],
 )
 def test_replace_group_references(expression: str, expected_result: Literal) -> None:
