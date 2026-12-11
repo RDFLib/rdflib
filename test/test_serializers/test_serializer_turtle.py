@@ -1,9 +1,44 @@
 from textwrap import dedent
 
-from rdflib import RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
+import pytest
+
+import rdflib
+from rdflib import RDF, RDFS, XSD, BNode, Dataset, Graph, Literal, Namespace, URIRef
 from rdflib.collection import Collection
 from rdflib.compare import isomorphic
 from rdflib.plugins.serializers.turtle import TurtleSerializer
+
+
+@pytest.mark.parametrize("rdf_format", ["turtle", "n3", "trig"])
+def test_typed_literals_keep_their_lexical_forms(monkeypatch, rdf_format):
+    monkeypatch.setattr(rdflib, "NORMALIZE_LITERALS", False)
+    terms = [
+        ("1", XSD.boolean),
+        ("007", XSD.integer),
+        (1.1, XSD.integer),
+        (1.5j, XSD.decimal),
+        ("1", XSD.decimal),
+        ("20", XSD.double),
+        ("true", XSD.boolean),
+        ("7", XSD.integer),
+        ("1.25", XSD.decimal),
+        ("2.00E+01", XSD.double),
+    ]
+    expected = {
+        (URIRef(f"urn:s:{index}"), URIRef("urn:p"), Literal(text, datatype=datatype))
+        for index, (text, datatype) in enumerate(terms)
+    }
+    dataset = Dataset()
+    for triple in expected:
+        dataset.default_graph.add(triple)
+    source = dataset if rdf_format == "trig" else dataset.default_graph
+    data = source.serialize(format=rdf_format)
+    parsed = Dataset()
+    if rdf_format == "trig":
+        parsed.parse(data=data, format=rdf_format)
+    else:
+        parsed.default_graph.parse(data=data, format=rdf_format)
+    assert set(parsed.default_graph) == expected
 
 
 def test_turtle_final_dot():

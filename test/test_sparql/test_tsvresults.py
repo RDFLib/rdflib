@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from pyparsing import ParserElement
 
+import rdflib
 from rdflib.namespace import XSD
 from rdflib.plugins.sparql.parserutils import CompValue
 from rdflib.plugins.sparql.results.tsvresults import (
@@ -39,6 +40,35 @@ W3C_DATA_DIR = (
 # ===========================================================================
 # Parser tests
 # ===========================================================================
+
+
+def test_noninteger_value_keeps_integer_datatype_on_round_trip() -> None:
+    variable = Variable("value")
+    result = Result("SELECT")
+    result.vars = [variable]
+    result.bindings = [{variable: Literal(1.1, datatype=XSD.integer)}]
+
+    buffer = BytesIO()
+    result.serialize(destination=buffer, format="tsv")
+    buffer.seek(0)
+    parsed = Result.parse(buffer, format="tsv")
+    assert parsed.bindings[0][variable] == Literal("1.1", datatype=XSD.integer)
+
+
+@pytest.mark.parametrize("lexical", ["-1E999", "+1E999", "-2.00E+01"])
+def test_signed_double_tsv_round_trip(
+    lexical: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rdflib, "NORMALIZE_LITERALS", False)
+    variable = Variable("value")
+    result = Result("SELECT")
+    result.vars = [variable]
+    result.bindings = [{variable: Literal(lexical, datatype=XSD.double)}]
+
+    buffer = BytesIO()
+    result.serialize(destination=buffer, format="tsv")
+    buffer.seek(0)
+    assert Result.parse(buffer, format="tsv").bindings == result.bindings
 
 
 def test_empty_tsvresults_bindings() -> None:
@@ -282,7 +312,9 @@ def test_tsv_quote_encode(input_str: str, expected: str) -> None:
         pytest.param(Literal(0), "0", id="zero_integer"),
         pytest.param(Literal("5.5", datatype=XSD.decimal), "5.5", id="decimal"),
         pytest.param(
-            Literal("3", datatype=XSD.decimal), "3.0", id="decimal_integer_form"
+            Literal("3", datatype=XSD.decimal),
+            '"3"^^<http://www.w3.org/2001/XMLSchema#decimal>',
+            id="decimal_integer_form",
         ),
         # Abbreviated boolean literals
         pytest.param(Literal(True), "true", id="boolean_true"),
@@ -301,24 +333,17 @@ def test_serialize_term(term, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("term", "substring"),
+    ("text", "expected"),
     [
-        pytest.param(
-            Literal("1.5", datatype=XSD.double),
-            "e",
-            id="double_scientific_notation",
-        ),
-        pytest.param(
-            Literal("1.0E6", datatype=XSD.double),
-            "e",
-            id="double_large_scientific_notation",
-        ),
+        ("1.5", '"1.5"^^<http://www.w3.org/2001/XMLSchema#double>'),
+        ("1.0E6", "1.0E6"),
+        ("1.5\n", '"1.5\\n"^^<http://www.w3.org/2001/XMLSchema#double>'),
     ],
 )
-def test_serialize_term_double_notation(term, substring: str) -> None:
-    """Verify xsd:double uses scientific notation (exact form varies)."""
-    result = _serialize_term(term)
-    assert substring in result.lower()
+def test_serialize_term_double_notation(text: str, expected: str) -> None:
+    assert (
+        _serialize_term(Literal(text, datatype=XSD.double, normalize=False)) == expected
+    )
 
 
 @pytest.mark.parametrize(

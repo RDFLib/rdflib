@@ -75,6 +75,14 @@ N-Triples, N-Quads, RDF/XML, TriX, HexT, Patch and SPARQL results change.
   it by value. To migrate such a store, export its data with RDFLib 8 and load
   it into a new store.
 
+## Numeric and boolean literal serialization
+
+Turtle, N3, TriG and SPARQL TSV preserve the lexical forms of finite numeric
+and boolean literals when choosing shorthand. For example, a boolean with the
+lexical form `1` is written as `"1"^^xsd:boolean`. A double with the lexical
+form `1.5` is written with its datatype, while `1.5E0` can be written bare.
+Applications that compare exact serializer output may see these spelling changes.
+
 ## Literals always have a datatype
 
 Every RDF 1.1 literal has a datatype ([RDF 1.1 Concepts and Abstract Syntax,

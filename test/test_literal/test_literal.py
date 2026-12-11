@@ -796,7 +796,7 @@ def test_no_dangling_point() -> None:
     """confirms the fix for https://github.com/RDFLib/rdflib/issues/237"""
     vv = Literal("0.88", datatype=_XSD_DOUBLE)
     out = vv._literal_n3(use_plain=True)
-    assert out in ["8.8e-01", "0.88"], out
+    assert out == '"0.88"^^<http://www.w3.org/2001/XMLSchema#double>'
 
 
 def test_true_boolean() -> None:
