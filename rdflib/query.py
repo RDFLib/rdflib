@@ -187,6 +187,32 @@ class ResultRow(tuple[rdflib.term.Identifier, ...]):
         return dict((v, self[v]) for v in self.labels if self[v] is not None)
 
 
+class _ReRaisingIterator(
+    Iterator[Mapping[rdflib.term.Variable, rdflib.term.Identifier]]
+):
+    """Iterator wrapper that re-raises any exception raised by the underlying iterator."""
+
+    def __init__(self, iterator: Iterator[Mapping[Variable, Identifier]]) -> None:
+        self._iterator = iterator
+        self._exception: BaseException | None = None
+        self._traceback: types.TracebackType | None = None
+
+    def __iter__(self) -> _ReRaisingIterator:
+        return self
+
+    def __next__(self) -> Mapping[Variable, Identifier]:
+        if self._exception is not None:
+            raise self._exception.with_traceback(self._traceback)
+        try:
+            return next(self._iterator)
+        except StopIteration:
+            raise
+        except BaseException as exc:
+            self._exception = exc
+            self._traceback = exc.__traceback__
+            raise
+
+
 class Result:
     """
     A common class for representing query result.
@@ -224,8 +250,9 @@ class Result:
         """
         a list of variable bindings as dicts
         """
-        if self._genbindings:
-            self._bindings += list(self._genbindings)
+        if self._genbindings is not None:
+            for b in self._genbindings:
+                self._bindings.append(b)
             self._genbindings = None
 
         return self._bindings
@@ -239,11 +266,12 @@ class Result:
         ],
     ) -> None:
         if isinstance(b, (types.GeneratorType, itertools.islice)):
-            self._genbindings = b
+            self._genbindings = _ReRaisingIterator(b)
             self._bindings = []
         else:
             # type error: Incompatible types in assignment (expression has type "Union[MutableSequence[Mapping[Variable, Identifier]], Iterator[Mapping[Variable, Identifier]]]", variable has type "MutableSequence[Mapping[Variable, Identifier]]")
             self._bindings = b  # type: ignore[assignment]
+            self._genbindings = None
 
     @staticmethod
     def parse(
@@ -368,19 +396,32 @@ class Result:
             yield self.askAnswer  # type: ignore[misc]
         elif self.type == "SELECT":
             # this iterates over ResultRows of variable bindings
-
-            if self._genbindings:
-                for b in self._genbindings:
-                    if b:  # don't add a result row in case of empty binding {}
-                        self._bindings.append(b)
-                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
-                self._genbindings = None
-            else:
-                for b in self._bindings:
-                    if b:  # don't add a result row in case of empty binding {}
-                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+            idx = 0
+            while idx < len(self._bindings):
+                b = self._bindings[idx]
+                idx += 1
+                if b:  # don't add a result row in case of empty binding {}
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+            while self._genbindings is not None:
+                try:
+                    b = next(self._genbindings)
+                except StopIteration:
+                    self._genbindings = None
+                    break
+                if b:  # don't add a result row in case of empty binding {}
+                    self._bindings.append(b)
+                    idx += 1
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+            # If another consumer (e.g. len(result)) drained _genbindings while
+            # this iterator was paused, yield any remaining cached bindings.
+            while idx < len(self._bindings):
+                b = self._bindings[idx]
+                idx += 1
+                if b:
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
 
     def __getattr__(self, name: str) -> Any:
         if self.type in ("CONSTRUCT", "DESCRIBE") and self.graph is not None:
