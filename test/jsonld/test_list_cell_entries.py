@@ -227,3 +227,31 @@ def test_a_typed_cell_is_still_a_list() -> None:
     assert str(RDF.first) not in data
     g.remove((head, RDF.type, RDF.List))
     assert isomorphic(g, g2)
+
+
+@pytest.mark.parametrize("typed", ["head", "tail"])
+def test_a_typed_cell_is_not_a_list_with_use_rdf_type(typed: str) -> None:
+    """With ``use_rdf_type``, ``rdf:type`` is a property of the cell, not
+    ``@type``, so section 8.4 does not count the cell as a list node. Writing
+    the chain as ``@list`` dropped the type triple."""
+    g, head = _list_graph([Literal(0), Literal("a")])
+    cell = head if typed == "head" else g.value(head, RDF.rest)
+    assert cell is not None
+    g.add((cell, RDF.type, RDF.List))
+
+    data = g.serialize(format="json-ld", use_rdf_type=True)
+    g2 = Graph().parse(data=data, format="json-ld")
+
+    assert str(RDF.first) in data
+    assert isomorphic(g, g2)
+
+
+def test_to_collection_rejects_a_typed_cell_with_use_rdf_type() -> None:
+    g, head = _list_graph([Literal(0), Literal("a")])
+    g.add((head, RDF.type, RDF.List))
+
+    assert Converter(Context(), False, True).to_collection(g, head) is None
+    assert Converter(Context(), False, False).to_collection(g, head) == [
+        Literal(0),
+        Literal("a"),
+    ]
