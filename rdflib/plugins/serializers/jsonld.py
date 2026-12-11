@@ -638,9 +638,11 @@ class Converter:
         A reader types a JSON number by its value (see `number_datatype`): the
         double 1.0 would come back as the integer 1. Many JSON parsers read
         numbers as doubles, so an integer beyond 2^53 - 1 in magnitude would
-        lose digits (RFC 8259, section 6). An ill-typed literal, or a number
-        that is not finite, has no such JSON form. Any of these is written
-        with its lexical form instead.
+        lose digits (RFC 8259, section 6). A JSON-LD reader rounds a double
+        to 16 significant digits, so a double that needs 17 would come back
+        as another one. An ill-typed literal, or a number that is not finite,
+        has no such JSON form. Any of these is written with its lexical form
+        instead.
         """
         if o.ill_typed:
             return False
@@ -652,7 +654,9 @@ class Converter:
                 return False
             if isinstance(value, int):
                 return abs(value) <= _MAX_INTEROPERABLE_INTEGER
-            return math.isfinite(value)
+            # A reader rounds a double to 15 digits after the point (JSON-LD
+            # 1.1 API, section 8.6), as the parser's _double_lexical does.
+            return math.isfinite(value) and float(f"{value:.15E}") == value
         return True
 
     def _list_object(
