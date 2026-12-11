@@ -376,14 +376,21 @@ def test_jelly_unbuffered_input():
 
 
 @requires_pyjelly
-def test_jelly_default_and_named_graphs():
+@pytest.mark.parametrize("delimited", [True, False])
+def test_jelly_default_and_named_graphs(delimited):
+    from pyjelly.parse.ioutils import frame_iterator
+
     dataset = Dataset()
     dataset.parse(
         data=NT + NQ + b'<urn:s> <urn:p> "caf\xc3\xa9" _:g .\n', format="nquads"
     )
+    data = dataset.serialize(format="jelly", encoding="utf-8")
+    if not delimited:
+        (frame,) = frame_iterator(BytesIO(data))
+        data = frame.SerializeToString()
     statements = []
     Sink(lambda triple, graph: statements.append((triple, graph))).parse(
-        BytesIO(dataset.serialize(format="jelly", encoding="utf-8")), format="jelly"
+        data=data, format="jelly"
     )
     assert len(statements) == 3
     assert {triple for triple, graph in statements} == {
@@ -567,7 +574,30 @@ def test_jelly_callback_with_writer_still_open():
 
 
 @requires_pyjelly
+def test_jelly_discards_leading_metadata_frames():
+    from pyjelly import jelly
+    from pyjelly.serialize.ioutils import write_delimited
+
+    metadata = BytesIO()
+    write_delimited(jelly.RdfStreamFrame(metadata={"key": b"value"}), metadata)
+    source = WholeReadsInput(metadata.getvalue() * 20_000 + _jelly(1))
+    statements = []
+    tracemalloc.start()
+    try:
+        Sink(lambda triple, graph: statements.append((triple, graph))).parse(
+            source, format="jelly"
+        )
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert statements == [((URIRef("urn:s0"), URIRef("urn:p"), Literal("café")), None)]
+    assert peak < 1024 * 1024
+
+
+@requires_pyjelly
 def test_jelly_rejects_statement_columns_before_options():
+    import socket
+
     from pyjelly.errors import JellyConformanceError
     from pyjelly.parse.ioutils import frame_iterator
     from pyjelly.serialize.ioutils import write_delimited
@@ -576,10 +606,14 @@ def test_jelly_rejects_statement_columns_before_options():
     frame.ClearField("rows")
     data = BytesIO()
     write_delimited(frame, data)
-    with pytest.raises(JellyConformanceError, match="before the stream options"):
-        Sink(lambda *_: pytest.fail("unexpected statement")).parse(
-            data=data.getvalue(), format="jelly"
-        )
+    reader, writer = socket.socketpair()
+    with reader, writer, reader.makefile("rb") as stream:
+        reader.settimeout(2)
+        writer.sendall(data.getvalue())
+        with pytest.raises(JellyConformanceError, match="before the stream options"):
+            Sink(lambda *_: pytest.fail("unexpected statement")).parse(
+                stream, format="jelly"
+            )
 
 
 @pytest.mark.parametrize("format", ["jelly", "application/x-jelly-rdf"])

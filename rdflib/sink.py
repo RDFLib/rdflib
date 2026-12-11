@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import pathlib
 from collections.abc import Callable
-from io import BufferedIOBase
+from io import BufferedIOBase, BytesIO
+from itertools import chain
 from typing import IO, Any, BinaryIO, TextIO, cast
 
 from rdflib import plugin
@@ -73,8 +74,11 @@ def _parser_source(source: InputSource) -> InputSource:
 def _parse_jelly(
     source: InputSource, handler: _StatementHandler, *, validate_iris: bool = False
 ) -> None:
+    from pyjelly.errors import JellyConformanceError
     from pyjelly.integrations.rdflib.parse import parse_jelly_flat
     from pyjelly.integrations.rdflib.statements import Quad, Triple
+    from pyjelly.parse.decode import options_from_frame
+    from pyjelly.parse.ioutils import detect_delimited, frame_iterator
 
     inp = cast(BinaryIO | None, source.getByteStream())
     if inp is None:
@@ -83,7 +87,27 @@ def _parse_jelly(
     # letting it recognize streams that are already buffered (e.g. sockets).
     if not isinstance(inp, BufferedIOBase) and not inp.seekable():
         inp = cast(BinaryIO, _BorrowedStream(inp))
-    for item in parse_jelly_flat(inp, validate_iris=validate_iris):
+    stream, delimited = detect_delimited(inp)
+    if delimited:
+        frames = frame_iterator(stream)
+        # Metadata-only frames can precede the options and contain no statements.
+        for first in frames:
+            if first.rows:
+                break
+            if first.HasField("columns"):
+                raise JellyConformanceError(
+                    "the stream has statements before the stream options"
+                )
+        else:
+            return
+        options = options_from_frame(first, delimited=True)
+        items = parse_jelly_flat(
+            stream, chain((first,), frames), options, validate_iris=validate_iris
+        )
+    else:
+        # The replay stream for a non-seekable source supports only read().
+        items = parse_jelly_flat(BytesIO(stream.read()), validate_iris=validate_iris)
+    for item in items:
         if isinstance(item, Triple):
             handler(item, None)
         elif isinstance(item, Quad):
