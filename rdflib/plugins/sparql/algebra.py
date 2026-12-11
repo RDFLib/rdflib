@@ -464,7 +464,10 @@ def traverse(
         return st.rv
 
 
-def _hasAggregate(x) -> None:
+_NESTED_QUERY_BOUNDARIES = ("Builtin_EXISTS", "Builtin_NOTEXISTS", "SubSelect")
+
+
+def _hasAggregate(x: Any) -> Any:
     """
     Traverse parse(sub)Tree
     return true if any aggregates are used
@@ -473,10 +476,12 @@ def _hasAggregate(x) -> None:
     if isinstance(x, CompValue):
         if x.name.startswith("Aggregate_"):
             raise StopTraversal(True)
+        if x.name in _NESTED_QUERY_BOUNDARIES:
+            return x
 
 
 # type error: Missing return statement
-def _aggs(e, A) -> Variable | None:  # type: ignore[return]
+def _aggs(e, A) -> CompValue | Variable | None:  # type: ignore[return]
     """
     Collect Aggregates in A
     replaces aggregates with variable references
@@ -484,11 +489,14 @@ def _aggs(e, A) -> Variable | None:  # type: ignore[return]
 
     # TODO: nested Aggregates?
 
-    if isinstance(e, CompValue) and e.name.startswith("Aggregate_"):
-        A.append(e)
-        aggvar = Variable("__agg_%d__" % len(A))
-        e["res"] = aggvar
-        return aggvar
+    if isinstance(e, CompValue):
+        if e.name in _NESTED_QUERY_BOUNDARIES:
+            return e
+        if e.name.startswith("Aggregate_"):
+            A.append(e)
+            aggvar = Variable("__agg_%d__" % len(A))
+            e["res"] = aggvar
+            return aggvar
 
 
 # type error: Missing return statement
@@ -551,8 +559,10 @@ def _sample(  # type: ignore[return]
     For each unaggregated variable V in expr
     Replace V with Sample(V)
     """
-    if isinstance(e, CompValue) and e.name.startswith("Aggregate_"):
-        return e  # do not replace vars in aggregates
+    if isinstance(e, CompValue) and (
+        e.name.startswith("Aggregate_") or e.name in _NESTED_QUERY_BOUNDARIES
+    ):
+        return e  # do not replace vars in aggregates or nested queries
     if isinstance(e, Variable) and v != e:
         return CompValue("Aggregate_Sample", vars=e)
 
@@ -562,9 +572,117 @@ def _simplifyFilters(e: Any) -> Any:
         return simplifyFilters(e)
 
 
+def _unaggregatedVars(e: Any) -> set[Variable]:
+    """
+    Collect variables in an expression outside aggregates and EXISTS patterns.
+    """
+    if isinstance(e, Variable):
+        return {e}
+    if isinstance(e, CompValue):
+        if e.name.startswith("Aggregate_") or e.name in (
+            "Builtin_EXISTS",
+            "Builtin_NOTEXISTS",
+        ):
+            return set()
+        res: set[Variable] = set()
+        for val in e.values():
+            res.update(_unaggregatedVars(val))
+        return res
+    if isinstance(e, (list, tuple, ParseResults)):
+        res = set()
+        for item in e:
+            res.update(_unaggregatedVars(item))
+        return res
+    return set()
+
+
+def _groupVarsFromGroupBy(groupby: CompValue | None) -> set[Variable]:
+    """
+    Collect variables explicitly named as grouping keys in a GROUP BY clause.
+    """
+    if not groupby:
+        return set()
+    group_vars: set[Variable] = set()
+    for c in groupby.condition:
+        if isinstance(c, Variable):
+            group_vars.add(c)
+        elif isinstance(c, CompValue) and c.name == "GroupAs":
+            if c.var is not None:
+                group_vars.add(c.var)
+            elif isinstance(c.expr, Variable):
+                group_vars.add(c.expr)
+    return group_vars
+
+
+def _isAggregateQuery(q: CompValue) -> bool:
+    """
+    Return whether a query level uses GROUP BY or any aggregate function.
+    """
+    return bool(
+        q.groupby
+        or traverse(q.having, _hasAggregate, complete=False)
+        or traverse(q.orderby, _hasAggregate, complete=False)
+        or any(
+            traverse(x.expr, _hasAggregate, complete=False)
+            for x in q.projection or []
+            if x.evar
+        )
+    )
+
+
+def _checkAggregateProjection(q: CompValue, group_vars: set[Variable]) -> None:
+    """
+    Enforce SPARQL 1.1 section 11.4 aggregate projection restrictions.
+    """
+    if q.name in ("SelectQuery", "SubSelect") and not q.projection:
+        raise ValueError(
+            "SELECT * cannot be used in a query with GROUP BY or aggregates"
+        )
+
+    if q.projection:
+        allowed_expr_vars = set(group_vars)
+        for v in q.projection:
+            if v.var:
+                if v.var not in group_vars:
+                    raise ValueError(
+                        f"Variable ?{v.var} cannot be projected: not in GROUP BY"
+                    )
+            elif v.evar:
+                unaggregated = _unaggregatedVars(v.expr) - allowed_expr_vars
+                if unaggregated:
+                    var_list = ", ".join(
+                        f"?{var}" for var in sorted(unaggregated, key=str)
+                    )
+                    raise ValueError(
+                        f"Non-group key variable(s) in SELECT expression: {var_list}"
+                    )
+                allowed_expr_vars.add(v.evar)
+
+
+def _checkNestedQueries(e: Any) -> None:
+    """
+    Validate aggregate projection restrictions on SubSelects nested inside
+    expressions (such as EXISTS / NOT EXISTS in SELECT, GROUP BY, HAVING, or
+    ORDER BY, whose graph patterns are not translated by translateExists).
+    """
+    if isinstance(e, CompValue):
+        if e.name == "SubSelect" and _isAggregateQuery(e):
+            _checkAggregateProjection(e, _groupVarsFromGroupBy(e.groupby))
+        for val in e.values():
+            _checkNestedQueries(val)
+    elif isinstance(e, (list, tuple, ParseResults)):
+        for item in e:
+            _checkNestedQueries(item)
+
+
 def translateAggregates(
     q: CompValue, M: CompValue
 ) -> tuple[CompValue, list[tuple[Variable, Variable]]]:
+    group_vars: set[Variable] = (
+        {c for c in M.expr if isinstance(c, Variable)} if M.expr else set()
+    )
+    _checkAggregateProjection(q, group_vars)
+
     E: list[tuple[Variable, Variable]] = []
     A: list[CompValue] = []
 
@@ -586,8 +704,7 @@ def translateAggregates(
         q.orderby = traverse(q.orderby, _sample)
         traverse(q.orderby, functools.partial(_aggs, A=A))
 
-    # sample all other select vars
-    # TODO: only allowed for vars in group-by?
+    # sample all projected group-by vars
     if q.projection:
         for v in q.projection:
             if v.var:
@@ -654,14 +771,20 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
     # depth-first recursive generation of mapped query tree
     M = translateGroupGraphPattern(q.where)
 
+    for clause in (q.projection, q.groupby, q.having, q.orderby):
+        _checkNestedQueries(clause)
+
     aggregate = False
     if q.groupby:
         conditions = []
         # convert "GROUP BY (?expr as ?var)" to an Extend
         for c in q.groupby.condition:
             if isinstance(c, CompValue) and c.name == "GroupAs":
-                M = Extend(M, c.expr, c.var)
-                c = c.var
+                if c.var is not None:
+                    M = Extend(M, c.expr, c.var)
+                    c = c.var
+                else:
+                    c = c.expr
             conditions.append(c)
 
         M = Group(p=M, expr=conditions)
