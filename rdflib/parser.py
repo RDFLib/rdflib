@@ -591,6 +591,7 @@ class URLInputSource(InputSource):
             for link in alts:
                 full_link = urljoin(self.url, link)
                 if full_link != self.url and full_link != system_id:
+                    response.close()
                     response = urlopen(Request(full_link))
                     self.url = response.geturl()  # in case redirections took place
                     break

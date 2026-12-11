@@ -8,6 +8,7 @@ from contextlib import ExitStack
 
 import pytest
 
+from rdflib.exceptions import ParserError
 from rdflib.graph import Graph
 from test.data import TEST_DATA_DIR
 from test.utils import BNodeHandling, GraphHelper, ensure_suffix
@@ -34,11 +35,11 @@ def check_entry(entry: ManifestEntry) -> None:
         logger.debug(
             "action = %s\n%s", action_path, action_path.read_text(encoding=ENCODING)
         )
-    catcher: pytest.ExceptionInfo[Exception] | None = None
+    catcher: pytest.ExceptionInfo[ParserError] | None = None
     graph = Graph()
     with ExitStack() as xstack:
         if entry.type == RDFT.TestNTriplesNegativeSyntax:
-            catcher = xstack.enter_context(pytest.raises(Exception))
+            catcher = xstack.enter_context(pytest.raises(ParserError))
         graph.parse(action_path, publicID=entry.action, format="ntriples")
     if catcher is not None:
         assert catcher.value is not None
@@ -77,9 +78,6 @@ MARK_DICT = {
     ),
     f"{REMOTE_BASE_IRI}#nt-syntax-bad-esc-04": pytest.mark.xfail(
         reason="accepts badly escaped literal"
-    ),
-    f"{REMOTE_BASE_IRI}#minimal_whitespace": pytest.mark.xfail(
-        reason="Not parsing valid N-Triples syntax."
     ),
 }
 

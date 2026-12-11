@@ -13,43 +13,36 @@ __all__ = ["Collection"]
 
 
 class Collection:
-    """See "Emulating container types": <https://docs.python.org/reference/datamodel.html#emulating-container-types>
+    """An RDF list stored in a graph and accessed through its head node.
+
+    Pass a list of RDF terms to populate the list:
 
     ```python
-    >>> from rdflib.term import Literal
-    >>> from rdflib.graph import Graph
-    >>> from pprint import pprint
-    >>> listname = BNode()
-    >>> g = Graph('Memory')
-    >>> listItem1 = BNode()
-    >>> listItem2 = BNode()
-    >>> g.add((listname, RDF.first, Literal(1))) # doctest: +ELLIPSIS
-    <Graph identifier=... (<class 'rdflib.graph.Graph'>)>
-    >>> g.add((listname, RDF.rest, listItem1)) # doctest: +ELLIPSIS
-    <Graph identifier=... (<class 'rdflib.graph.Graph'>)>
-    >>> g.add((listItem1, RDF.first, Literal(2))) # doctest: +ELLIPSIS
-    <Graph identifier=... (<class 'rdflib.graph.Graph'>)>
-    >>> g.add((listItem1, RDF.rest, listItem2)) # doctest: +ELLIPSIS
-    <Graph identifier=... (<class 'rdflib.graph.Graph'>)>
-    >>> g.add((listItem2, RDF.rest, RDF.nil)) # doctest: +ELLIPSIS
-    <Graph identifier=... (<class 'rdflib.graph.Graph'>)>
-    >>> g.add((listItem2, RDF.first, Literal(3))) # doctest: +ELLIPSIS
-    <Graph identifier=... (<class 'rdflib.graph.Graph'>)>
-    >>> c = Collection(g,listname)
-    >>> pprint([term.n3() for term in c])
-    ['"1"^^<http://www.w3.org/2001/XMLSchema#integer>',
-     '"2"^^<http://www.w3.org/2001/XMLSchema#integer>',
-     '"3"^^<http://www.w3.org/2001/XMLSchema#integer>']
-    >>> Literal(1) in c
+    >>> from rdflib import BNode, Graph, Literal, RDF
+    >>> from rdflib.collection import Collection
+    >>> graph = Graph()
+    >>> head = BNode()
+    >>> values = [Literal(1), Literal(2), Literal(3)]
+    >>> collection = Collection(graph, head, values)
+    >>> list(collection) == values
     True
-    >>> len(c)
-    3
-    >>> c._get_container(1) == listItem1
-    True
-    >>> c.index(Literal(2)) == 1
+    >>> collection.index(Literal(2))
+    1
+    >>> graph.value(head, RDF.first) == Literal(1)
     True
 
     ```
+
+    To access the same list later, pass its graph and head node:
+
+    ```python
+    >>> list(Collection(graph, head)) == values
+    True
+
+    ```
+
+    See [Emulating container types](https://docs.python.org/reference/datamodel.html#emulating-container-types)
+    for the Python container protocol.
 
     The collection is immutable if `uri` is the empty list (`http://www.w3.org/1999/02/22-rdf-syntax-ns#nil`).
     """
@@ -95,6 +88,13 @@ class Collection:
         """Gets the first, rest holding node at index."""
         assert isinstance(index, int)
         graph = self.graph
+        # A fresh or cleared head has neither a value nor a link to the next cell.
+        if (
+            index == 0
+            and (self.uri, RDF.first, None) not in graph
+            and (self.uri, RDF.rest, None) not in graph
+        ):
+            return None
         container: Optional[Node] = self.uri
         i = 0
         while i < index:
@@ -131,9 +131,10 @@ class Collection:
     def __getitem__(self, key: int) -> Node:
         """TODO"""
         c = self._get_container(key)
-        if c:
+        # Negative indices are not supported, and past the last item is rdf:nil.
+        if key >= 0 and c is not None and c != RDF.nil:
             v = self.graph.value(c, RDF.first)
-            if v:
+            if v is not None:
                 return v
             else:
                 raise KeyError(key)
@@ -143,7 +144,8 @@ class Collection:
     def __setitem__(self, key: int, value: Node) -> None:
         """TODO"""
         c = self._get_container(key)
-        if c:
+        # Negative indices are not supported, and past the last item is rdf:nil.
+        if key >= 0 and c is not None and c != RDF.nil:
             self.graph.set((c, RDF.first, value))
         else:
             raise IndexError(key)
@@ -227,17 +229,18 @@ class Collection:
                 container = rest
 
     def append(self, item: Node) -> Collection:
-        """
+        """Append an RDF term to the end of the list and return the collection.
+
         ```python
-        >>> from rdflib.term import Literal
-        >>> from rdflib.graph import Graph
-        >>> listname = BNode()
-        >>> g = Graph()
-        >>> c = Collection(g,listname,[Literal(1),Literal(2)])
-        >>> links = [
-        ...     list(g.subjects(object=i, predicate=RDF.first))[0] for i in c]
-        >>> len([i for i in links if (i, RDF.rest, RDF.nil) in g])
-        1
+        >>> from rdflib import BNode, Graph, Literal
+        >>> from rdflib.collection import Collection
+        >>> graph = Graph()
+        >>> head = BNode()
+        >>> collection = Collection(graph, head, [Literal(1), Literal(2)])
+        >>> collection.append(Literal(3)) is collection
+        True
+        >>> list(graph.items(head)) == [Literal(1), Literal(2), Literal(3)]
+        True
 
         ```
         """

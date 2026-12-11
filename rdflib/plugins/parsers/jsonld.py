@@ -33,6 +33,7 @@ Example:
 # we should consider streaming the input to deal with arbitrarily large graphs.
 from __future__ import annotations
 
+import math
 import secrets
 import warnings
 from collections.abc import Iterable
@@ -67,6 +68,7 @@ from ..shared.jsonld.util import (
     VOCAB_DELIMS,
     context_from_urlinputsource,
     json,
+    number_datatype,
     orjson,
     source_to_json,
 )
@@ -76,6 +78,22 @@ __all__ = ["JsonLDParser", "to_rdf"]
 TYPE_TERM = Term(str(RDF.type), TYPE, VOCAB)
 
 ALLOW_LISTS_OF_LISTS = True  # NOTE: Not allowed in JSON-LD 1.0
+
+
+def _number_literal(value: int | float) -> Literal:
+    """Return the literal for a JSON number without a datatype.
+
+    The datatype follows the value, not the Python type: `1.0` is the
+    integer 1 (see `number_datatype`).
+    """
+    if number_datatype(value) == XSD.integer:
+        return Literal(int(value))
+    try:
+        return Literal(float(value), datatype=XSD.double)
+    except OverflowError:
+        # An integer beyond the range of a double, which a JavaScript reader
+        # would also read as infinity.
+        return Literal(math.inf if value > 0 else -math.inf, datatype=XSD.double)
 
 
 class _ContextAwareGraph(Graph):
@@ -238,6 +256,7 @@ class Parser:
             else ALLOW_LISTS_OF_LISTS
         )
         self.invalid_uri_to_bnode: dict[str, BNode] = {}
+        self.bnodes: dict[str, BNode] = {}
 
     def parse(self, data: Any, context: Context, dataset: Graph) -> Graph:
         topcontext = False
@@ -378,6 +397,9 @@ class Parser:
             if term.type == JSON:
                 obj_nodes = [self._to_typed_json_value(obj)]
             elif LIST in term.container:
+                # Expansion drops a null value (step 13.10) before it makes a list.
+                if obj is None:
+                    return
                 obj_nodes = [self._expand_nested_list(obj_nodes)]
             elif isinstance(obj, dict):
                 obj_nodes = self._parse_container(context, term, obj)
@@ -455,9 +477,7 @@ class Parser:
         if bid:
             if not self.generalized_rdf:
                 return
-            pred = BNode(bid)
-            if self.skolemize:
-                pred = pred.skolemize()
+            pred = self._to_bnode(bid)
         else:
             pred = URIRef(pred_uri)
 
@@ -479,10 +499,14 @@ class Parser:
                 if not isinstance(values, list):
                     values = [values]
                 if lang in context.get_keys(NONE):
-                    obj_nodes += values
+                    # A string under @none is a value object without a language,
+                    # so neither the default language nor term coercion applies.
+                    # Other (invalid) items keep their old handling.
+                    obj_nodes += [
+                        (v, None) if isinstance(v, str) else v for v in values
+                    ]
                 else:
-                    for v in values:
-                        obj_nodes.append((v, lang))
+                    obj_nodes += [(v, lang) for v in values]
             return obj_nodes
 
         v11 = context.version >= 1.1
@@ -614,15 +638,11 @@ class Parser:
             elif term and term.type and term.type not in (ID, VOCAB, NONE):
                 node = {TYPE: term.type, VALUE: node}
             else:
-                # No type mapping applies: @id and @vocab coerce strings only,
-                # and @none coerces nothing (Value Expansion, JSON-LD 1.1
-                # Processing Algorithms and API, section 5.3.2). The value is
-                # converted as under an untyped term. A string takes the term's
-                # language mapping, which only a term without a type mapping
-                # has (Create Term Definition, section 4.2.2, step 22), or the
-                # default language.
-                if isinstance(node, float):
-                    return Literal(node, datatype=XSD.double)
+                if node is None:
+                    # type error: Return value expected
+                    return  # type: ignore[return-value]
+                if isinstance(node, (int, float)) and not isinstance(node, bool):
+                    return _number_literal(node)
 
                 if term and not term.type and term.language is not UNDEF:
                     lang = term.language
@@ -649,6 +669,8 @@ class Parser:
                 return Literal(value, lang=lang)
             elif datatype:
                 return Literal(value, datatype=context.expand(datatype))
+            elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                return _number_literal(value)
             else:
                 return Literal(value)
         else:
@@ -657,10 +679,7 @@ class Parser:
     def _to_rdf_id(self, context: Context, id_val: str) -> IdentifiedNode | None:
         bid = self._get_bnodeid(id_val)
         if bid:
-            b = BNode(bid)
-            if self.skolemize:
-                return b.skolemize()
-            return b
+            return self._to_bnode(bid)
         else:
             uri = context.resolve(id_val)
             if not self.generalized_rdf and ":" not in uri:
@@ -671,6 +690,15 @@ class Parser:
                     self.invalid_uri_to_bnode[id_val] = BNode(secrets.token_urlsafe(20))
                 node = self.invalid_uri_to_bnode[id_val]
             return node
+
+    def _to_bnode(self, bid: str) -> IdentifiedNode:
+        if self.skolemize:
+            # Skolem IRIs keep the label, as in the N-Triples family of parsers.
+            return BNode(bid).skolemize()
+        # Otherwise a label only has meaning inside the document that uses it.
+        if bid not in self.bnodes:
+            self.bnodes[bid] = BNode()
+        return self.bnodes[bid]
 
     def _get_bnodeid(self, ref: str) -> str | None:
         if not ref.startswith("_:"):
