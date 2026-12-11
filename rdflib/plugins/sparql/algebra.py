@@ -330,7 +330,10 @@ def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:
         # as it can only be None for certain DESCRIBE queries.
         # type error: Argument 1 to "ToMultiSet" has incompatible type "Optional[CompValue]";
         #   expected "Union[list[dict[Variable, str]], CompValue]"
-        return ToMultiSet(translate(graphPattern)[0])  # type: ignore[arg-type]
+        M = ToMultiSet(translate(graphPattern)[0])  # type: ignore[arg-type]
+        # Mark it, so that a later pass over a nested (NOT) EXISTS keeps it.
+        M.translated = True
+        return M
 
     if not graphPattern.part:
         graphPattern.part = []  # empty { }
@@ -627,6 +630,12 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
     _traverse(q, _simplifyFilters)
 
     q.where = traverse(q.where, visitPost=translatePath)
+
+    # (NOT) EXISTS can also be used in expressions outside the WHERE clause.
+    # Translate their graph patterns the same way as for FILTER and BIND.
+    for clause in ("projection", "groupby", "having", "orderby"):
+        if clause in q:
+            q[clause] = translateExists(traverse(q[clause], visitPost=translatePath))
 
     # TODO: Var scope test
     VS: set[Variable] = set()
