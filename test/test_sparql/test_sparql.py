@@ -985,9 +985,16 @@ def test_sparql_describe(
         (r"1234\u0050", "1234P", True),
         (r"1234\u00e3", "1234\u00e3", True),
         (r"1234\u00e3\u00e5", "1234ãå", True),
-        (r"1234\u900000e5", "", False),
-        (r"1234\u010000e5", "", False),
-        (r"1234\u001000e5", "1234\U001000e5", True),
+        # \u takes exactly four hex digits, the rest is ordinary text
+        (r"1234\u900000e5", "1234\u900000e5", True),
+        (r"1234\u010000e5", "1234\u010000e5", True),
+        (r"\u00a71234", "\u00a71234", True),
+        (r"\u00A7", "\u00a7", True),
+        # \U takes exactly eight
+        (r"1234\U001000e5", "1234\U001000e5", True),
+        (r"\U0001F600!", "\U0001f600!", True),
+        (r"\U00a7", r"\U00a7", True),
+        (r"\U00110000", "", False),
     ],
 )
 def test_expand_unicode_escapes(arg: str, expected_result: str, expected_valid: bool):
@@ -997,6 +1004,22 @@ def test_expand_unicode_escapes(arg: str, expected_result: str, expected_valid: 
     else:
         with pytest.raises(ValueError, match="Invalid unicode code point"):
             _ = expandUnicodeEscapes(arg)
+
+
+def test_unicode_escape_followed_by_hex_digits_in_query() -> None:
+    # https://github.com/RDFLib/rdflib/issues/1884
+    graph = Graph()
+    graph.add((URIRef("urn:s"), URIRef("urn:p"), Literal("\u00a71234")))
+    query = r'SELECT ?s WHERE { ?s ?p "\u00a71234" }'
+    result = graph.query(query)
+    assert result.type == "SELECT"
+    assert list(result) == [(URIRef("urn:s"),)]
+
+
+def test_unicode_escape_followed_by_hex_digits_in_update() -> None:
+    graph = Graph()
+    graph.update(r'INSERT DATA { <urn:s> <urn:p> "\u00a71234" }')
+    assert set(graph) == {(URIRef("urn:s"), URIRef("urn:p"), Literal("\u00a71234"))}
 
 
 # `IN` / `NOT IN` membership. SPARQL 1.1 17.4.1.9 defines `IN` as exactly
