@@ -19,7 +19,7 @@ changes the RDF term. The [Protocol draft §2.1](https://www.w3.org/TR/2026/WD-s
 allows the response version to differ from the request version.
 
 The [RDF Concepts draft §2.1](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/)
-and [SPARQL Query draft §4.4.1](https://www.w3.org/TR/2026/WD-sparql12-query-20261201/)
+and [SPARQL Query draft §4.4.1](https://www.w3.org/TR/2026/WD-sparql12-query-20261211/)
 use the same labels for different decisions.
 
 | Label | RDF data | SPARQL operation |
@@ -42,19 +42,21 @@ interchange version. Choose compatibility per operation.
 | Operation | Behaviour without a caller constraint | Explicit constraint |
 |---|---|---|
 | Read RDF | Accept supported input subject to the syntax’s announcement rules. | Validate the requested RDF profile and reject incompatible input. |
-| Write RDF | Preserve all terms. Prefer syntax usable by older readers when the data permits it. | Report an incompatibility if a term cannot be expressed in the requested format and profile. |
-| Prepare or execute SPARQL | Use 1.1 as the compatibility baseline for unversioned operations during draft development. Recognise supported announcements. | Capture the requested language and semantics at preparation. Reject unsupported features or conflicting caller requirements. |
+| Write RDF | Use 1.1-readable output when the format and data permit it. Use supported 1.2 output when a term requires it. | Report an incompatibility if a term cannot be expressed in the requested format and profile. |
+| Prepare or execute SPARQL | Use 1.1 syntax by default during draft development. Unversioned local graph patterns can match IRI and blank-node graph names. Honour supported announcements. | Capture the requested language and semantics at preparation. Reject unsupported features or conflicting caller requirements. |
 | Read or write results | Preserve the actual bindings, including nested terms and direction. | Reject output that cannot represent those bindings within the target profile. |
 
-For example, the following spelling illustrates a possible interface.
-The keyword names remain open.
+Use `rdf_version` for RDF parsing and serialization and `sparql_version`
+for preparing and executing SPARQL queries and updates. Callers can select
+`"1.1"`, `"1.2-basic"` or `"1.2"` where the operation supports that profile.
+Keep the format name stable across profiles.
 
 ```python
 from rdflib import Graph
 
 g = Graph()
 g.parse(data='<urn:s> <urn:p> "hello" .', format="turtle")
-g.serialize(format="turtle", rdf_version="1.1")
+g.serialize(format="turtle", rdf_version="1.2-basic")
 g.query("ASK { ?s ?p ?o }", sparql_version="1.1")
 ```
 
@@ -64,14 +66,30 @@ already uses `version` to select JSON-LD processing rules.
 
 ### Unversioned operations and deliberate loss
 
-Use 1.1 syntax as the unversioned SPARQL baseline during draft development.
-Ordinary patterns over extended data may still bind complete 1.2 terms.
-For an unversioned `GRAPH ?g`, propose the IRI-named graph domain of
-[SPARQL 1.1](https://www.w3.org/TR/sparql11-query/#rdfDataset). Select
-1.2 explicitly to include blank-node graph names. This leaves the Python
-dataset catalogue unchanged. An explicit strict 1.1 request must fail
-when the active dataset or executor cannot guarantee 1.1 semantics.
-Check this before an update can change data.
+During draft development, an operation with no version selection uses
+SPARQL 1.1 syntax. Select a supported 1.2 profile explicitly to use its
+new syntax. An ordinary pattern can still bind a complete RDF 1.2 term.
+
+For example, place a matching triple in each of two named graphs, one
+named by an IRI and one by a blank node. This unversioned local query
+returns both names.
+
+```sparql
+SELECT ?g WHERE { GRAPH ?g { ?s ?p ?o } }
+```
+
+RDFLib 7.1.4, 7.4.0 and 7.6.0 each returned both names with the Memory
+store. Preserve that behaviour in v8. It also matches the graph-name
+domain in the [SPARQL 1.2 Query draft](https://www.w3.org/TR/2026/WD-sparql12-query-20261211/#rdfDataset).
+
+A caller selects strict 1.1 semantics with `sparql_version="1.1"`.
+In that mode only IRIs can bind `?g` as a graph name. This constrains
+the query's active dataset. The Python Dataset can still enumerate both
+names. If the active dataset or executor cannot guarantee the requested
+semantics, raise an error. For an update, check before the first mutation.
+Capture the selected syntax and semantics when preparing an operation.
+Reject a conflicting version requested at execution.
+[SPARQL 1.1 query dataset](https://www.w3.org/TR/sparql11-query/#rdfDataset).
 
 Distinguish faithful result transport from presentation. An explicit
 [CSV export](https://www.w3.org/TR/sparql12-results-csv-tsv/) requests
@@ -94,7 +112,7 @@ treats announcements as hints and allows directives to change during a
 document. An explicit caller constraint is stricter. Identify the format,
 requested profile and unsupported feature in diagnostics.
 
-[RDF/XML §§2.19 and 3](https://www.w3.org/TR/2026/WD-rdf12-xml-20261025/)
+[RDF/XML §§2.19 and 3](https://www.w3.org/TR/2026/WD-rdf12-xml-20261210/)
 requires an appropriate in-scope version for 1.2 features. Reject missing
 or incompatible announcements for these features. Test local overrides.
 For `rdf:parseType="Triple"`, deliver a triple term or report the error
@@ -109,9 +127,10 @@ precedence. Test protocol handling separately from parsing a local string.
 The [processor](20261207-sparql-processor.md) checks the requested
 operation against available [Store](20261206-store-interface.md)
 capabilities. Storing a triple term, matching its components in SPARQL
-and encoding it in a response are separate capabilities. Publish tested
-features against dated drafts. Claim a complete profile only once the
-applicable paths pass conformance tests.
+and encoding it in a response are separate capabilities. For each release,
+publish tested support by operation and format against dated drafts.
+Claim a complete profile only once the applicable paths pass conformance
+tests.
 
 ## Alternatives and consequences
 
@@ -126,11 +145,19 @@ A writer can stage output, preflight a repeatable source or announce a
 suitable supported version up front. Document whether an error can leave
 partial output. Never silently discard the incompatible value.
 
-## Open questions and checks
+## Acceptance checks
 
-- Review the proposed unversioned graph domain against v7 applications.
-  Compare local and remote evaluation with blank-node graph names and
-  directional bindings. Test strict refusal before the first mutation.
+- With the two-graph fixture above, assert that the unversioned local
+  query returns both names. For explicit 1.1, require the IRI alone
+  when the executor can provide strict semantics. Exercise an incapable
+  executor and verify rejection before any update writes. Check that a
+  prepared query retains its selection and rejects a conflicting override.
+- Run the graph-name and directional-binding cases through delegated
+  execution. Record the endpoint's capabilities and verify each claimed
+  profile against the corresponding local results.
+- For RDF output, check that `1.2-basic` preserves a directional literal
+  and rejects a triple term. With automatic selection, check that each
+  survives serialization and parsing in a supporting format.
 - Check plain 1.1 documents with legacy readers. Test missing, conflicting
   and unknown announcements, and explicit 1.1 output for a late triple term.
 - Run the catalogue example and round-trip its binding through the
