@@ -183,3 +183,39 @@ no longer used, and nothing reports it, so rename such overrides:
 
 `getQName` keeps its name. It was already deprecated in RDFLib 7 and still
 warns; use `get_pname` instead.
+
+## JSON-LD `@graph` containers and graph objects
+
+The JSON-LD parser now puts each value of a term with `"@container": "@graph"`
+in its own blank-node named graph, as [JSON-LD 1.1 Processing Algorithms and
+API, expansion step 13.12](https://www.w3.org/TR/json-ld11-api/#expansion-algorithm)
+requires, and the property points at that graph. RDFLib 7 put these nodes in
+the default graph. The W3C Verifiable Credentials context declares `proof` and
+`verifiableCredential` this way.
+
+A plain [`Graph`][rdflib.graph.Graph] shows only its own triples, so it no
+longer shows the nodes under such terms. For an array value,
+`g.value(vc, proof)` on a `Graph` returned the proof node itself, such as
+`ex:pr`; it now returns the blank-node graph name, so code that looked up
+the proof's properties in the `Graph` finds none. Parse into a
+[`Dataset`][rdflib.graph.Dataset] to keep them, and use
+`Dataset.graph(name)` with the property's object to read one value's graph.
+`Dataset(default_union=True)` also shows the union of the graphs, so the
+nodes stay visible there.
+
+The same now holds for a graph object without `@id`, a map with only
+`@graph` (and `@index` or `@context`) as its entries, wherever it is not the
+whole top-level document: as a property value, inside another graph or
+`@graph` container value, or as an item of a top-level array. A top-level map
+with entries besides `@graph`, such as `@type` or a property, is a node too,
+and its `@graph` is the named graph of that node. Each such graph is named
+by a new blank node, as [JSON-LD 1.1, Graph
+Objects](https://www.w3.org/TR/json-ld11/#graph-objects) says; RDFLib 7 put
+its nodes in the enclosing graph. A top-level map whose only entry besides
+`@context` is `@graph` still holds the default graph.
+
+For example, a top-level array of documents that each have only
+`@context` and `@graph`, such as
+`[{"@context": {...}, "@graph": [...]}]`, now parses to an empty plain
+`Graph`: each array item is a graph object with its own blank-node graph.
+Parse it into a `Dataset` to keep its nodes.

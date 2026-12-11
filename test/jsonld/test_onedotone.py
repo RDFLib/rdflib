@@ -75,11 +75,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e091-in",
     "toRdf/e129-in",
     "toRdf/e130-in",
-    # TODO: Just broken expansion...
-    "toRdf/e080-in",
-    "toRdf/e093-in",
-    "toRdf/e094-in",
-    "toRdf/e104-in",
     # no expandContent option?
     "toRdf/e077-in",
     # The "#fragment-works" property expands to an IRI with two "#", which
@@ -114,7 +109,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/li12-in",
     # cannot use property-index to add property to graph object?
     "toRdf/pi11-in",
-    "toRdf/pr25-in",
     # Investigate property issues:
     "toRdf/pr38-in",
     "toRdf/pr39-in",
