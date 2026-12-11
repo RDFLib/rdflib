@@ -4,7 +4,7 @@
 
 Open the [interactive report](report.html) to compare the three designs. [Raw measurements](results.json) include the remaining failures, type diagnostics, probe outcomes and individual timing trials. All changes are disposable experiments against pinned snapshots. No test expectation was changed.
 
-The [release-check follow-up](release-checks.md) resolves the five test failures and 13 typing errors recorded below. It includes the reproducible patch and the two compatibility choices for review.
+The [release-check follow-up](release-checks.md) resolves the five test failures and 13 typing errors recorded below. It includes the reproducible patch and the reviewed datatype and immutability rules.
 
 ## Where the common interface belongs
 

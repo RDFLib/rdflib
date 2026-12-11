@@ -23,6 +23,86 @@ index bd1ca7b..d3ad504 100644
 +        assert isinstance(p, Literal)
          print("According to DBPedia, Brisbane has a population of {0}".format(int(p)))
      print()
+diff --git a/rdflib/plugins/parsers/jsonld.py b/rdflib/plugins/parsers/jsonld.py
+index 891be9e..9f27329 100644
+--- a/rdflib/plugins/parsers/jsonld.py
++++ b/rdflib/plugins/parsers/jsonld.py
+@@ -663,5 +663,8 @@ class Parser:
+                 return Literal(value, lang=lang)
+             elif datatype:
+-                return Literal(value, datatype=context.expand(datatype))
++                expanded = context.expand(datatype)
++                return Literal(
++                    value, datatype=URIRef(expanded) if expanded is not None else None
++                )
+             elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                 return _number_literal(value)
+diff --git a/rdflib/plugins/parsers/notation3.py b/rdflib/plugins/parsers/notation3.py
+index 61b6cdd..3cec0d6 100755
+--- a/rdflib/plugins/parsers/notation3.py
++++ b/rdflib/plugins/parsers/notation3.py
+@@ -53,6 +53,6 @@ from rdflib.compat import long_type
+ from rdflib.exceptions import ParserError
+ from rdflib.graph import Dataset, Graph, QuotedGraph
++from rdflib.namespace import XSD
+ from rdflib.term import (
+-    _XSD_PFX,
+     BNode,
+     IdentifiedNode,
+@@ -386,9 +386,9 @@ DAML_sameAs = (SYMBOL, DAML_sameAs_URI)
+ LOG_implies_URI = "http://www.w3.org/2000/10/swap/log#implies"
+
+-BOOLEAN_DATATYPE = _XSD_PFX + "boolean"
+-DECIMAL_DATATYPE = _XSD_PFX + "decimal"
+-DOUBLE_DATATYPE = _XSD_PFX + "double"
+-FLOAT_DATATYPE = _XSD_PFX + "float"
+-INTEGER_DATATYPE = _XSD_PFX + "integer"
++BOOLEAN_DATATYPE = XSD.boolean
++DECIMAL_DATATYPE = XSD.decimal
++DOUBLE_DATATYPE = XSD.double
++FLOAT_DATATYPE = XSD.float
++INTEGER_DATATYPE = XSD.integer
+
+ option_noregen = 0  # If set, do not regenerate genids on output
+diff --git a/rdflib/plugins/parsers/rdfxml.py b/rdflib/plugins/parsers/rdfxml.py
+index 4b4f8f4..6aa4e1c 100644
+--- a/rdflib/plugins/parsers/rdfxml.py
++++ b/rdflib/plugins/parsers/rdfxml.py
+@@ -495,10 +495,11 @@ class RDFXMLHandler(handler.ContentHandler):
+                 next.end = self.node_element_end
+
+-        datatype = current.datatype = atts.get(RDFVOC.datatype, None)
++        datatype_iri = atts.get(RDFVOC.datatype)
++        current.datatype = (
++            absolutize(datatype_iri) if datatype_iri is not None else None
++        )
++        datatype = current.datatype
+         language = current.language
+-        if datatype is not None:
+-            # TODO: check that there are no atts other than datatype and id
+-            datatype = absolutize(datatype)
+-        else:
++        if datatype is None:
+             for att in atts:
+                 if not att.startswith(str(RDFNS)):
+diff --git a/rdflib/plugins/parsers/trix.py b/rdflib/plugins/parsers/trix.py
+index b88c2ea..cdb4bab 100644
+--- a/rdflib/plugins/parsers/trix.py
++++ b/rdflib/plugins/parsers/trix.py
+@@ -31,5 +31,5 @@ class TriXHandler(handler.ContentHandler):
+
+     lang: str | None
+-    datatype: str | None
++    datatype: URIRef | None
+
+     def __init__(self, store: Store):
+@@ -114,5 +114,5 @@ class TriXHandler(handler.ContentHandler):
+                     pass
+                 try:
+-                    self.datatype = attrs.getValueByQName("datatype")  # type: ignore[arg-type, unused-ignore]
++                    self.datatype = URIRef(attrs.getValueByQName("datatype"))  # type: ignore[arg-type, unused-ignore]
+                 except KeyError:
+                     self.error("No required attribute 'datatype'")
 diff --git a/rdflib/plugins/serializers/rdfxml.py b/rdflib/plugins/serializers/rdfxml.py
 index 86f44be..788e4c1 100644
 --- a/rdflib/plugins/serializers/rdfxml.py
@@ -40,6 +120,54 @@ index 86f44be..788e4c1 100644
 +                )
              )
          else:
+diff --git a/rdflib/plugins/sparql/aggregates.py b/rdflib/plugins/sparql/aggregates.py
+index 0cb5573..5e35821 100644
+--- a/rdflib/plugins/sparql/aggregates.py
++++ b/rdflib/plugins/sparql/aggregates.py
+@@ -111,5 +111,5 @@ class Sum(Accumulator):
+         super(Sum, self).__init__(aggregation)
+         self.value = 0
+-        self.datatype: str | None = None
++        self.datatype: URIRef | None = None
+
+     def update(self, row: FrozenBindings, aggregator: Aggregator) -> None:
+@@ -120,6 +120,5 @@ class Sum(Accumulator):
+                 dt = value.datatype
+             else:
+-                # type error: Argument 1 to "type_promotion" has incompatible type "str"; expected "URIRef"
+-                dt = type_promotion(dt, value.datatype)  # type: ignore[arg-type]
++                dt = type_promotion(dt, value.datatype)
+             self.datatype = dt
+             self.value = sum(type_safe_numbers(self.value, numeric(value)))
+@@ -139,5 +138,5 @@ class Average(Accumulator):
+         self.counter = 0
+         self.sum = 0
+-        self.datatype: str | None = None
++        self.datatype: URIRef | None = None
+
+     def update(self, row: FrozenBindings, aggregator: Aggregator) -> None:
+@@ -149,6 +148,5 @@ class Average(Accumulator):
+                 dt = value.datatype
+             else:
+-                # type error: Argument 1 to "type_promotion" has incompatible type "str"; expected "URIRef"
+-                dt = type_promotion(dt, value.datatype)  # type: ignore[arg-type]
++                dt = type_promotion(dt, value.datatype)
+             self.datatype = dt
+             if self.distinct:
+diff --git a/rdflib/plugins/sparql/evaluate.py b/rdflib/plugins/sparql/evaluate.py
+index 37c691e..8374d3d 100644
+--- a/rdflib/plugins/sparql/evaluate.py
++++ b/rdflib/plugins/sparql/evaluate.py
+@@ -506,7 +506,8 @@ def _yieldBindingsFromServiceCallResult(
+                 res_dict[Variable(var)] = URIRef(var_binding["value"])
+             elif var_type == "literal":
++                datatype = var_binding.get("datatype")
+                 res_dict[Variable(var)] = Literal(
+                     var_binding["value"],
+-                    datatype=var_binding.get("datatype"),
++                    datatype=URIRef(datatype) if datatype is not None else None,
+                     lang=var_binding.get("xml:lang"),
+                 )
 diff --git a/rdflib/plugins/sparql/operators.py b/rdflib/plugins/sparql/operators.py
 index d6d5e1a..3bb66f7 100644
 --- a/rdflib/plugins/sparql/operators.py
@@ -52,6 +180,33 @@ index d6d5e1a..3bb66f7 100644
 +        if "e" in str(x).lower():
              raise SPARQLError("Cannot interpret '%r' as decimal" % x)
          try:
+diff --git a/rdflib/plugins/sparql/parser.py b/rdflib/plugins/sparql/parser.py
+index 95091e0..dce7c61 100644
+--- a/rdflib/plugins/sparql/parser.py
++++ b/rdflib/plugins/sparql/parser.py
+@@ -49,5 +49,5 @@ def setLanguage(terms: tuple[Any, str | None]) -> rdflib.Literal:
+
+
+-def setDataType(terms: tuple[Any, str | None]) -> rdflib.Literal:
++def setDataType(terms: tuple[Any, rdflib.URIRef | None]) -> rdflib.Literal:
+     return rdflib.Literal(terms[0], datatype=terms[1])
+
+diff --git a/rdflib/plugins/sparql/results/jsonresults.py b/rdflib/plugins/sparql/results/jsonresults.py
+index a9a0122..cc1cf5a 100644
+--- a/rdflib/plugins/sparql/results/jsonresults.py
++++ b/rdflib/plugins/sparql/results/jsonresults.py
+@@ -141,5 +141,10 @@ def parseJsonTerm(d: dict[str, str]) -> Identifier:
+         return URIRef(d["value"])
+     elif t == "literal":
+-        return Literal(d["value"], datatype=d.get("datatype"), lang=d.get("xml:lang"))
++        datatype = d.get("datatype")
++        return Literal(
++            d["value"],
++            datatype=URIRef(datatype) if datatype is not None else None,
++            lang=d.get("xml:lang"),
++        )
+     elif t == "typed-literal":
+         return Literal(d["value"], datatype=URIRef(d["datatype"]))
 diff --git a/rdflib/plugins/sparql/sparql.py b/rdflib/plugins/sparql/sparql.py
 index a0c1e80..3b459af 100644
 --- a/rdflib/plugins/sparql/sparql.py
@@ -90,24 +245,44 @@ index a0c1e80..3b459af 100644
          """
          Apply BASE / PREFIXes to URIs
 diff --git a/rdflib/term.py b/rdflib/term.py
-index 26f6f8c..09d66b7 100644
+index 26f6f8c..3e47193 100644
 --- a/rdflib/term.py
 +++ b/rdflib/term.py
-@@ -668,4 +668,6 @@ class Literal(Identifier):
+@@ -664,8 +664,10 @@ class Literal(Identifier):
+         lexical_or_value: Any,
+         lang: str | None = None,
+-        datatype: str | None = None,
++        datatype: URIRef | None = None,
+         normalize: bool | None = None,
      ):
          """Create a new Literal instance."""
-+        if datatype is not None and not isinstance(datatype, str):
-+            raise TypeError("datatype must be an IRI or string")
++        if datatype is not None and not isinstance(datatype, URIRef):
++            raise TypeError("datatype must be an IRI")
          if lang == "":
              lang = None  # no empty lang-tags in RDF
-@@ -686,5 +688,5 @@ class Literal(Identifier):
+@@ -674,5 +676,5 @@ class Literal(Identifier):
 
-         if datatype is not None:
+         if lang is not None and datatype is not None:
+-            if URIRef(datatype) != _RDF_LANGSTRING:
++            if datatype != _RDF_LANGSTRING:
+                 raise TypeError(
+                     "A Literal with a language tag has the datatype rdf:langString, "
+@@ -685,7 +687,4 @@ class Literal(Identifier):
+             raise ValueError(f"'{str(lang)}' is not a valid language tag!")
+
+-        if datatype is not None:
 -            datatype = URIRef(str(datatype))
-+            datatype = URIRef(datatype)
-
+-
          value = None
-@@ -837,10 +839,5 @@ class Literal(Identifier):
+         ill_typed: bool | None = None
+@@ -824,5 +823,5 @@ class Literal(Identifier):
+     def __reduce__(
+         self,
+-    ) -> tuple[type[Literal], tuple[str, str | None, str | None]]:
++    ) -> tuple[type[Literal], tuple[str, str | None, URIRef | None]]:
+         # An implied datatype is left out, so a simple or language-tagged
+         # literal pickles as it did before every literal had a datatype, and
+@@ -837,10 +836,5 @@ class Literal(Identifier):
 
      def __setstate__(self, arg: tuple[Any, dict[str, Any]]) -> None:
 -        _, d = arg
@@ -119,7 +294,7 @@ index 26f6f8c..09d66b7 100644
 +        raise AttributeError("cannot restore state onto an initialized Literal")
 
      def __add__(self, val: Any) -> Literal:
-@@ -1821,5 +1818,4 @@ _surrogate_regex = compile("[\ud800-\udfff]")
+@@ -1821,5 +1815,4 @@ _surrogate_regex = compile("[\ud800-\udfff]")
 
 
 -
@@ -161,6 +336,24 @@ index e61d3b6..e7cba9d 100644
 +            assert isinstance(test.result, URIRef)
              res.parse(test.result, publicID=base)
 
+diff --git a/test/jsonld/test_falsy_values.py b/test/jsonld/test_falsy_values.py
+index 4949375..5cbd1cb 100644
+--- a/test/jsonld/test_falsy_values.py
++++ b/test/jsonld/test_falsy_values.py
+@@ -16,5 +16,5 @@ from typing import Any
+ import pytest
+
+-from rdflib import XSD, Dataset, Graph, Literal, Namespace
++from rdflib import XSD, Dataset, Graph, Literal, Namespace, URIRef
+ from rdflib.compare import isomorphic
+ from rdflib.term import Node
+@@ -79,5 +79,5 @@ def test_a_falsy_value_beside_another_value_round_trips(
+ )
+ def test_a_falsy_value_under_a_typed_term_round_trips(
+-    datatype: str, falsy: str, other: str
++    datatype: URIRef, falsy: str, other: str
+ ) -> None:
+     """Under a typed term the value is the literal itself, falsy as well."""
 diff --git a/test/test_extras/test_infixowl/test_individual.py b/test/test_extras/test_infixowl/test_individual.py
 index acecabb..cb86b95 100644
 --- a/test/test_extras/test_infixowl/test_individual.py
@@ -225,18 +418,53 @@ index 2ade8be..46bf350 100644
          assert int(str(l), 16) == i
 
 diff --git a/test/test_literal/test_literal.py b/test/test_literal/test_literal.py
-index c76bb91..689631a 100644
+index c76bb91..0d7006c 100644
 --- a/test/test_literal/test_literal.py
 +++ b/test/test_literal/test_literal.py
-@@ -766,6 +766,6 @@ def test_datatype_gets_auto_uri_ref_conversion() -> None:
-     assert isinstance(x.datatype, URIRef)
+@@ -760,12 +760,10 @@ def test_from_other_literal() -> None:
 
+
+-def test_datatype_gets_auto_uri_ref_conversion() -> None:
+-    # drewp disapproves of this behavior, but it should be
+-    # represented in the tests
+-    x = Literal("foo", datatype="http://example.com/")
+-    assert isinstance(x.datatype, URIRef)
+-
 -    x = Literal("foo", datatype=Literal("pennies"))
 -    assert x.datatype == URIRef("pennies")
-+    with pytest.raises(TypeError, match="datatype must be an IRI or string"):
-+        Literal("foo", datatype=Literal("pennies"))  # type: ignore[arg-type]
++def test_explicit_datatype_requires_an_iri_term() -> None:
++    iri = URIRef("https://example.org/datatypes/unit")
++    assert Literal("10", datatype=iri).datatype == iri
++    for invalid in (str(iri), rdflib.BNode(), rdflib.Variable("t"), Literal(str(iri))):
++        with pytest.raises(TypeError, match="datatype must be an IRI"):
++            Literal("10", datatype=invalid)  # type: ignore[arg-type]
 
 
+@@ -1010,6 +1008,6 @@ class _UnknownType:
+         ),
+         (
+-            lambda: Literal("foo", None, ""),
+-            LiteralChecker(None, None, URIRef(""), None, "foo"),
++            lambda: Literal("foo", None, ""),  # type: ignore[arg-type]
++            TypeError,
+         ),
+         (
+@@ -1030,6 +1028,13 @@ class _UnknownType:
+         ),
+         (
+-            lambda: Literal(Literal("1", None, "")),
+-            [LiteralChecker(None, None, URIRef(""), None, "1"), Literal("1", None, "")],
++            lambda: Literal(
++                Literal("1", None, URIRef("https://example.org/datatypes/unit"))
++            ),
++            [
++                LiteralChecker(
++                    None, None, URIRef("https://example.org/datatypes/unit"), None, "1"
++                ),
++                Literal("1", None, URIRef("https://example.org/datatypes/unit")),
++            ],
+         ),
+         (lambda: Literal(Literal("1")), Literal("1")),
 diff --git a/test/test_literal/test_literal_datatype.py b/test/test_literal/test_literal_datatype.py
 index e401162..d008aaf 100644
 --- a/test/test_literal/test_literal_datatype.py
