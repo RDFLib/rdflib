@@ -109,6 +109,7 @@ from datetime import datetime
 from hashlib import sha256
 from typing import (
     TYPE_CHECKING,
+    Any,
     Optional,
     Union,
 )
@@ -213,7 +214,7 @@ class IsomorphicGraph(ConjunctiveGraph):
 HashFunc = Callable[[str], int]
 ColorItem = tuple[Union[int, str], URIRef, Union[int, str]]
 ColorItemTuple = tuple[ColorItem, ...]
-HashCache = Optional[dict[ColorItemTuple, str]]
+HashCache = Optional[dict[Any, Any]]
 Stats = dict[str, Union[int, str]]
 
 
@@ -222,16 +223,54 @@ class Color:
         self,
         nodes: list[IdentifiedNode],
         hashfunc: HashFunc,
-        color: ColorItemTuple = (),
-        hash_cache: HashCache = None,
+        color: ColorItemTuple | Node = (),
+        hash_cache: dict[Any, int] | None = None,
+        hash_value: int | None = None,
+        hash_str: str | None = None,
+        is_bnode: bool = True,
     ):
         if hash_cache is None:
             hash_cache = {}
-        self._hash_cache = hash_cache
+        self._hash_cache: dict[Any, int] = hash_cache
         self.color = color
         self.nodes = nodes
         self.hashfunc = hashfunc
-        self._hash_color = None
+        self._is_bnode = is_bnode
+        if hash_str is not None and hash_value is not None:
+            self._hash_value = hash_value
+            self._hash_str = hash_str
+        elif isinstance(color, Node):
+            self._hash_value = 0
+            self._hash_str = color.n3()
+            self._is_bnode = False
+        elif color == ():
+            self._hash_value = 0
+            self._hash_str = "0"
+        else:
+            val = self._compute_tuple_hash(color)
+            self._hash_value = val
+            self._hash_str = "%x" % val
+
+    def _compute_tuple_hash(self, color: ColorItemTuple) -> int:
+        value = 0
+        for triple in color:
+            value += self._item_hash(triple)
+        return value
+
+    def _item_hash(self, item: Any) -> int:
+        key = ("item", item)
+        cached = self._hash_cache.get(key)
+        if cached is not None:
+            return cached
+        if isinstance(item, Node):
+            s = item.n3()
+        elif isinstance(item, tuple):
+            s = " ".join(x.n3() if isinstance(x, Node) else str(x) for x in item)
+        else:
+            s = str(item)
+        val = self.hashfunc(s)
+        self._hash_cache[key] = val
+        return val
 
     def __str__(self):
         nodes, color = self.key()
@@ -242,51 +281,23 @@ class Color:
 
     def hash_color(self, color: tuple[ColorItem, ...] | None = None) -> str:
         if color is None:
-            color = self.color
-        if color in self._hash_cache:
-            return self._hash_cache[color]
-
-        def stringify(x):
-            if isinstance(x, Node):
-                return x.n3()
-            else:
-                return str(x)
-
+            return self._hash_str
         if isinstance(color, Node):
-            return stringify(color)
-        value = 0
-        for triple in color:
-            value += self.hashfunc(" ".join([stringify(x) for x in triple]))
-        val: str = "%x" % value
-        self._hash_cache[color] = val
-        return val
-
-    def distinguish(self, W: Color, graph: Graph):  # noqa: N803
-        colors: dict[str, Color] = {}
-        for n in self.nodes:
-            new_color: tuple[ColorItem, ...] = list(self.color)  # type: ignore[assignment]
-            for node in W.nodes:
-                new_color += [  # type: ignore[operator]
-                    (1, p, W.hash_color()) for s, p, o in graph.triples((n, None, node))
-                ]
-                new_color += [  # type: ignore[operator]
-                    (W.hash_color(), p, 3) for s, p, o in graph.triples((node, None, n))
-                ]
-            new_color = tuple(new_color)
-            new_hash_color = self.hash_color(new_color)
-
-            if new_hash_color not in colors:
-                c = Color([], self.hashfunc, new_color, hash_cache=self._hash_cache)
-                colors[new_hash_color] = c
-            colors[new_hash_color].nodes.append(n)
-        return colors.values()
+            return color.n3()
+        return "%x" % self._compute_tuple_hash(color)
 
     def discrete(self):
         return len(self.nodes) == 1
 
     def copy(self):
         return Color(
-            self.nodes[:], self.hashfunc, self.color, hash_cache=self._hash_cache
+            self.nodes[:],
+            self.hashfunc,
+            self.color,
+            hash_cache=self._hash_cache,
+            hash_value=self._hash_value,
+            hash_str=self._hash_str,
+            is_bnode=self._is_bnode,
         )
 
 
@@ -302,11 +313,27 @@ class _TripleCanonicalizer:
             h.update(str(s).encode("utf8"))
             return int(h.hexdigest(), 16)
 
-        self._hash_cache: HashCache = {}
+        self._hash_cache: dict[Any, int] = {}
         self.hashfunc = _hashfunc
+        self._nbr_to_bnodes: dict[Node, list[tuple[BNode, bool, Node]]] = defaultdict(
+            list
+        )
 
     def _discrete(self, coloring: list[Color]) -> bool:
         return len([c for c in coloring if not c.discrete()]) == 0
+
+    def _triple_hash(self, is_out: bool, p: Node, neighbor_hash: str) -> int:
+        key = (is_out, p, neighbor_hash)
+        cached = self._hash_cache.get(key)
+        if cached is not None:
+            return cached
+        if is_out:
+            s = f"1 {p.n3()} {neighbor_hash}"
+        else:
+            s = f"{neighbor_hash} {p.n3()} 3"
+        val = self.hashfunc(s)
+        self._hash_cache[key] = val
+        return val
 
     def _initial_color(self) -> list[Color]:
         """Finds an initial color for the graph.
@@ -317,68 +344,157 @@ class _TripleCanonicalizer:
         and b) do not factor into the color of any blank node.
         """
         bnodes: set[BNode] = set()
-        others = set()
-        self._neighbors = defaultdict(set)
+        others: set[Node] = set()
+        self._nbr_to_bnodes = defaultdict(list)
         for s, p, o in self.graph:
-            nodes = set([s, p, o])
-            b = set([x for x in nodes if isinstance(x, BNode)])
-            if len(b) > 0:
-                others |= nodes - b
-                bnodes |= b
-                if isinstance(s, BNode):
-                    self._neighbors[s].add(o)
-                if isinstance(o, BNode):
-                    self._neighbors[o].add(s)
-                if isinstance(p, BNode):
-                    self._neighbors[p].add(s)
-                    self._neighbors[p].add(p)
+            s_is_b = isinstance(s, BNode)
+            p_is_b = isinstance(p, BNode)
+            o_is_b = isinstance(o, BNode)
+            if s_is_b or p_is_b or o_is_b:
+                if not s_is_b:
+                    others.add(s)
+                else:
+                    bnodes.add(s)  # type: ignore[arg-type]
+                    self._nbr_to_bnodes[o].append((s, True, p))  # type: ignore[arg-type]
+                if not p_is_b:
+                    others.add(p)
+                else:
+                    bnodes.add(p)  # type: ignore[arg-type]
+                if not o_is_b:
+                    others.add(o)
+                else:
+                    bnodes.add(o)  # type: ignore[arg-type]
+                    self._nbr_to_bnodes[s].append((o, False, p))  # type: ignore[arg-type]
+
         if len(bnodes) > 0:
-            return [Color(list(bnodes), self.hashfunc, hash_cache=self._hash_cache)] + [
+            return [
+                Color(
+                    list(bnodes),
+                    self.hashfunc,
+                    hash_cache=self._hash_cache,
+                    is_bnode=True,
+                )
+            ] + [
                 # type error: List item 0 has incompatible type "Union[IdentifiedNode, Literal]"; expected "IdentifiedNode"
-                # type error: Argument 3 to "Color" has incompatible type "Union[IdentifiedNode, Literal]"; expected "tuple[tuple[Union[int, str], URIRef, Union[int, str]], ...]"
-                Color([x], self.hashfunc, x, hash_cache=self._hash_cache)  # type: ignore[list-item, arg-type]
+                Color(
+                    [x],  # type: ignore[list-item]
+                    self.hashfunc,
+                    x,
+                    hash_cache=self._hash_cache,
+                    is_bnode=False,
+                )
                 for x in others
             ]
         else:
             return []
 
-    def _individuate(self, color, individual):
-        new_color = list(color.color)
-        new_color.append((len(color.nodes),))
+    def _individuate(self, color: Color, individual: IdentifiedNode) -> Color:
+        marker_str = str(len(color.nodes))
+        marker_key = ("indiv", marker_str)
+        marker_hash = self._hash_cache.get(marker_key)
+        if marker_hash is None:
+            marker_hash = self.hashfunc(marker_str)
+            self._hash_cache[marker_key] = marker_hash
 
         color.nodes.remove(individual)
-        c = Color(
-            [individual], self.hashfunc, tuple(new_color), hash_cache=self._hash_cache
+        new_val = color._hash_value + marker_hash
+        return Color(
+            [individual],
+            self.hashfunc,
+            hash_cache=self._hash_cache,
+            hash_value=new_val,
+            hash_str="%x" % new_val,
+            is_bnode=True,
         )
-        return c
 
-    def _get_candidates(self, coloring: list[Color]) -> Iterator[tuple[Node, Color]]:
+    def _get_candidates(
+        self, coloring: list[Color]
+    ) -> Iterator[tuple[IdentifiedNode, Color]]:
         for c in [c for c in coloring if not c.discrete()]:
             for node in c.nodes:
                 yield node, c
 
-    def _refine(self, coloring: list[Color], sequence: list[Color]) -> list[Color]:
+    def _run_worklist(
+        self, coloring: list[Color], sequence: list[Color]
+    ) -> list[Color]:
         sequence = sorted(sequence, key=lambda x: x.key(), reverse=True)
-        coloring = coloring[:]
-        while len(sequence) > 0 and not self._discrete(coloring):
+        in_sequence: set[Color] = set(sequence)
+        node_to_color: dict[BNode, Color] = {}
+        for c in coloring:
+            if c._is_bnode:
+                for n in c.nodes:
+                    if isinstance(n, BNode):
+                        node_to_color[n] = c
+
+        while len(sequence) > 0:
             W = sequence.pop()  # noqa: N806
-            for c in coloring[:]:
-                if len(c.nodes) > 1 or isinstance(c.nodes[0], BNode):
-                    colors = sorted(
-                        c.distinguish(W, self.graph),
-                        key=lambda x: x.key(),
-                        reverse=True,
-                    )
-                    coloring.remove(c)
-                    coloring.extend(colors)
-                    try:
-                        si = sequence.index(c)
-                        sequence = sequence[:si] + colors + sequence[si + 1 :]
-                    except ValueError:
-                        sequence = colors[1:] + sequence
+            in_sequence.discard(W)
+            w_hash = W.hash_color()
+            deltas: dict[BNode, int] = defaultdict(int)
+            for w_node in W.nodes:
+                for b_node, is_out, p in self._nbr_to_bnodes.get(w_node, ()):
+                    if b_node in node_to_color:
+                        deltas[b_node] += self._triple_hash(is_out, p, w_hash)
+            if not deltas:
+                continue
+
+            affected_set: set[Color] = {node_to_color[b_node] for b_node in deltas}
+            affected_colors = [c for c in coloring if c in affected_set]
+
+            for c in affected_colors:
+                groups: dict[str, Color] = {}
+                for n in c.nodes:
+                    d = deltas.get(n, 0) if isinstance(n, BNode) else 0
+                    if d == 0:
+                        new_val = c._hash_value
+                        new_hash = c._hash_str
+                    else:
+                        new_val = c._hash_value + d
+                        new_hash = "%x" % new_val
+                    sub = groups.get(new_hash)
+                    if sub is None:
+                        sub = Color(
+                            [],
+                            self.hashfunc,
+                            hash_cache=self._hash_cache,
+                            hash_value=new_val,
+                            hash_str=new_hash,
+                            is_bnode=True,
+                        )
+                        groups[new_hash] = sub
+                    sub.nodes.append(n)
+                    if isinstance(n, BNode):
+                        node_to_color[n] = sub
+                colors = sorted(
+                    groups.values(),
+                    key=lambda x: (
+                        1 if x._hash_value == 0 else 0,
+                        len(x.nodes),
+                        x.hash_color(),
+                    ),
+                    reverse=True,
+                )
+                coloring.remove(c)
+                coloring.extend(colors)
+                if c in in_sequence:
+                    si = sequence.index(c)
+                    in_sequence.remove(c)
+                    sequence[si : si + 1] = colors
+                    in_sequence.update(colors)
+                elif len(colors) > 1:
+                    sequence = colors + sequence
+                    in_sequence.update(colors)
+        return coloring
+
+    def _refine(self, coloring: list[Color], sequence: list[Color]) -> list[Color]:
+        if not coloring:
+            return []
+
+        refined = self._run_worklist(coloring[:], sequence)
+
         combined_colors: list[Color] = []
-        combined_color_map: dict[str, Color] = dict()
-        for color in coloring:
+        combined_color_map: dict[str, Color] = {}
+        for color in refined:
             color_hash = color.hash_color()
             # This is a hash collision, and be combined into a single color for individuation.
             if color_hash in combined_color_map:
@@ -414,12 +530,13 @@ class _TripleCanonicalizer:
     ) -> dict[Node, set[Node]]:
         if not groupings:
             groupings = defaultdict(set)
-        for group in zip(*colorings):
+        sorted_colorings = [sorted(col, key=lambda x: x.key()) for col in colorings]
+        for group in zip(*sorted_colorings):
             g = set([c.nodes[0] for c in group])
-            for n in group:
-                g |= groupings[n]
-            for n in g:
-                groupings[n] = g
+            for node in list(g):
+                g |= groupings[node]
+            for node in g:
+                groupings[node] = g
         return groupings
 
     @_call_count("individuations")
@@ -453,22 +570,18 @@ class _TripleCanonicalizer:
                 coloring_copy.append(c_copy)
                 if c == color:
                     color_copy = c_copy
+            assert color_copy is not None
             new_color = self._individuate(color_copy, candidate)
             coloring_copy.append(new_color)
             refined_coloring = self._refine(coloring_copy, [new_color])
-            color_score = tuple([c.key() for c in refined_coloring])
-            experimental = self._experimental_path(coloring_copy)
+            color_score = tuple(sorted(c.key() for c in refined_coloring))
+            experimental = self._experimental_path(refined_coloring)
             experimental_score = set([c.key() for c in experimental])
-            if last_coloring:
-                # type error: Statement is unreachable
-                generator = self._create_generator(
-                    [last_coloring, experimental], generator
-                )
-            last_coloring = experimental
             if best_score is None or best_score < color_score:
                 best = [refined_coloring]
                 best_score = color_score
                 best_experimental_score = experimental_score
+                last_coloring = experimental
             elif best_score > color_score:
                 # prune this branch.
                 if stats is not None and isinstance(stats["prunings"], int):
@@ -476,6 +589,11 @@ class _TripleCanonicalizer:
             elif experimental_score != best_experimental_score:
                 best.append(refined_coloring)
             else:
+                if last_coloring is not None:
+                    generator = self._create_generator(
+                        [last_coloring, experimental], generator
+                    )
+                last_coloring = experimental
                 # prune this branch.
                 if stats is not None and isinstance(stats["prunings"], int):
                     stats["prunings"] += 1
@@ -486,7 +604,7 @@ class _TripleCanonicalizer:
             for coloring in best:
                 d = [depth[0]]
                 new_color = self._traces(coloring, stats=stats, depth=d)
-                color_score = tuple([c.key() for c in refined_coloring])
+                color_score = tuple(sorted(c.key() for c in new_color))
                 if best_score is None or color_score > best_score:
                     discrete = [new_color]
                     best_score = color_score
