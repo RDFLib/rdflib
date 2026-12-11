@@ -46,7 +46,9 @@ and the selected [SPARQL language version](20261207-version-support.md).
 - Make all four term kinds immutable. Equality and hashing must remain
   stable after construction, including through every nested triple term.
   Changing a component creates a new term. Keep mutable Python conversion
-  results separate from the identity of the term.
+  results separate from the identity of the term. Pickle reconstruction
+  creates a term. Applying `__setstate__()` to an initialized term must
+  never overwrite its identity fields.
 - Preserve the decoded lexical form of text input by default. Preserve
   signs and leading zeros in numeric tokens. Escapes in a file need not
   survive verbatim. A Python value such as an integer has no input spelling,
@@ -279,6 +281,14 @@ string is meaningful only within its identity scope. Query variables,
 graphs and sequences are outside this contract.
 
 ### Literal access and conversion
+
+An explicitly supplied `datatype=` must be an IRI term. For example,
+write `Literal("42", datatype=XSD.integer)` or use
+`IRI("https://example.org/datatypes/unit")` for a custom datatype.
+Passing a plain Python string, literal, blank node or variable raises
+`TypeError`. Omitting the argument allows the constructor to infer the
+datatype. Syntax readers resolve datatype spellings to IRIs before
+calling the constructor. [RDF 1.2 Concepts §3.4](https://www.w3.org/TR/rdf12-concepts/#section-Graph-Literal).
 
 Expose the decoded lexical form as a read-only `lexical_form` and
 preserve `str(literal)`. Use `to_python()` for interpretation. See

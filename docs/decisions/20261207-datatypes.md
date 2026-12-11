@@ -36,8 +36,8 @@ assert a.to_python() == b.to_python() == 2
 
 Validate RDF structure independently of datatype interpretation. For
 example, a directional language string requires both a language tag
-and a direction. A malformed RDF term fails construction. A legal RDF
-literal with an invalid datatype spelling survives intact. Follow
+and a direction. A malformed RDF term fails construction. The caller supplies an IRI term for an explicit datatype. A lexical
+form outside that datatype's lexical space survives intact. Follow
 [RDF Concepts §3.4](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/).
 
 | Datatype interpretation | `ill_typed` | Proposed `to_python()` |
