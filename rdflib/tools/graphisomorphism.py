@@ -63,6 +63,9 @@ class IsomorphicTestableGraph(Graph):
         """Negative graph isomorphism testing."""
         return not self.__eq__(G)
 
+    def __hash__(self):
+        return self.internal_hash()
+
 
 def main():
     import sys
@@ -95,18 +98,16 @@ def main():
     if options.stdin:
         graph = IsomorphicTestableGraph().parse(sys.stdin, format=options.inputFormat)
         graphs.append(graph)
-        graph2FName[graph] = "(STDIN)"
+        graph2FName[graph.identifier] = "(STDIN)"
     for fn in args:
         graph = IsomorphicTestableGraph().parse(fn, format=options.inputFormat)
         graphs.append(graph)
-        graph2FName[graph] = fn
-    checked = set()
+        graph2FName[graph.identifier] = fn
     for graph1, graph2 in combinations(graphs, 2):
-        if (graph1, graph2) not in checked and (graph2, graph1) not in checked:
-            assert graph1 == graph2, "%s != %s" % (
-                graph2FName[graph1],
-                graph2FName[graph2],
-            )
+        assert graph1 == graph2, "%s != %s" % (
+            graph2FName[graph1.identifier],
+            graph2FName[graph2.identifier],
+        )
 
 
 if __name__ == "__main__":
