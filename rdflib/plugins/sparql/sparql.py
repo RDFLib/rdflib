@@ -3,6 +3,7 @@ from __future__ import annotations
 import collections
 import datetime
 import itertools
+import re
 import typing as t
 from collections.abc import Container, Generator, Iterable, Mapping, MutableMapping
 from typing import (
@@ -15,6 +16,7 @@ from typing import (
 import rdflib.plugins.sparql
 from rdflib.graph import ConjunctiveGraph, Dataset, Graph
 from rdflib.namespace import NamespaceManager
+from rdflib.plugins.parsers.notation3 import join as _join_iri
 from rdflib.plugins.sparql.parserutils import CompValue
 from rdflib.term import BNode, Identifier, Literal, Node, URIRef, Variable
 
@@ -23,6 +25,7 @@ if TYPE_CHECKING:
 
 
 _AnyT = TypeVar("_AnyT")
+_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 class SPARQLError(Exception):
@@ -465,7 +468,12 @@ class Prologue:
                     lang=iri.lang,
                     datatype=self.absolutize(iri.datatype),  # type: ignore[arg-type]
                 )
-        elif isinstance(iri, URIRef) and not ":" in iri:  # noqa: E713
+        elif isinstance(iri, URIRef) and not _SCHEME_RE.match(iri):
+            if self.base is not None and _SCHEME_RE.match(self.base):
+                try:
+                    return URIRef(_join_iri(str(self.base), str(iri)))
+                except ValueError:
+                    pass
             return URIRef(iri, base=self.base)
 
         return iri
