@@ -1,8 +1,8 @@
 # The RDF term model in RDFLib 8
 
 !!! note "Status"
-    Proposed on 7 December 2026. Concrete subclassing, the compatibility
-    classes and string inheritance remain open for review.
+    Proposed on 7 December 2026. The v8 design decisions below have
+    prototype evidence and release checks for the integrated implementation.
 
 ## Context
 
@@ -127,8 +127,9 @@ query engine or persistent store.
 
 Retain `Node`, `Identifier` and `IdentifiedNode` as runtime classes in v8
 at their existing import locations. Preserve the membership of existing
-types. Use the position aliases above for new standard RDF APIs. A caller
-can migrate an annotation as soon as its intended meaning is known.
+types, including `isinstance(literal, Identifier)`. Use `RDFTerm` for
+generic RDF terms and position aliases such as `Subject`, `Object` and
+`GraphName` in new signatures.
 
 | Existing check | What it admits today | Guidance for new code |
 |---|---|---|
@@ -141,9 +142,7 @@ Keep it outside `Identifier` and `IdentifiedNode`. An extension of a legacy
 base alone gives no right to occupy an RDF position. Validate concrete
 kinds at runtime, including on bulk writes. Preserve separate checks for
 N3 formulas and generalized RDF. The existing inheritance tree can evolve
-internally. In particular, retaining `Identifier` membership for a
-non-string literal would end the assumption that every identifier is a
-Python string.
+internally. Use `str(literal)` when a caller needs the lexical text.
 
 The library inventory found 43 direct `isinstance` checks across 13 files.
 [pySHACL](https://github.com/RDFLib/pySHACL/blob/df57bd4390bd397811d7c2d3b7cf0e49cd21c189/pyshacl/shape.py#L637-L648)
@@ -157,8 +156,9 @@ its own merits before any deprecation.
 
 ### Extending concrete terms
 
-**Preferred option for review.** Make the four concrete RDF term classes
-final in v8. Use static declarations and a runtime subclass guard.
+Make `IRI`, `BlankNode`, `Literal` and `TripleTerm` final in v8.
+Declare each class final for type checkers and reject subclass creation
+at runtime, including through the deprecated aliases.
 [Python's final decorator](https://docs.python.org/3/library/typing.html#typing.final)
 alone leaves runtime subclassing possible. Factories can validate and
 construct terms. Wrappers can carry clients, provenance or display rules.
@@ -186,8 +186,8 @@ deprecated `URIRef` or `BNode` aliases. For example,
 attaches a client to an IRI. A wrapper requires callers to select the
 IRI when constructing a triple. Move the in-tree skolem helpers to IRI
 operations and the RDF/XML bag counter to parser state before enforcement.
-Publish examples and exercise consumer migrations in a prerelease. The
-timing of enforcement remains open if those migrations cannot ship in v8.
+Publish wrapper and factory examples and exercise known consumer
+migrations against a v8 prerelease with the subclass guard enabled.
 
 The strongest alternative permits subclasses with inherited identity,
 compares by RDF kind and converts to built-ins at every graph, query and
@@ -266,14 +266,14 @@ processing a heterogeneous result can request a Python representation
 without branching on each term. Preserve `toPython()` on existing term
 classes with a deprecation warning throughout v8 and remove it in v9.
 
-| Term | Proposed result |
+| Term | Result of `to_python()` |
 |---|---|
 | `IRI` | The IRI string, without angle brackets |
 | `BlankNode` | The identifier string, without a syntax prefix |
 | `Literal` | The [interpreted value](20261207-datatypes.md) where available, otherwise the literal |
 | `TripleTerm` | The immutable term itself, preserving nested RDF kinds and identity |
 
-Returning the term itself for a triple term is a proposal for review.
+For a triple term, `term.to_python() is term`.
 Recursively converting components to strings would conflate IRIs, blank
 nodes and literal text. Conversion can lose information. Use the original
 terms for comparisons, graph keys and RDF interchange. A blank node's
@@ -312,14 +312,14 @@ short names already identify the two fields unambiguously on a literal.
 Use the full [Concepts §3.4](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/)
 terms in documentation. No additional aliases are needed for these fields.
 
-## Open decision on string inheritance
+## String inheritance in v8
 
-**Preferred option for review.** Remove string inheritance from
-`Literal` and retain it for `IRI` and `BlankNode`. A literal combines
+Remove `str` inheritance from `Literal` in v8. Keep `IRI` and
+`BlankNode` as `str` subclasses. A literal combines
 text with metadata that an ordinary string API can silently discard.
 Use `str(literal)` for the lexical form, `literal.to_python()` for the
 interpreted value and `term.n3()` for RDF syntax. The [integration experiment](#compatibility-with-the-existing-hierarchy)
-below tests this option.
+below records the compatibility results.
 Review the string behaviour of `Variable` separately.
 
 | Option | Benefit | Cost |
@@ -328,16 +328,15 @@ Review the string behaviour of `Variable` separately.
 | Keep the existing string subclasses and add a separate triple term | Preserves established Python integrations. All the identity rules above remain achievable. | String operations can discard term kind and metadata. Generic code cannot assume all RDF terms are strings once triple terms exist. |
 | Change only literals | Protects language, direction and datatype while preserving common IRI workflows. | Blank nodes and IRIs still collapse to text in generic encoders. Callers have to learn different conversion rules. |
 
-The migration is wider than replacing a few method calls. For example,
-`re.search(pattern, iri)` becomes `re.search(pattern, str(iri))`.
+When matching a literal’s text with a regular expression, use
+`re.search(pattern, str(literal))`.
 `",".join(terms)` becomes `",".join(map(str, terms))` when plain text is
 intended. To preserve RDF values in JSON, use structured records with
 explicit term kinds. Automatic string conversion would recreate the loss.
 
 ### What interning changes
 
-**Provisional recommendation.** Retain the string representation for IRIs
-for now. Evaluate a bounded cache of complete, resolved IRIs scoped to one
+Evaluate a bounded cache of complete, resolved IRIs scoped to one
 parse. Make term identity independent of cache hits and eviction.
 
 The [earlier hashing experiment](https://github.com/RDFLib/rdflib/issues/2866#issuecomment-2277194897)
@@ -371,9 +370,7 @@ across all producers.
 
 ### Literal and blank node results
 
-**Provisional recommendation.** Retain string inheritance for
-`BlankNode` in v8. Advance a non-string `Literal` to downstream compatibility testing.
-Its main advantage is making accidental loss of metadata visible. The
+A non-string `Literal` makes accidental loss of metadata visible. The
 JSON example above raises `TypeError` with the wrapper. Callers still need
 an explicit encoding for RDF terms.
 
@@ -429,16 +426,16 @@ Three callers expected character iteration, implicit IRI construction
 or explicit-base integer parsing. Two tests restored state into an
 already constructed literal. The prototype retained lexical `int()` and
 `float()` conversions. Library type checking passed, with 13 errors in
-tests and an example. The partial alternative wrapping all three terms
-still had collection errors and 234 library type errors. Its migration
-cost remains an open question.
+tests and an example. The follow-up at `e49e5ac7` resolved all five
+test failures and all 13 typing errors. The partial alternative wrapping
+all three terms had collection errors and 234 library type errors.
 
 With read-only slots, a million distinct French labels used 146.1 MiB
 against 207.9 MiB for the current class. Construction took 1.66 seconds
 against 1.44 seconds. Hashing took 220 ms against 229 ms. These are
 medians of three fresh CPython 3.14.0 processes on the same list workload.
 
-The Oxrdflib migration cost is acceptable for the proposed non-string
+The Oxrdflib migration cost is acceptable for the non-string
 `Literal` in v8. Oxrdflib 0.5.0 already passes the language and datatype
 separately. Its two literal converters need to pass `str(term)` as the
 lexical text, one when writing or binding a term and one when matching
@@ -501,10 +498,25 @@ pickle and an actual reopened [Store](20261206-store-interface.md).
 Verify that equal terms have the same persistent key even when the language
 tag casing differs. Test older Python archives separately from RDF dumps.
 
-Before accepting the inheritance change, resolve the remaining tests and
-type errors, and exercise nested directional terms through parsers and SPARQL.
-Check downstream migrations and the remaining [store upgrade cases](20261207-term-persistence.md#evidence-and-alternatives).
-Compare peak memory, construction and lookup on the same large graph.
-Publish the source changes required of users and plugin authors.
-If the migration cost outweighs the safety benefit for v8, retain the
-string subclasses and ship the lexical and structural changes independently.
+**Completed in the non-string Literal prototype.** On CPython 3.14.0,
+the five corrected tests brought the comparable offline suite back to
+9,170 passes. The tests cover InfixOWL label and ontology handling,
+explicit-base integer parsing, and attempted state changes on initialized
+plain and language-tagged literals. All 559 configured files passed mypy
+after resolving the 13 typing errors. The reproduction steps are in
+`prototypes/term_interning/hierarchy/release-checks.md` at `e49e5ac7`
+on `edmond/prototype-term-interning`.
+
+**Checks for the integrated v8 release**
+
+- Confirm static and runtime rejection of subclasses of each concrete
+  term, including through `URIRef` and `BNode`. Exercise the wrapper
+  and factory migrations in a downstream prerelease.
+- Check the existing runtime base-class relationships, string inheritance
+  for `IRI` and `BlankNode`, and a non-string `Literal` with exact lexical
+  text. Verify that `TripleTerm.to_python()` returns the same object,
+  including when it contains another triple term.
+- Exercise nested triple terms containing directional literals through
+  parsers and SPARQL. Run the [store migration checks](20261206-store-interface.md#v7-dump-and-reload).
+- Compare peak memory, construction and lookup on the same large graph.
+  Publish the source changes required of users and plugin authors.
