@@ -1,0 +1,94 @@
+--- a/rdflib/store.py
++++ b/rdflib/store.py
+@@ -170,13 +170,22 @@
+     def node_pickler(self) -> NodePickler:
+         if self.__node_pickler is None:
+             from rdflib.graph import Graph, QuotedGraph
+-            from rdflib.term import BNode, Literal, URIRef, Variable
++            from rdflib.term import (
++                BNode,
++                Literal,
++                URIRef,
++                Variable,
++                _restore_literal_v1,
++            )
+ 
+             self.__node_pickler = np = NodePickler()
+             np.register(self, "S")
+             np.register(URIRef, "U")
+             np.register(BNode, "B")
++            # Both reducers write the existing L tag. Register its reader last
++            # so opening a v7 record reconstructs the exact stored spelling.
+             np.register(Literal, "L")
++            np.register(_restore_literal_v1, "L")
+             np.register(Graph, "G")
+             np.register(QuotedGraph, "Q")
+             np.register(Variable, "V")
+--- a/rdflib/term.py
++++ b/rdflib/term.py
+@@ -667,6 +667,18 @@
+         normalize: bool | None = None,
+     ):
+         """Create a new Literal instance."""
++        return cls._create(lexical_or_value, lang, datatype, normalize)
++
++    @classmethod
++    def _create(
++        cls,
++        lexical_or_value: Any,
++        lang: str | None,
++        datatype: URIRef | None,
++        normalize: bool | None,
++        *,
++        stored: bool = False,
++    ):
+         if datatype is not None and not isinstance(datatype, URIRef):
+             raise TypeError("datatype must be an IRI")
+         if lang == "":
+@@ -733,10 +745,10 @@
+         if isinstance(lexical_or_value, bytes):
+             lexical_or_value = lexical_or_value.decode("utf-8")
+ 
+-        if datatype in (_XSD_NORMALISED_STRING, _XSD_TOKEN):
++        if not stored and datatype in (_XSD_NORMALISED_STRING, _XSD_TOKEN):
+             lexical_or_value = _normalise_XSD_STRING(lexical_or_value)
+ 
+-        if datatype in (_XSD_TOKEN,):
++        if not stored and datatype == _XSD_TOKEN:
+             lexical_or_value = _strip_and_collapse_whitespace(lexical_or_value)
+ 
+         # Every RDF 1.1 literal has a datatype (RDF 1.1 Concepts, section 3.3):
+@@ -822,14 +834,11 @@
+ 
+     def __reduce__(
+         self,
+-    ) -> tuple[type[Literal], tuple[str, str | None, URIRef | None]]:
+-        # An implied datatype is left out, so a simple or language-tagged
+-        # literal pickles as it did before every literal had a datatype, and
+-        # stores that key terms by their pickle find it under the same key.
+-        return (
+-            Literal,
+-            (str(self), self.language, self._written_datatype),
+-        )
++    ) -> tuple[Callable[..., Literal], tuple[str, str | None, URIRef | None]]:
++        datatype = self._written_datatype
++        # Plain and language-tagged terms retain their v7 pickle spelling.
++        restore = Literal if datatype is None else _restore_literal_v1
++        return restore, (str(self), self.language, datatype)
+ 
+     def __getstate__(self) -> tuple[None, dict[str, str | None]]:
+         return (None, dict(language=self.language, datatype=self._written_datatype))
+@@ -1814,6 +1823,13 @@
+ _surrogate_regex = compile("[\ud800-\udfff]")
+ 
+ 
++def _restore_literal_v1(
++    text: str, lang: str | None, datatype: URIRef | None
++) -> Literal:
++    """Build a fresh term from its recorded spelling, including noncanonical forms."""
++    return Literal._create(text, lang, datatype, normalize=False, stored=True)
++
++
+ def _escape_surrogates(value: str) -> str:
+     """Escape surrogate code points as \\uXXXX, since they cannot be encoded as UTF-8."""
+     if value.isascii():
