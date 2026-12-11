@@ -13,6 +13,7 @@ from io import BufferedIOBase
 from itertools import chain
 from typing import IO, Any, BinaryIO, TextIO, cast
 
+from rdflib import plugin
 from rdflib.graph import (
     DATASET_DEFAULT_GRAPH_ID,
     Dataset,
@@ -20,7 +21,7 @@ from rdflib.graph import (
     _ContextType,
     _TripleType,
 )
-from rdflib.parser import InputSource, create_input_source
+from rdflib.parser import InputSource, Parser, create_input_source
 from rdflib.plugins.stores.memory import Memory
 from rdflib.term import Identifier
 
@@ -90,7 +91,10 @@ def _parse_jelly(
     if not delimited:
         if not stream.read(1):
             return  # An empty Jelly document is an empty graph.
-        raise ValueError("Streaming Jelly requires length-delimited frames")
+        raise ValueError(
+            "Streaming Jelly requires length-delimited frames. Use Graph.parse() or "
+            "Dataset.parse() for a non-delimited Jelly document."
+        )
 
     frames = frame_iterator(stream)
     # Metadata-only frames can precede the options and contain no statements.
@@ -213,8 +217,13 @@ class Sink:
         )
         try:
             if format in ("jelly", "application/x-jelly-rdf"):
-                _parse_jelly(input_source, self.triple, **args)
-                return self
+                parser = plugin.get(format, Parser)
+                if (
+                    parser.__module__ == "pyjelly.integrations.rdflib.parse"
+                    and parser.__name__ == "RDFLibJellyParser"
+                ):
+                    _parse_jelly(input_source, self.triple, **args)
+                    return self
             graph = Dataset(store=_SinkStore(self.triple))
             graph.parse(source=_parser_source(input_source), format=format, **args)
         finally:

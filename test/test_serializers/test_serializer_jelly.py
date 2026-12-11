@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.metadata
+import runpy
 import subprocess
 import sys
 from collections import Counter
@@ -247,3 +249,35 @@ def test_utf8_decodable_jelly_still_requires_binary_output(format):
     assert data and data.isascii()
     with pytest.raises(ValueError, match="binary"):
         graph.serialize(format=format, options=options)
+
+
+@pytest.mark.parametrize(
+    ("pyjelly_name", "other_name"),
+    [("jelly", "application/x-jelly-rdf"), ("application/x-jelly-rdf", "jelly")],
+)
+def test_jelly_serializer_alias_providers(monkeypatch, pyjelly_name, other_name):
+    from importlib.metadata import EntryPoint, EntryPoints
+
+    from rdflib.plugins.serializers.jelly import RDFLibJellySerializer
+    from rdflib.plugins.serializers.nt import NTSerializer
+
+    group = "rdf.plugins.serializer"
+    entries = EntryPoints(
+        (
+            EntryPoint(
+                name=pyjelly_name,
+                group=group,
+                value="pyjelly.integrations.rdflib.serialize:RDFLibJellySerializer",
+            ),
+            EntryPoint(
+                name=other_name,
+                group=group,
+                value="rdflib.plugins.serializers.nt:NTSerializer",
+            ),
+        )
+    )
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda: entries)
+    # Run discovery in a fresh registry without replacing the process-wide one.
+    get = runpy.run_path(rdflib.plugin.__file__)["get"]
+    assert get(pyjelly_name, Serializer) is RDFLibJellySerializer
+    assert get(other_name, Serializer) is NTSerializer

@@ -155,3 +155,17 @@ def test_nq_format_parse_and_serialize() -> None:
     parsed.parse(data=data, format="nq")
     assert set(parsed.quads()) == set(dataset.quads())
     assert len(set(parsed.quads())) == 1
+
+
+class DuckTextSerializer:
+    def __init__(self, graph: Graph):
+        self.graph = graph
+
+    def serialize(self, stream, **kwargs):
+        stream.write(b"duck text")
+
+
+def test_duck_typed_text_serializer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rdflib.plugin, "_plugins", rdflib.plugin._plugins.copy())
+    rdflib.plugin.register("duck-text", Serializer, __name__, "DuckTextSerializer")
+    assert Graph().serialize(format="duck-text") == "duck text"

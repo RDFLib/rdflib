@@ -1482,7 +1482,11 @@ class Graph(Node):
             base = self.base
 
         serializer_class = plugin.get(format, Serializer)
-        if destination is None and encoding is None and serializer_class.binary:
+        if (
+            destination is None
+            and encoding is None
+            and getattr(serializer_class, "binary", False)
+        ):
             raise ValueError(
                 f"The {format!r} format is binary. Pass a destination, "
                 "or an encoding to get bytes."

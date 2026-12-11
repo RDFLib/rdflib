@@ -377,11 +377,11 @@ register(
 )
 
 # pyjelly supplies its own entry points. Adapt its graph serializer when installed.
-jelly_serializer = _plugins.get(("jelly", Serializer))
-if isinstance(jelly_serializer, PKGPlugin) and jelly_serializer.ep.module.startswith(
-    "pyjelly."
-):
-    for name in ("jelly", "application/x-jelly-rdf"):
+for name in ("jelly", "application/x-jelly-rdf"):
+    jelly_serializer = _plugins.get((name, Serializer))
+    if isinstance(
+        jelly_serializer, PKGPlugin
+    ) and jelly_serializer.ep.module.startswith("pyjelly."):
         register(
             name,
             Serializer,

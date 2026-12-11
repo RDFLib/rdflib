@@ -13,10 +13,10 @@ from pathlib import Path
 import pytest
 
 from examples.streaming_parse import convert
-from rdflib import BNode, Dataset, Graph, Literal, URIRef
+from rdflib import BNode, Dataset, Graph, Literal, URIRef, plugin
 from rdflib.exceptions import ParserError
 from rdflib.graph import _TripleType
-from rdflib.parser import InputSource
+from rdflib.parser import InputSource, Parser
 from rdflib.sink import Sink
 from rdflib.term import Identifier
 
@@ -542,7 +542,10 @@ def test_sink_rejects_non_delimited_jelly_before_whole_read():
     data = frame.SerializeToString()
     assert len(Graph().parse(data=data, format="jelly")) == 1
     source = WholeReadsInput(data)
-    with pytest.raises(ValueError, match="delimited"):
+    with pytest.raises(
+        ValueError,
+        match=r"length-delimited frames. Use Graph\.parse\(\) or Dataset\.parse\(\)",
+    ):
         Sink(lambda *_: pytest.fail("unexpected statement")).parse(
             source, format="jelly"
         )
@@ -579,3 +582,20 @@ def test_jelly_rejects_statement_columns_before_options():
         Sink(lambda *_: pytest.fail("unexpected statement")).parse(
             data=data.getvalue(), format="jelly"
         )
+
+
+@pytest.mark.parametrize("format", ["jelly", "application/x-jelly-rdf"])
+def test_sink_jelly_parser_override(monkeypatch, format):
+    monkeypatch.setattr(plugin, "_plugins", plugin._plugins.copy())
+    plugin.register(format, Parser, "rdflib.plugins.parsers.ntriples", "NTParser")
+    statements = []
+    Sink(lambda triple, graph: statements.append((triple, graph))).parse(
+        data=NT, format=format
+    )
+    assert statements == [((URIRef("urn:s"), URIRef("urn:p"), Literal("café")), None)]
+
+
+def test_sink_jelly_parser_missing(monkeypatch):
+    monkeypatch.delitem(plugin._plugins, ("jelly", Parser), raising=False)
+    with pytest.raises(plugin.PluginException):
+        Sink(lambda *_: None).parse(data=b"", format="jelly")
