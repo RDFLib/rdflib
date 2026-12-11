@@ -101,14 +101,14 @@ If you are not sure what format your file will be, you can use [`guess_format()`
 
 ### Multi-graph IDs
 
-Note that for correct parsing of multi-graph data, e.g. TriG, HexTuple, etc., into a `Dataset`, as opposed to a context-unaware `Graph`, you will need to set the `publicID` of the `Dataset` to the identifier of the `default_context` (default graph), for example:
+Note that for correct parsing of multi-graph data, e.g. TriG, HexTuple, etc., into a `Dataset`, as opposed to a context-unaware `Graph`, you will need to set the `publicID` of the `Dataset` to the identifier of the `default_graph`, for example:
 
 ```python
 d = Dataset()
 d.parse(
     data=""" ... """,
     format="trig",
-    publicID=d.default_context.identifier
+    publicID=d.default_graph.identifier
 )
 ```
 

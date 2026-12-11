@@ -44,7 +44,7 @@ def test_serialize():
             # we cannot match the bnode to the right graph automagically
             # here I know there is only one anonymous graph,
             # and that is the default one, but this is not always the case
-            tg = g.default_context
+            tg = g.default_graph
 
         assert q[0:3] in tg
 

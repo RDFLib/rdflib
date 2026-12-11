@@ -265,43 +265,17 @@ def test_len_counts_dataset_context(context_kind: str) -> None:
     assert sum(1 for _ in dataset.quads()) == 2
 
 
-def test_dataset_default_context_public_access_warns() -> None:
+def test_dataset_default_context_removed() -> None:
     dataset = Dataset()
 
-    with pytest.warns(
-        DeprecationWarning,
-        match="Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-    ):
-        assert dataset.default_context is dataset.default_graph
+    with pytest.raises(AttributeError, match="use Dataset.default_graph instead"):
+        dataset.default_context
+    with pytest.raises(AttributeError, match="use Dataset.default_graph instead"):
+        dataset.default_context = dataset.graph()
+    assert not hasattr(dataset, "default_context")
 
 
-def test_dataset_internal_default_graph_operations_do_not_warn() -> None:
-    dataset = Dataset()
-    triple: Tuple[Node, Node, Node] = (
-        URIRef("urn:s"),
-        URIRef("urn:p"),
-        URIRef("urn:o"),
-    )
-
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "error",
-            message="Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-            category=DeprecationWarning,
-        )
-
-        dataset.add(triple)
-        assert list(dataset.triples((None, None, None))) == [triple]
-        assert list(dataset.quads((None, None, None, None))) == [
-            (*triple, DATASET_DEFAULT_GRAPH_ID)
-        ]
-        assert list(dataset.triples_choices(([triple[0]], triple[1], triple[2]))) == [
-            triple
-        ]
-        assert bool(dataset.query("ASK WHERE { <urn:s> <urn:p> <urn:o> }"))
-
-
-def test_dataset_parse_default_graph_does_not_warn() -> None:
+def test_dataset_internal_default_graph_operations() -> None:
     dataset = Dataset()
     triple: Tuple[Node, Node, Node] = (
         URIRef("urn:s"),
@@ -309,22 +283,31 @@ def test_dataset_parse_default_graph_does_not_warn() -> None:
         URIRef("urn:o"),
     )
 
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "error",
-            message=(
-                r"^Dataset\.default_context is deprecated, "
-                r"use Dataset\.default_graph instead\.$"
-            ),
-            category=DeprecationWarning,
-        )
+    dataset.add(triple)
+    assert list(dataset.triples((None, None, None))) == [triple]
+    assert list(dataset.quads((None, None, None, None))) == [
+        (*triple, DATASET_DEFAULT_GRAPH_ID)
+    ]
+    assert list(dataset.triples_choices(([triple[0]], triple[1], triple[2]))) == [
+        triple
+    ]
+    assert bool(dataset.query("ASK WHERE { <urn:s> <urn:p> <urn:o> }"))
 
-        dataset.parse(data="<urn:s> <urn:p> <urn:o> .", format="turtle")
+
+def test_dataset_parse_default_graph() -> None:
+    dataset = Dataset()
+    triple: Tuple[Node, Node, Node] = (
+        URIRef("urn:s"),
+        URIRef("urn:p"),
+        URIRef("urn:o"),
+    )
+
+    dataset.parse(data="<urn:s> <urn:p> <urn:o> .", format="turtle")
 
     assert triple in dataset.default_graph
 
 
-def test_dataset_update_default_graph_does_not_warn() -> None:
+def test_dataset_update_default_graph() -> None:
     dataset = Dataset()
     triple: Tuple[Node, Node, Node] = (
         URIRef("urn:s"),
@@ -333,17 +316,7 @@ def test_dataset_update_default_graph_does_not_warn() -> None:
     )
     dataset.default_graph.add(triple)
 
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "error",
-            message=(
-                r"^Dataset\.default_context is deprecated, "
-                r"use Dataset\.default_graph instead\.$"
-            ),
-            category=DeprecationWarning,
-        )
-
-        dataset.update("DELETE DATA { <urn:s> <urn:p> <urn:o> }")
+    dataset.update("DELETE DATA { <urn:s> <urn:p> <urn:o> }")
 
     assert triple not in dataset.default_graph
 
