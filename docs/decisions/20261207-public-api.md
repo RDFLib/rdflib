@@ -25,7 +25,6 @@ and [semantic versioning](https://semver.org/spec/v2.0.0.html).
 |---|---|
 | Public | Supported throughout the major release, subject to documented corrections. This is the default for interfaces taught in official guides or listed in the public reference. |
 | Deprecated | Still public. State the replacement or reason for removal, the first deprecated version and intended removal release. |
-| Provisional | Explicit opt-in with the stability exception documented before first release. Describe what can change and how users will hear about it. |
 | Internal | For RDFLib's own implementation. May change without a compatibility period. |
 
 ### Decide what belongs in the reference
@@ -61,17 +60,21 @@ and [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 Build the initial inventory from the previous release's documentation,
 examples, exports, public members, protocols and supported plugins.
-Review discrepancies and downstream usage. Treat previously documented
-interfaces and intentional exports as supported until reviewed. For
-example, reconcile legacy typing exports with `rdflib.typing` through
+An import taught in an official tutorial is public at that path. A name
+that appears only in an automatically generated module listing calls for
+review against the intended exports, documentation and downstream usage.
+Treat previously documented interfaces and intentional exports as
+supported until reviewed.
+For example, reconcile legacy typing exports with `rdflib.typing` through
 an explicit migration decision. Omitting a name from newly generated
 documentation cannot silently withdraw a previous guarantee.
 
-For new work, require a documented owner and a public example or
-contract test for each addition. Check the reference and export lists
-together. A missing documented export or an accidental public exposure
-is a release review item. Keep the public contract intact if the manual
-or generator accidentally omits a supported name.
+Each new public interface needs a public example or a contract test.
+Responsibility follows the module or subsystem that provides it.
+Check the reference and export lists together. A missing documented
+export or an accidental public exposure is a release review item. Keep
+the public contract intact if the manual or generator accidentally
+omits a supported name.
 
 ### Evolve the contract
 
@@ -82,10 +85,15 @@ gives practical review criteria.
 
 Introduce compatible additions and deprecations in minor or major
 releases. Reserve incompatible public changes for a major release.
-Explain corrections to documented behaviour in release notes, especially
-where a fix changes data or query results. Follow the typing guide for
-annotation corrections. Treat a removed runtime type alias as an API
-removal.
+A fix that restores a documented guarantee can ship within the current
+major release. For example, if a graph-local deletion also removes a
+triple from another graph, restoring its documented scope is a bug fix.
+Redefining that same operation to delete across the dataset requires a
+major release. Explain corrections in the release notes and give fixes
+that change data or query results prominent coverage.
+
+Follow the typing guide for annotation corrections. Treat a removed
+runtime type alias as an API removal.
 
 Prefer a migration period when old and new behaviour can coexist.
 Warn at the caller, document the migration and test the legacy path.
