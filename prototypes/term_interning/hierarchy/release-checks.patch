@@ -1,0 +1,349 @@
+diff --git a/examples/sparqlstore_example.py b/examples/sparqlstore_example.py
+index bd1ca7b..d3ad504 100644
+--- a/examples/sparqlstore_example.py
++++ b/examples/sparqlstore_example.py
+@@ -9,5 +9,5 @@ from rdflib import Graph, Namespace, URIRef
+ from rdflib.namespace import RDF, SKOS
+ from rdflib.plugins.stores.sparqlstore import SPARQLStore, SPARQLUpdateStore
+-from rdflib.term import Identifier, Literal
++from rdflib.term import Literal
+
+ # Shows examples of the useage of SPARQLStore and SPARQLUpdateStore against local SPARQL1.1 endpoint if
+@@ -52,5 +52,5 @@ if __name__ == "__main__":
+
+     pop = graph.value(URIRef("http://dbpedia.org/resource/Berlin"), dbo.populationTotal)
+-    assert isinstance(pop, Identifier)
++    assert isinstance(pop, Literal)
+
+     print(
+@@ -67,5 +67,5 @@ if __name__ == "__main__":
+         URIRef("http://dbpedia.org/resource/Brisbane"), dbo.populationTotal
+     ):
+-        assert isinstance(p, Identifier)
++        assert isinstance(p, Literal)
+         print("According to DBPedia, Brisbane has a population of {0}".format(int(p)))
+     print()
+diff --git a/rdflib/plugins/serializers/rdfxml.py b/rdflib/plugins/serializers/rdfxml.py
+index 86f44be..788e4c1 100644
+--- a/rdflib/plugins/serializers/rdfxml.py
++++ b/rdflib/plugins/serializers/rdfxml.py
+@@ -161,5 +161,11 @@ class XMLSerializer(Serializer):
+             write(
+                 "%s<%s%s>%s</%s>\n"
+-                % (indent, qname, attributes, escape(str(object), ESCAPE_ENTITIES), qname)
++                % (
++                    indent,
++                    qname,
++                    attributes,
++                    escape(str(object), ESCAPE_ENTITIES),
++                    qname,
++                )
+             )
+         else:
+diff --git a/rdflib/plugins/sparql/operators.py b/rdflib/plugins/sparql/operators.py
+index d6d5e1a..3bb66f7 100644
+--- a/rdflib/plugins/sparql/operators.py
++++ b/rdflib/plugins/sparql/operators.py
+@@ -704,5 +704,6 @@ def default_cast(e: Expr, ctx: FrozenBindings) -> Literal:  # type: ignore[retur
+
+     elif e.iri == XSD.decimal:
+-        if "e" in str(x) or "E" in str(x):  # SPARQL/XSD does not allow exponents in decimals
++        # SPARQL/XSD does not allow exponents in decimals.
++        if "e" in str(x).lower():
+             raise SPARQLError("Cannot interpret '%r' as decimal" % x)
+         try:
+diff --git a/rdflib/plugins/sparql/sparql.py b/rdflib/plugins/sparql/sparql.py
+index a0c1e80..3b459af 100644
+--- a/rdflib/plugins/sparql/sparql.py
++++ b/rdflib/plugins/sparql/sparql.py
+@@ -17,5 +17,13 @@ from rdflib.graph import ConjunctiveGraph, Dataset, Graph
+ from rdflib.namespace import NamespaceManager
+ from rdflib.plugins.sparql.parserutils import CompValue
+-from rdflib.term import BNode, IdentifiedNode, Identifier, Literal, Node, URIRef, Variable
++from rdflib.term import (
++    BNode,
++    IdentifiedNode,
++    Identifier,
++    Literal,
++    Node,
++    URIRef,
++    Variable,
++)
+
+ if TYPE_CHECKING:
+@@ -377,5 +385,7 @@ class QueryContext:
+                 _load(self.dataset.get_context(into), source)
+
+-    def __getitem__(self, key: Identifier | str | Path) -> Identifier | str | Path | None:
++    def __getitem__(
++        self, key: Identifier | str | Path
++    ) -> Identifier | str | Path | None:
+         # in SPARQL BNodes are just labels
+         if not isinstance(key, (BNode, Variable)):
+@@ -448,5 +458,7 @@ class Prologue:
+         self.namespace_manager.bind(prefix, uri, replace=True)
+
+-    def absolutize(self, iri: CompValue | str | None) -> CompValue | Literal | str | None:
++    def absolutize(
++        self, iri: CompValue | str | None
++    ) -> CompValue | Literal | str | None:
+         """
+         Apply BASE / PREFIXes to URIs
+diff --git a/rdflib/term.py b/rdflib/term.py
+index 26f6f8c..09d66b7 100644
+--- a/rdflib/term.py
++++ b/rdflib/term.py
+@@ -668,4 +668,6 @@ class Literal(Identifier):
+     ):
+         """Create a new Literal instance."""
++        if datatype is not None and not isinstance(datatype, str):
++            raise TypeError("datatype must be an IRI or string")
+         if lang == "":
+             lang = None  # no empty lang-tags in RDF
+@@ -686,5 +688,5 @@ class Literal(Identifier):
+
+         if datatype is not None:
+-            datatype = URIRef(str(datatype))
++            datatype = URIRef(datatype)
+
+         value = None
+@@ -837,10 +839,5 @@ class Literal(Identifier):
+
+     def __setstate__(self, arg: tuple[Any, dict[str, Any]]) -> None:
+-        _, d = arg
+-        self._language = d["language"]
+-        # The state leaves out an implied datatype, as RDFLib 7 did.
+-        self._datatype = d["datatype"] or (
+-            _RDF_LANGSTRING if self._language else _XSD_STRING
+-        )
++        raise AttributeError("cannot restore state onto an initialized Literal")
+
+     def __add__(self, val: Any) -> Literal:
+@@ -1821,5 +1818,4 @@ _surrogate_regex = compile("[\ud800-\udfff]")
+
+
+-
+ def _escape_surrogates(value: str) -> str:
+     """Escape surrogate code points as \\uXXXX, since they cannot be encoded as UTF-8."""
+diff --git a/rdflib/tools/rdf2dot.py b/rdflib/tools/rdf2dot.py
+index abde55f..788338e 100644
+--- a/rdflib/tools/rdf2dot.py
++++ b/rdflib/tools/rdf2dot.py
+@@ -159,6 +159,12 @@ def rdf2dot(g: Graph, stream: TextIO, opts: dict[str, Any] = {}):
+         stream.write(
+             opstr
+-            # type error: Value of type variable "AnyStr" of "escape" cannot be "Node"
+-            % (n, NODECOLOR, html.escape(str(label(u, g))), u, html.escape(u), "".join(f))  # type: ignore[arg-type]
++            % (
++                n,
++                NODECOLOR,
++                html.escape(str(label(u, g))),
++                u,
++                html.escape(str(u)),
++                "".join(f),
++            )
+         )
+
+diff --git a/test/data/suites/trix/test_trix.py b/test/data/suites/trix/test_trix.py
+index e61d3b6..e7cba9d 100644
+--- a/test/data/suites/trix/test_trix.py
++++ b/test/data/suites/trix/test_trix.py
+@@ -22,4 +22,5 @@ def trix(test: RDFTest):
+     g = ConjunctiveGraph()
+
++    assert test.action is not None
+     try:
+         base = "https://rdflib.github.io/tests/trix/" + split_uri(test.action)[1]
+@@ -33,5 +34,5 @@ def trix(test: RDFTest):
+             logger.debug(f"TEST RESULT {test.result}")
+             res = ConjunctiveGraph()
+-            assert not isinstance(test.result, tuple)
++            assert isinstance(test.result, URIRef)
+             res.parse(test.result, publicID=base)
+
+diff --git a/test/test_extras/test_infixowl/test_individual.py b/test/test_extras/test_infixowl/test_individual.py
+index acecabb..cb86b95 100644
+--- a/test/test_extras/test_infixowl/test_individual.py
++++ b/test/test_extras/test_infixowl/test_individual.py
+@@ -32,5 +32,6 @@ def test_infixowl_individual_label(graph):
+     b.label = Literal("boo")
+
+-    assert len(list(b.label)) == 3
++    assert b.label == Literal("boo")
++    assert (OWL.Restriction, RDFS.label, None) not in graph
+
+     del b.label
+diff --git a/test/test_extras/test_infixowl/test_ontology.py b/test/test_extras/test_infixowl/test_ontology.py
+index 414fd88..7e6c120 100644
+--- a/test/test_extras/test_infixowl/test_ontology.py
++++ b/test/test_extras/test_infixowl/test_ontology.py
+@@ -65,21 +65,10 @@ def test_ontology_instantiation(graph):
+
+ def test_ontology_instantiation_exists_in_graph(graph):
+-    name = Literal("TestOntology", lang="en")
+-
+-    graph.add((URIRef(name), RDF.type, OWL.Ontology))
+-
+-    c = Ontology(
+-        identifier=name,
+-        graph=graph,
+-    )
++    identifier = EXNS.TestOntology
++    triple = (identifier, RDF.type, OWL.Ontology)
++    graph.add(triple)
+
+-    assert c is not None
++    ontology = Ontology(identifier=identifier, graph=graph)
+
+-    assert graph.serialize(format="origturtle") == (
+-        "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+-        "\n"
+-        "<TestOntology> a owl:Ontology .\n"
+-        "\n"
+-        '"TestOntology"@en a owl:Ontology .\n'
+-        "\n"
+-    )
++    assert ontology.identifier == identifier
++    assert set(graph) == {triple}
+diff --git a/test/test_literal/test_hex_binary.py b/test/test_literal/test_hex_binary.py
+index 2ade8be..46bf350 100644
+--- a/test/test_literal/test_hex_binary.py
++++ b/test/test_literal/test_hex_binary.py
+@@ -1,4 +1,6 @@
+ import binascii
+
++import pytest
++
+ from rdflib import XSD, Literal
+
+@@ -22,5 +24,6 @@ class TestHexBinaryCase:
+         assert str(l) == hex_i
+         assert int(hex_i, 16) == i
+-        assert int(l, 16) == i
++        with pytest.raises(TypeError):
++            int(l, 16)
+         assert int(str(l), 16) == i
+
+diff --git a/test/test_literal/test_literal.py b/test/test_literal/test_literal.py
+index c76bb91..689631a 100644
+--- a/test/test_literal/test_literal.py
++++ b/test/test_literal/test_literal.py
+@@ -766,6 +766,6 @@ def test_datatype_gets_auto_uri_ref_conversion() -> None:
+     assert isinstance(x.datatype, URIRef)
+
+-    x = Literal("foo", datatype=Literal("pennies"))
+-    assert x.datatype == URIRef("pennies")
++    with pytest.raises(TypeError, match="datatype must be an IRI or string"):
++        Literal("foo", datatype=Literal("pennies"))  # type: ignore[arg-type]
+
+
+diff --git a/test/test_literal/test_literal_datatype.py b/test/test_literal/test_literal_datatype.py
+index e401162..d008aaf 100644
+--- a/test/test_literal/test_literal_datatype.py
++++ b/test/test_literal/test_literal_datatype.py
+@@ -161,14 +161,11 @@ def test_a_literal_with_an_implied_datatype_pickles_as_in_rdflib_7(
+
+ @pytest.mark.parametrize("literal", [Literal("a"), Literal("a", lang="en")])
+-def test_the_state_of_a_literal_restores_its_implied_datatype(
+-    literal: Literal,
+-) -> None:
+-    restored = Literal.__new__(Literal, str(literal))
+-    restored.__setstate__(literal.__getstate__())
+-
+-    assert (restored.language, restored.datatype) == (
+-        literal.language,
+-        literal.datatype,
+-    )
++def test_state_cannot_change_a_literal_used_as_a_key(literal: Literal) -> None:
++    index = {literal: "original"}
++    equal_key = Literal(str(literal), lang=literal.language)
++    with pytest.raises(AttributeError, match="cannot restore state"):
++        literal.__setstate__(Literal("a", lang="fr").__getstate__())
++    assert index[equal_key] == "original"
++    assert literal == equal_key
+
+
+diff --git a/test/test_namespace/test_namespace.py b/test/test_namespace/test_namespace.py
+index b356074..c984218 100644
+--- a/test/test_namespace/test_namespace.py
++++ b/test/test_namespace/test_namespace.py
+@@ -289,5 +289,5 @@ class TestNamespacePrefix:
+
+         with pytest.raises(TypeError) as e:
+-            assert g.namespace_manager.expand_curie(Literal("rdf:type")) is None
++            g.namespace_manager.expand_curie(Literal("rdf:type"))  # type: ignore[arg-type]
+         assert str(e.value) == "Argument must be a string, not Literal."
+
+diff --git a/test/test_sparql/test_slice_bounds.py b/test/test_sparql/test_slice_bounds.py
+index 73ea085..d08e885 100644
+--- a/test/test_sparql/test_slice_bounds.py
++++ b/test/test_sparql/test_slice_bounds.py
+@@ -14,5 +14,10 @@ def _query_values(size: int, modifiers: str) -> list[int]:
+         g.add((URIRef(f"{EX}s{i}"), URIRef(f"{EX}p"), Literal(i)))
+     query = f"SELECT ?o WHERE {{ ?s ?p ?o }} ORDER BY ?o {modifiers}"
+-    return [int(row[Variable("o")]) for row in g.query(query).bindings]
++    values = []
++    for row in g.query(query).bindings:
++        value = row[Variable("o")]
++        assert isinstance(value, Literal)
++        values.append(int(value))
++    return values
+
+
+diff --git a/test/test_store/test_store_berkeleydb.py b/test/test_store/test_store_berkeleydb.py
+index e82a69e..4ddbdf3 100644
+--- a/test/test_store/test_store_berkeleydb.py
++++ b/test/test_store/test_store_berkeleydb.py
+@@ -7,5 +7,5 @@ from collections.abc import Iterable
+ import pytest
+
+-from rdflib import ConjunctiveGraph, URIRef
++from rdflib import ConjunctiveGraph, Literal, URIRef
+ from rdflib.plugins.stores.berkeleydb import has_bsddb
+ from rdflib.query import ResultRow
+@@ -92,5 +92,7 @@ def test_sparql_query(get_graph: tuple[str, ConjunctiveGraph]):
+     for row in g.query(q):
+         assert isinstance(row, ResultRow)
+-        c = int(row.c)
++        count = row.c
++        assert isinstance(count, Literal)
++        c = int(count)
+     assert c == 2, "SPARQL COUNT must return 2"
+
+@@ -152,5 +154,7 @@ def test_multigraph(get_graph: tuple[str, ConjunctiveGraph]):
+     for row in g.query(q):
+         assert isinstance(row, ResultRow)
+-        c = int(row.c)
++        count = row.c
++        assert isinstance(count, Literal)
++        c = int(count)
+     assert c == 2, "SPARQL COUNT must return 2 (default, :m & :n)"
+
+diff --git a/test/test_w3c_spec/test_n3_w3c.py b/test/test_w3c_spec/test_n3_w3c.py
+index 2c1eb63..2685daf 100644
+--- a/test/test_w3c_spec/test_n3_w3c.py
++++ b/test/test_w3c_spec/test_n3_w3c.py
+@@ -24,4 +24,5 @@ def n3(test: RDFTest):
+     g = Graph()
+
++    assert test.action is not None
+     try:
+         base = "https://w3c.github.io/N3/tests/N3Tests/" + split_uri(test.action)[1]
+@@ -33,5 +34,5 @@ def n3(test: RDFTest):
+         if test.result:  # eval test
+             res = Graph()
+-            assert not isinstance(test.result, tuple)
++            assert isinstance(test.result, URIRef)
+             res.parse(test.result, format="nt")
+
+diff --git a/test/utils/manifest.py b/test/utils/manifest.py
+index 047e2d6..0d7ef43 100644
+--- a/test/utils/manifest.py
++++ b/test/utils/manifest.py
+@@ -23,5 +23,5 @@ class RDFTest(NamedTuple):
+     data: Identifier
+     graphdata: GraphDataType | None
+-    action: Identifier
++    action: str | None
+     result: ResultType | None
+     syntax: bool

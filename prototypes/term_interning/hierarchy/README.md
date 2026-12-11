@@ -4,6 +4,8 @@
 
 Open the [interactive report](report.html) to compare the three designs. [Raw measurements](results.json) include the remaining failures, type diagnostics, probe outcomes and individual timing trials. All changes are disposable experiments against pinned snapshots. No test expectation was changed.
 
+The [release-check follow-up](release-checks.md) resolves the five test failures and 13 typing errors recorded below. It includes the reproducible patch and the two compatibility choices for review.
+
 ## Where the common interface belongs
 
 The [mixed patch](refined.patch) moves string behaviour from Identifier to a private subclass shared by IdentifiedNode and Variable. Literal remains a real Identifier. There is no virtual subclass registration. The existing constructors and the meaning of `isinstance(x, Identifier)` for these terms survive. Any code assuming every Identifier can be handed to a string API needs review.
