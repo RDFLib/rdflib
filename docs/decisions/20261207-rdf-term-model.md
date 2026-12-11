@@ -428,9 +428,24 @@ against 207.9 MiB for the current class. Construction took 1.66 seconds
 against 1.44 seconds. Hashing took 220 ms against 229 ms. These are
 medians of three fresh CPython 3.14.0 processes on the same list workload.
 
-Two pySHACL constraints distinguished valid and invalid data. Oxrdflib
-needed an adapter that passed lexical text and metadata separately to
-write, reopen and look up four triples. The RDF 1.2 draft snapshots
+The Oxrdflib migration cost is acceptable for the proposed non-string
+`Literal` in v8. Oxrdflib 0.5.0 already passes the language and datatype
+separately. Its two literal converters need to pass `str(term)` as the
+lexical text, one when writing or binding a term and one when matching
+a pattern. With PyOxigraph 0.5.13, this change took the mixed prototype
+from four failures to all 42 Oxrdflib tests passing. The same patch
+passed all 42 on RDFLib 7.6.0, so the plugin can adopt it ahead of v8.
+Its released dependency range currently excludes RDFLib 8.
+[Oxrdflib converters](https://github.com/oxigraph/oxrdflib/blob/v0.5.0/src/oxrdflib/_converter.py)
+and [package metadata](https://github.com/oxigraph/oxrdflib/blob/v0.5.0/pyproject.toml).
+
+The two versions could reopen each other's named-graph fixture and
+find the expected literals. Oxigraph returned `"1"` for a stored
+`"01"^^xsd:integer` on the string-backed baseline as well. Mapping
+RDF 1.2 literal direction across the plugin boundary also needs separate
+work. Keep both cases in the Store and interchange checks.
+
+Two pySHACL constraints distinguished valid and invalid data. The RDF 1.2 draft snapshots
 `68621769` and `b26e28ed` were tested separately. All 41 triple-term
 core tests passed. Directional
 literals passed 53 of 54 tests, with the same state restoration issue.
