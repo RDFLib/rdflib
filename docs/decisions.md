@@ -30,23 +30,49 @@ Decision records should preferably follow [Michael Nygard decision record templa
 
 For questions about decision records please reach out to the RDFLib maintainers and community using the options given in [further_help_and_contact].
 
-## Decisions list
+## RDFLib 8 reading order {#decisions-list}
 
+**Short architectural overview**
+
+[Public interface](decisions/20261207-public-api.md) → [RDF term model](decisions/20261207-rdf-term-model.md) → [Graph](decisions/20261207-graph-interface.md) → [Dataset](decisions/20261206-dataset-interface.md) → [Store](decisions/20261206-store-interface.md)
+
+Read Dataset before Store to see which graph memberships callers can observe and change before considering how a backend implements those operations.
+
+### 1. Scope of v8
+
+- [The public interface of RDFLib](decisions/20261207-public-api.md) (proposed)
+- [RDF and SPARQL version support in RDFLib 8](decisions/20261207-version-support.md) (proposed)
+
+### 2. RDF terms and names
+
+- [The RDF term model in RDFLib 8](decisions/20261207-rdf-term-model.md) (proposed)
+- [Datatype interpretation and Python conversion in RDFLib 8](decisions/20261207-datatypes.md) (proposed)
+- [Namespace bindings and prefixed names in RDFLib 8](decisions/20261207-namespaces.md) (proposed)
+
+### 3. Working with RDF
+
+- [The Graph interface in RDFLib 8](decisions/20261207-graph-interface.md) (proposed)
+- [The Dataset interface in RDFLib 8](decisions/20261206-dataset-interface.md) (proposed)
 - [The Collection interface in RDFLib 8](decisions/20261208-collection-interface.md) (proposed)
 - [The Resource interface in RDFLib 8](decisions/20261208-resource-interface.md) (proposed)
-- [The public interface of RDFLib](decisions/20261207-public-api.md) (proposed)
-- [SPARQL results in RDFLib 8](decisions/20261207-sparql-results.md) (proposed)
-- [Namespace bindings and prefixed names in RDFLib 8](decisions/20261207-namespaces.md) (proposed)
-- [Datatype interpretation and Python conversion in RDFLib 8](decisions/20261207-datatypes.md) (proposed)
-- [Compatibility and migration for RDFLib 8](decisions/20261207-v8-migration.md) (proposed)
-- [Parsing and serializing RDF in RDFLib 8](decisions/20261207-rdf-io.md) (proposed)
-- [Resource access in RDFLib 8](decisions/20261207-resource-access.md) (proposed)
+
+### 4. Implementing storage
+
 - [Plugin discovery and selection in RDFLib 8](decisions/20261207-plugin-architecture.md) (proposed)
-- [RDF term persistence and reconstruction in RDFLib 8](decisions/20261207-term-persistence.md) (proposed)
-- [The RDF term model in RDFLib 8](decisions/20261207-rdf-term-model.md) (proposed)
-- [The Graph interface in RDFLib 8](decisions/20261207-graph-interface.md) (proposed)
-- [The SPARQL processor in RDFLib 8](decisions/20261207-sparql-processor.md) (proposed)
-- [RDF and SPARQL version support in RDFLib 8](decisions/20261207-version-support.md) (proposed)
-- [The Dataset interface in RDFLib 8](decisions/20261206-dataset-interface.md) (proposed)
 - [A dataset-aware Store interface for RDFLib 8](decisions/20261206-store-interface.md) (proposed)
+- [RDF term persistence and reconstruction in RDFLib 8](decisions/20261207-term-persistence.md) (proposed)
+
+### 5. I/O and queries
+
+- [Resource access in RDFLib 8](decisions/20261207-resource-access.md) (proposed)
+- [Parsing and serializing RDF in RDFLib 8](decisions/20261207-rdf-io.md) (proposed)
+- [The SPARQL processor in RDFLib 8](decisions/20261207-sparql-processor.md) (proposed)
+- [SPARQL results in RDFLib 8](decisions/20261207-sparql-results.md) (proposed)
+
+### 6. Upgrading
+
+- [Compatibility and migration for RDFLib 8](decisions/20261207-v8-migration.md) (proposed)
+
+## Historical decisions
+
 - [Default branch](decisions/20220826-default_branch.md)
