@@ -1,8 +1,8 @@
 """Process RDF statements as they are parsed, without building a graph.
 
 The sink uses the existing parser and store interfaces. N-Triples, N-Quads,
-RDF/XML and Jelly read their inputs incrementally; formats whose parsers buffer
-the entire document are deliberately not accepted.
+RDF/XML and length-delimited Jelly read their inputs incrementally. A
+non-delimited Jelly document is read in full as a single frame.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ from __future__ import annotations
 import pathlib
 from collections.abc import Callable
 from io import BufferedIOBase
-from itertools import chain
 from typing import IO, Any, BinaryIO, TextIO, cast
 
 from rdflib import plugin
@@ -74,11 +73,8 @@ def _parser_source(source: InputSource) -> InputSource:
 def _parse_jelly(
     source: InputSource, handler: _StatementHandler, *, validate_iris: bool = False
 ) -> None:
-    from pyjelly.errors import JellyConformanceError
     from pyjelly.integrations.rdflib.parse import parse_jelly_flat
     from pyjelly.integrations.rdflib.statements import Quad, Triple
-    from pyjelly.parse.decode import options_from_frame
-    from pyjelly.parse.ioutils import detect_delimited, frame_iterator
 
     inp = cast(BinaryIO | None, source.getByteStream())
     if inp is None:
@@ -87,30 +83,7 @@ def _parse_jelly(
     # letting it recognize streams that are already buffered (e.g. sockets).
     if not isinstance(inp, BufferedIOBase) and not inp.seekable():
         inp = cast(BinaryIO, _BorrowedStream(inp))
-    stream, delimited = detect_delimited(inp)
-    if not delimited:
-        if not stream.read(1):
-            return  # An empty Jelly document is an empty graph.
-        raise ValueError(
-            "Streaming Jelly requires length-delimited frames. Use Graph.parse() or "
-            "Dataset.parse() for a non-delimited Jelly document."
-        )
-
-    frames = frame_iterator(stream)
-    # Metadata-only frames can precede the options and contain no statements.
-    for first in frames:
-        if first.rows:
-            break
-        if first.HasField("columns"):
-            raise JellyConformanceError(
-                "the stream has statements before the stream options"
-            )
-    else:
-        return
-    options = options_from_frame(first, delimited=True)
-    for item in parse_jelly_flat(
-        stream, chain((first,), frames), options, validate_iris=validate_iris
-    ):
+    for item in parse_jelly_flat(inp, validate_iris=validate_iris):
         if isinstance(item, Triple):
             handler(item, None)
         elif isinstance(item, Quad):
@@ -191,7 +164,8 @@ class Sink:
 
         Source arguments have the same meaning as in :meth:`Graph.parse`.
         An explicit supported format is required. Use a file or stream, rather
-        than ``data``, to avoid holding the input document in memory.
+        than ``data``, for incremental input. Jelly delivers statements as each
+        frame arrives. A non-delimited document is read in full as one frame.
         Borrowed streams remain open. Sources opened by this method are closed
         on success or failure, as are InputSources with ``auto_close=True``.
 

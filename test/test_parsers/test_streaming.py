@@ -535,20 +535,18 @@ def test_streaming_cli_rejects_unsupported_format(tmp_path):
 
 
 @requires_pyjelly
-def test_sink_rejects_non_delimited_jelly_before_whole_read():
+def test_sink_parses_non_delimited_jelly():
     from pyjelly.parse.ioutils import frame_iterator
 
     (frame,) = frame_iterator(BytesIO(_jelly(1)))
     data = frame.SerializeToString()
-    assert len(Graph().parse(data=data, format="jelly")) == 1
-    source = WholeReadsInput(data)
-    with pytest.raises(
-        ValueError,
-        match=r"length-delimited frames. Use Graph\.parse\(\) or Dataset\.parse\(\)",
-    ):
-        Sink(lambda *_: pytest.fail("unexpected statement")).parse(
-            source, format="jelly"
-        )
+    (expected,) = Graph().parse(data=data, format="jelly")
+    source = ShortReadsRaw(data)
+    statements = []
+    Sink(lambda triple, graph: statements.append((triple, graph))).parse(
+        source, format="jelly"
+    )
+    assert statements == [(expected, None)]
     assert not source.closed
 
 
