@@ -662,7 +662,9 @@ class NamespaceManager:
         else:
             if uri not in self.__cache_strict:
                 try:
-                    namespace, name = split_uri(uri, NAME_START_CATEGORIES)
+                    namespace, name = split_uri(
+                        uri, NAME_START_CATEGORIES, XML_NAME_CHARS
+                    )
                 except ValueError:
                     message = (
                         "This graph cannot be serialized to a strict format "
@@ -872,6 +874,9 @@ NAME_START_CATEGORIES = ["Ll", "Lu", "Lo", "Lt", "Nl"]
 SPLIT_START_CATEGORIES = NAME_START_CATEGORIES + ["Nd"]
 NAME_CATEGORIES = NAME_START_CATEGORIES + ["Mc", "Me", "Mn", "Lm", "Nd"]
 ALLOWED_NAME_CHARS = ["\u00b7", "\u0387", "-", ".", "_", "%", "(", ")"]
+# The characters of ALLOWED_NAME_CHARS that are also valid in an XML NCName.
+# "%", "(" and ")" are allowed in Turtle local names, but not in XML names.
+XML_NAME_CHARS = ["\u00b7", "\u0387", "-", ".", "_"]
 
 
 # http://www.w3.org/TR/REC-xml-names/#NT-NCName
@@ -888,7 +893,7 @@ def is_ncname(name: str) -> int:
             for i in range(1, len(name)):
                 c = name[i]
                 if not category(c) in NAME_CATEGORIES:  # noqa: E713
-                    if c in ALLOWED_NAME_CHARS:
+                    if c in XML_NAME_CHARS:
                         continue
                     return 0
                 # if in compatibility area
@@ -901,7 +906,9 @@ def is_ncname(name: str) -> int:
 
 
 def split_uri(
-    uri: str, split_start: list[str] = SPLIT_START_CATEGORIES
+    uri: str,
+    split_start: list[str] = SPLIT_START_CATEGORIES,
+    allowed_chars: list[str] = ALLOWED_NAME_CHARS,
 ) -> tuple[str, str]:
     if uri.startswith(XMLNS):
         # The XML namespace has no trailing delimiter, so only split on it when
@@ -914,16 +921,28 @@ def split_uri(
     for i in range(0, length):
         c = uri[-i - 1]
         if not category(c) in NAME_CATEGORIES:  # noqa: E713
-            if c in ALLOWED_NAME_CHARS:
+            if c in allowed_chars:
                 continue
+            # The first split point that is not inside a %XX escape, falling
+            # back to one inside an escape when there is no other.
+            fallback = None
             for j in range(-1 - i, length):
+                if j >= 0 and fallback is not None:
+                    # Wrapped around to the start of the IRI: keep the
+                    # split inside the escape rather than a later one.
+                    break
                 if category(uri[j]) in split_start or uri[j] == "_":
                     # _ prevents early split, roundtrip not generate
                     ns = uri[:j]
                     if not ns:
                         break
-                    ln = uri[j:]
-                    return (ns, ln)
+                    if "%" not in allowed_chars and "%" in ns[-2:]:
+                        if fallback is None:
+                            fallback = j
+                        continue
+                    return (ns, uri[j:])
+            if fallback is not None:
+                return (uri[:fallback], uri[fallback:])
             break
     raise ValueError("Can't split '{}'".format(uri))
 

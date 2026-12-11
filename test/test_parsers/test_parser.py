@@ -4,6 +4,7 @@ from unittest import mock
 
 import pytest
 
+from rdflib.exceptions import ParserError
 from rdflib.graph import Graph
 from rdflib.namespace import RDF, RDFS
 from rdflib.parser import _create_input_source_from_location
@@ -143,3 +144,15 @@ class TestWindowsUNCPaths:
                 location=location,
             )
         assert str(absolute_location) == pathlib.Path(location).absolute().as_uri()
+
+
+@pytest.mark.parametrize("attribute", ["rdf:ID", "rdf:nodeID"])
+def test_rdfxml_rejects_percent_in_ncname_attributes(attribute):
+    """rdf:ID and rdf:nodeID values must be XML NCNames, which cannot contain "%"."""
+    data = f"""\
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:ex="http://example.org/">
+  <rdf:Description {attribute}="a%20b"><ex:p>v</ex:p></rdf:Description>
+</rdf:RDF>"""
+    with pytest.raises(ParserError, match="not a valid NCName"):
+        Graph().parse(data=data, format="xml", publicID="http://example.org/doc")
