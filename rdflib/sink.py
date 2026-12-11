@@ -1,16 +1,19 @@
 """Process RDF statements as they are parsed, without building a graph.
 
 The sink uses the existing parser and store interfaces. N-Triples, N-Quads,
-RDF/XML and Jelly read their inputs incrementally; formats whose parsers buffer
-the entire document are deliberately not accepted.
+RDF/XML and length-delimited Jelly read their inputs incrementally. A
+non-delimited Jelly document is read in full as a single frame.
 """
 
 from __future__ import annotations
 
 import pathlib
 from collections.abc import Callable
+from io import BufferedIOBase, BytesIO
+from itertools import chain
 from typing import IO, Any, BinaryIO, TextIO, cast
 
+from rdflib import plugin
 from rdflib.graph import (
     DATASET_DEFAULT_GRAPH_ID,
     Dataset,
@@ -18,7 +21,7 @@ from rdflib.graph import (
     _ContextType,
     _TripleType,
 )
-from rdflib.parser import InputSource, create_input_source
+from rdflib.parser import InputSource, Parser, create_input_source
 from rdflib.plugins.stores.memory import Memory
 from rdflib.term import Identifier
 
@@ -66,6 +69,52 @@ def _parser_source(source: InputSource) -> InputSource:
     if text is not None:
         result.setCharacterStream(cast(TextIO, _BorrowedStream(text)))
     return result
+
+
+def _parse_jelly(
+    source: InputSource, handler: _StatementHandler, *, validate_iris: bool = False
+) -> None:
+    from pyjelly.errors import JellyConformanceError
+    from pyjelly.integrations.rdflib.parse import parse_jelly_flat
+    from pyjelly.integrations.rdflib.statements import Quad, Triple
+    from pyjelly.parse.decode import options_from_frame
+    from pyjelly.parse.ioutils import detect_delimited, frame_iterator
+
+    inp = cast(BinaryIO | None, source.getByteStream())
+    if inp is None:
+        raise TypeError("expected a binary Jelly stream")
+    # pyjelly buffers raw non-seekable streams. Protect their ownership while
+    # letting it recognize streams that are already buffered (e.g. sockets).
+    if not isinstance(inp, BufferedIOBase) and not inp.seekable():
+        inp = cast(BinaryIO, _BorrowedStream(inp))
+    stream, delimited = detect_delimited(inp)
+    if delimited:
+        frames = frame_iterator(stream)
+        # Metadata-only frames can precede the options and contain no statements.
+        for first in frames:
+            if first.rows:
+                break
+            if first.HasField("columns"):
+                raise JellyConformanceError(
+                    "the stream has statements before the stream options"
+                )
+        else:
+            return
+        options = options_from_frame(first, delimited=True)
+        items = parse_jelly_flat(
+            stream, chain((first,), frames), options, validate_iris=validate_iris
+        )
+    else:
+        # The replay stream for a non-seekable source supports only read().
+        items = parse_jelly_flat(BytesIO(stream.read()), validate_iris=validate_iris)
+    for item in items:
+        if isinstance(item, Triple):
+            handler(item, None)
+        elif isinstance(item, Quad):
+            name = (
+                None if item.g == DATASET_DEFAULT_GRAPH_ID else cast(Identifier, item.g)
+            )
+            handler((item.s, item.p, item.o), name)
 
 
 class _SinkStore(Memory):
@@ -139,7 +188,8 @@ class Sink:
 
         Source arguments have the same meaning as in :meth:`Graph.parse`.
         An explicit supported format is required. Use a file or stream, rather
-        than ``data``, to avoid holding the input document in memory.
+        than ``data``, for incremental input. Jelly delivers statements as each
+        frame arrives. A non-delimited document is read in full as one frame.
         Borrowed streams remain open. Sources opened by this method are closed
         on success or failure, as are InputSources with ``auto_close=True``.
 
@@ -164,6 +214,14 @@ class Sink:
             data=data,
         )
         try:
+            if format in ("jelly", "application/x-jelly-rdf"):
+                parser = plugin.get(format, Parser)
+                if (
+                    parser.__module__ == "pyjelly.integrations.rdflib.parse"
+                    and parser.__name__ == "RDFLibJellyParser"
+                ):
+                    _parse_jelly(input_source, self.triple, **args)
+                    return self
             graph = Dataset(store=_SinkStore(self.triple))
             graph.parse(source=_parser_source(input_source), format=format, **args)
         finally:
