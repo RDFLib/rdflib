@@ -197,3 +197,16 @@ def test_lang_range_check(
 ) -> None:
     actual_result = _lang_range_check(range, literal)
     assert expected_result == actual_result
+
+
+@pytest.mark.parametrize(
+    ["expression", "expected_result"],
+    [
+        (r"REPLACE('abcd', 'b|c', '[$0]')", Literal("a[b][c]d")),
+        (r"REPLACE('abc', '(b)', '$1$1')", Literal("abbc")),
+        (r"REPLACE('abc', 'b', '$')", Literal("a$c")),
+    ],
+)
+def test_replace_group_references(expression: str, expected_result: Literal) -> None:
+    result = Graph().query(f"SELECT ({expression} AS ?x) {{}}")
+    assert [row[0] for row in result] == [expected_result]
