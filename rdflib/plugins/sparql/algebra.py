@@ -518,6 +518,9 @@ def _addVars(x, children: list[set[Variable]]) -> set[Variable]:
     elif isinstance(x, CompValue):
         if x.name == "RelationalExpression":
             x["_vars"] = set()
+        elif x.name == "values":
+            # VALUES keeps its variables in the solution dicts, not as children
+            x["_vars"] = set(v for row in x.res or () for v in row)
         elif x.name == "Extend":
             # vars only used in the expr for a bind should not be included
             x["_vars"] = reduce(
