@@ -1246,3 +1246,65 @@ def test_order_by_expression_erroring_for_every_solution(order_by: str) -> None:
     query = f"SELECT ?o WHERE {{ VALUES ?o {{ 1 2 }} }} ORDER BY {order_by}"
     rows = [row for row in Graph().query(query)]
     assert sorted(rows) == [(Literal(1),), (Literal(2),)]
+
+
+def test_coalesce_empty_args_leaves_variable_unbound() -> None:
+    """COALESCE() with no arguments raises a SPARQL error, leaving ?err unbound."""
+    result = Graph().query("SELECT (COALESCE() AS ?err) WHERE {}")
+    assert result.bindings == [{}]
+
+    rows = list(
+        Graph().query(
+            "SELECT ?x (COALESCE() AS ?err) (COALESCE(COALESCE(), 'ok') AS ?v) "
+            "WHERE { VALUES ?x { 1 } }"
+        )
+    )
+    assert rows == [(Literal(1), None, Literal("ok"))]
+
+
+def test_concat_empty_args_returns_empty_string_literal() -> None:
+    """CONCAT() with no arguments returns an empty string literal."""
+    result = Graph().query("SELECT (CONCAT() AS ?str) WHERE {}")
+    assert result.bindings == [{Variable("str"): Literal("")}]
+
+
+def test_values_no_vars_no_rows() -> None:
+    """VALUES () { } has zero solutions and yields empty results when joined."""
+    ex = Namespace("http://example.org/")
+    g = Graph()
+    for s, val in ((ex.a, 1), (ex.b, 2), (ex.c, 3)):
+        g.add((s, ex.p, Literal(val)))
+
+    assert (
+        list(
+            g.query(
+                "PREFIX : <http://example.org/> SELECT ?s { ?s :p ?o } VALUES () { }"
+            )
+        )
+        == []
+    )
+    assert (
+        list(
+            g.query(
+                "PREFIX : <http://example.org/> SELECT ?s { ?s :p ?o VALUES () { } }"
+            )
+        )
+        == []
+    )
+    assert (
+        bool(g.query("PREFIX : <http://example.org/> ASK { ?s :p ?o } VALUES () { }"))
+        is False
+    )
+    assert sorted(
+        g.query(
+            "PREFIX : <http://example.org/> SELECT ?s { ?s :p ?o } VALUES () { () }"
+        )
+    ) == [(ex.a,), (ex.b,), (ex.c,)]
+    assert (
+        list(
+            g.query(
+                "PREFIX : <http://example.org/> SELECT ?s { ?s :p ?o } VALUES ?v { }"
+            )
+        )
+        == []
+    )
