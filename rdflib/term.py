@@ -1160,6 +1160,16 @@ class Literal(Identifier):
         else:
             raise TypeError(f"Not a number; {self!r}")
 
+    def _both_durations(self, other: Literal) -> bool:
+        return (
+            self.datatype in _DURATION_LITERAL_TYPES
+            and other.datatype in _DURATION_LITERAL_TYPES
+            and not self.ill_typed
+            and not other.ill_typed
+            and self.value is not None
+            and other.value is not None
+        )
+
     def __gt__(self, other: Any) -> bool:
         """Implements the greater-than comparison for Literals.
 
@@ -1224,6 +1234,12 @@ class Literal(Identifier):
             ):
                 return self.value > other.value
 
+            if self._both_durations(other):
+                try:
+                    return self.value > other.value
+                except TypeError:
+                    return NotImplemented
+
             # Language-tagged literals are ordered with the xsd:string
             # literals, after those without a language tag.
             dtself = _XSD_STRING if self.language else self.datatype
@@ -1267,6 +1283,11 @@ class Literal(Identifier):
         if other is None:
             return False  # Nothing is less than None
         if isinstance(other, Literal):
+            if self._both_durations(other):
+                try:
+                    return self.value < other.value
+                except TypeError:
+                    return NotImplemented
             try:
                 gt = self.__gt__(other)
                 if gt is NotImplemented:
@@ -1289,6 +1310,11 @@ class Literal(Identifier):
             # True
             ```
         """
+        if isinstance(other, Literal) and self._both_durations(other):
+            try:
+                return self.value <= other.value
+            except TypeError:
+                return NotImplemented
         r = self.__lt__(other)
         if r is NotImplemented or r:
             return True
@@ -1298,6 +1324,11 @@ class Literal(Identifier):
             return NotImplemented
 
     def __ge__(self, other: Any) -> bool:
+        if isinstance(other, Literal) and self._both_durations(other):
+            try:
+                return self.value >= other.value
+            except TypeError:
+                return NotImplemented
         r = self.__gt__(other)
         if r is NotImplemented or r:
             return True
@@ -1458,6 +1489,9 @@ class Literal(Identifier):
                         "I cannot know that these two lexical forms do not map to the "
                         f"same value: {self} and {other}"
                     )
+            if self._both_durations(other):
+                return self.value == other.value
+
             if (self.language or "").lower() != (other.language or "").lower():
                 return False
 
@@ -2106,6 +2140,12 @@ _DATE_AND_TIME_TYPES: tuple[URIRef, ...] = (
 _TIME_DELTA_TYPES: tuple[URIRef, ...] = (
     _XSD_DURATION,
     _XSD_DAYTIMEDURATION,
+)
+
+_DURATION_LITERAL_TYPES: tuple[URIRef, ...] = (
+    _XSD_DURATION,
+    _XSD_DAYTIMEDURATION,
+    _XSD_YEARMONTHDURATION,
 )
 
 _ALL_DATE_AND_TIME_TYPES: tuple[URIRef, ...] = _DATE_AND_TIME_TYPES + _TIME_DELTA_TYPES
