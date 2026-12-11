@@ -248,3 +248,112 @@ def test_inserts_in_named_graph():
     for graph in ds.graphs():
         expected_graph = expected_ds.graph(graph.identifier)
         assert isomorphic(graph, expected_graph)
+
+
+_DS_S, _DS_P = URIRef("urn:s"), URIRef("urn:p")
+_DS_O, _DS_D = URIRef("urn:o"), URIRef("urn:d")
+_DS_G, _DS_H = URIRef("urn:g"), URIRef("urn:h")
+_DS_DEFAULT = DATASET_DEFAULT_GRAPH_ID
+
+
+@pytest.mark.parametrize(
+    ("update", "expected"),
+    [
+        ("CLEAR NAMED", {(_DS_D, _DS_DEFAULT)}),
+        ("DROP NAMED", {(_DS_D, _DS_DEFAULT)}),
+        ("CLEAR DEFAULT", {(_DS_O, _DS_G)}),
+        ("CLEAR ALL", set()),
+        ("COPY <urn:g> TO DEFAULT", {(_DS_O, _DS_G), (_DS_O, _DS_DEFAULT)}),
+        (
+            "COPY DEFAULT TO <urn:h>",
+            {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G), (_DS_D, _DS_H)},
+        ),
+        (
+            "ADD <urn:g> TO DEFAULT",
+            {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G), (_DS_O, _DS_DEFAULT)},
+        ),
+        (
+            "ADD DEFAULT TO <urn:h>",
+            {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G), (_DS_D, _DS_H)},
+        ),
+        ("MOVE <urn:g> TO DEFAULT", {(_DS_O, _DS_DEFAULT)}),
+        ("MOVE DEFAULT TO <urn:h>", {(_DS_O, _DS_G), (_DS_D, _DS_H)}),
+        ("COPY DEFAULT TO DEFAULT", {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G)}),
+        ("MOVE DEFAULT TO DEFAULT", {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G)}),
+        (
+            "MOVE <urn:x-rdflib:default> TO DEFAULT",
+            {(_DS_D, _DS_DEFAULT), (_DS_O, _DS_G)},
+        ),
+        ("DROP DEFAULT", {(_DS_O, _DS_G)}),
+        ("DROP ALL", set()),
+    ],
+)
+def test_dataset_graph_management(update: str, expected: set) -> None:
+    """DEFAULT in a graph management operation on a Dataset is its default
+    graph, and NAMED leaves the default graph alone."""
+    dataset = Dataset()
+    dataset.graph(_DS_G).add((_DS_S, _DS_P, _DS_O))
+    dataset.add((_DS_S, _DS_P, _DS_D))
+
+    dataset.update(update)
+
+    assert {(o, g) for _, _, o, g in dataset.quads()} == expected
+
+
+@pytest.mark.parametrize("union", [True, False], ids=["union", "no-union"])
+@pytest.mark.parametrize(
+    ("update", "expected"),
+    [
+        ("DROP DEFAULT", {_DS_DEFAULT, _DS_G}),
+        ("DROP ALL", {_DS_DEFAULT}),
+        ("DROP NAMED", {_DS_DEFAULT}),
+        ("DROP GRAPH <urn:g>", {_DS_DEFAULT}),
+        ("DROP GRAPH <urn:x-rdflib:default>", {_DS_DEFAULT, _DS_G}),
+        ("MOVE <urn:x-rdflib:default> TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("COPY SILENT <urn:x> TO <urn:h>", {_DS_DEFAULT, _DS_G}),
+        ("ADD <urn:x> TO <urn:h>", {_DS_DEFAULT, _DS_G}),
+        ("MOVE SILENT <urn:x> TO <urn:h>", {_DS_DEFAULT, _DS_G}),
+        ("MOVE DEFAULT TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("MOVE <urn:g> TO DEFAULT", {_DS_DEFAULT}),
+        ("MOVE <urn:g> TO <urn:h>", {_DS_DEFAULT, _DS_H}),
+        ("COPY DEFAULT TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("COPY <urn:g> TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("ADD DEFAULT TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+        ("ADD <urn:g> TO <urn:h>", {_DS_DEFAULT, _DS_G, _DS_H}),
+    ],
+)
+def test_dataset_graph_management_registration(
+    monkeypatch: pytest.MonkeyPatch, union: bool, update: str, expected: set
+) -> None:
+    """DROP and MOVE keep the default graph of a Dataset, and COPY, MOVE and
+    ADD create a missing target graph only when the source graph exists."""
+    monkeypatch.setattr("rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION", union)
+    dataset = Dataset()
+    dataset.graph(_DS_G).add((_DS_S, _DS_P, _DS_O))
+    dataset.add((_DS_S, _DS_P, _DS_D))
+
+    dataset.update(update)
+
+    assert {g.identifier for g in dataset.store.contexts()} == expected
+    assert {g.identifier for g in dataset.graphs()} == expected
+
+
+@pytest.mark.parametrize("union", [True, False], ids=["union", "no-union"])
+@pytest.mark.parametrize("operation", ["COPY", "ADD", "MOVE"])
+@pytest.mark.parametrize("source", ["DEFAULT", "<urn:g>"])
+def test_dataset_graph_management_empty_source(
+    monkeypatch: pytest.MonkeyPatch, union: bool, operation: str, source: str
+) -> None:
+    """COPY, MOVE and ADD from an empty source create the target graph."""
+    monkeypatch.setattr("rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION", union)
+    dataset = Dataset()
+    if source != "DEFAULT":
+        dataset.graph(_DS_G)
+
+    dataset.update(f"{operation} {source} TO <urn:h>")
+
+    target = dataset.get_graph(_DS_H)
+    assert target is not None
+    assert len(target) == 0
+    assert _DS_H in {g.identifier for g in dataset.store.contexts()}
+    assert _DS_DEFAULT in {g.identifier for g in dataset.store.contexts()}
