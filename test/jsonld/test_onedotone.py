@@ -28,8 +28,6 @@ unsupported_tests += ("fromRdf",)  # The JSON-LD 1.1 enhancement applies to pars
 known_bugs: tuple[str, ...] = (
     # TODO: Literal doesn't preserve representations
     "fromRdf/0002-in",
-    # RDflib does not print Integer with scientific notation
-    "toRdf/0035-in",
     # TODO: "http:g" should serialize to "http:g", not "//g"
     "toRdf/0120-in",
     "toRdf/0121-in",
@@ -64,8 +62,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/di12-in",
     # TODO: empty list inside a list is represented wrong?
     "toRdf/e004-in",
-    # Same problem as 0002-in
-    "toRdf/e061-in",
     # Trying to use BNode as predicate, RDFLIB doesn't support
     "toRdf/e075-in",
     # TODO: relative-iri keeps . on end of IRI?
@@ -87,7 +83,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e111-in",
     "toRdf/e112-in",
     # TODO: Investigate:
-    "toRdf/e119-in",
     "toRdf/e120-in",
     "toRdf/e122-in",
     # RDFLib cannot keep a colon on the end of a prefix uri
@@ -95,12 +90,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e118-in",
     # Recursive Inclusion triggered!
     "toRdf/e128-in",
-    # JSON-native double representation
-    "toRdf/js04-in",
-    "toRdf/js10-in",
-    # JSON character escaping
-    "toRdf/js12-in",
-    "toRdf/js13-in",
     # Broken list comprehension
     "toRdf/li05-in",
     "toRdf/li06-in",

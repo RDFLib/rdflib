@@ -55,6 +55,9 @@ from .util import norm_url, source_to_json, split_iri
 
 NODE_KEYS = {GRAPH, ID, INCLUDED, JSON, LIST, NEST, NONE, REV, SET, TYPE, VALUE, LANG}
 
+# A keyword, or a string with the form of one: "@" followed by ASCII letters.
+_KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
+
 
 # Following PEP 484, we define the UNDEF as an Enum member
 # Ultimately this should become a PEP 661 sentinel.
@@ -513,10 +516,9 @@ class Context:
     def _accept_term(self, key: str) -> bool:
         if self.version < 1.1:
             return True
-        if key and len(key) > 1 and key[0] == "@" and key[1].isalnum():
+        if _KEYWORD_FORM.fullmatch(key):
             return key in NODE_KEYS
-        else:
-            return True
+        return True
 
     def _prep_sources(
         self,

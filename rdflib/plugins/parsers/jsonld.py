@@ -37,15 +37,17 @@ import math
 import secrets
 import warnings
 from collections.abc import Iterable
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 import rdflib.parser
 from rdflib.graph import Dataset, Graph
 from rdflib.namespace import RDF, XSD
 from rdflib.parser import InputSource, URLInputSource
-from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef
+from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef, _float_lexical
 
-from ..shared.jsonld.context import UNDEF, Context, Term
+from ..shared.jsonld.context import _KEYWORD_FORM, UNDEF, Context, Term
+from ..shared.jsonld.errors import INVALID_TYPED_VALUE
 from ..shared.jsonld.keys import (
     CONTEXT,
     GRAPH,
@@ -53,6 +55,7 @@ from ..shared.jsonld.keys import (
     INCLUDED,
     INDEX,
     JSON,
+    KEYWORDS,
     LANG,
     LIST,
     NEST,
@@ -64,12 +67,11 @@ from ..shared.jsonld.keys import (
     VOCAB,
 )
 from ..shared.jsonld.util import (
-    _HAS_ORJSON,
+    _SCHEME,
     VOCAB_DELIMS,
     context_from_urlinputsource,
     json,
     number_datatype,
-    orjson,
     source_to_json,
 )
 
@@ -88,12 +90,138 @@ def _number_literal(value: int | float) -> Literal:
     """
     if number_datatype(value) == XSD.integer:
         return Literal(int(value))
+    return Literal(_double_lexical(value), datatype=XSD.double)
+
+
+def _double_lexical(value: int | float) -> str:
+    """Return the canonical lexical form of `xsd:double` JSON-LD gives a number.
+
+    Data Round Tripping (JSON-LD 1.1 Processing Algorithms and API, section
+    8.6) rounds the mantissa to 15 digits after the decimal point, and
+    writes it with one non-zero digit before the point, at least one after
+    it and no trailing zeros, and the exponent without a plus sign or
+    leading zeros: 2.5 is `2.5E0`, 0.1 is `1.0E-1` and 10^21 is `1.0E21`.
+    The form matters under a datatype whose value is not a double, such as
+    `xsd:string`: under `xsd:double` itself, Literal normalizes it. As in
+    pyld, the rounding takes the largest doubles beyond the range of a
+    double, so they read back as `INF`.
+    """
     try:
-        return Literal(float(value), datatype=XSD.double)
+        value = float(value)
     except OverflowError:
         # An integer beyond the range of a double, which a JavaScript reader
         # would also read as infinity.
-        return Literal(math.inf if value > 0 else -math.inf, datatype=XSD.double)
+        return "INF" if value > 0 else "-INF"
+    if not math.isfinite(value):
+        return _float_lexical(value)
+    mantissa, exponent = f"{value:.15E}".split("E")
+    mantissa = mantissa.rstrip("0")
+    if mantissa.endswith("."):
+        mantissa += "0"
+    return f"{mantissa}E{int(exponent)}"
+
+
+def _typed_literal(value: Any, datatype: str) -> Literal:
+    """Return the literal for a JSON-LD value with a datatype.
+
+    Object to RDF Conversion (JSON-LD 1.1 Processing Algorithms and API,
+    section 8.2.2) turns a native value into a string before it applies the
+    datatype: a boolean into `true` or `false` (step 9); a number with a
+    non-zero fractional part or an absolute value of 10^21 or more, or any
+    number under `xsd:double`, into the canonical form of an `xsd:double`
+    (step 10, see `_double_lexical`); and any other number into an
+    `xsd:integer` (step 11). The literal is built from that
+    string, so its value follows the datatype: `1` under `xsd:float` is the
+    float 1.0, not the integer 1.
+    """
+    if isinstance(value, bool):
+        return Literal("true" if value else "false", datatype=datatype)
+    if isinstance(value, (int, float)):
+        # context.expand() gives a str, and a URIRef never equals a str.
+        if URIRef(datatype) == XSD.double or number_datatype(value) == XSD.double:
+            lexical = _double_lexical(value)
+        else:
+            lexical = str(int(value))
+        return Literal(lexical, datatype=datatype)
+    return Literal(value, datatype=datatype)
+
+
+def _ecmascript_number(value: int | float) -> str:
+    """Write a number as ECMAScript's Number::toString does (ECMA-262, 7.1.12.1).
+
+    JSON.parse reads every number as a double. repr gives the shortest digits
+    that read back to it, which Number::toString also uses.
+    """
+    try:
+        number = float(value)
+    except OverflowError:
+        number = math.inf  # as JSON.parse reads it
+    if not math.isfinite(number):
+        # JSON has no NaN or Infinity (RFC 8259, section 6).
+        raise ValueError("a number in an rdf:JSON literal must be a finite double")
+    if number == 0:
+        return "0"
+    digits = Decimal(repr(number).removesuffix(".0"))
+    return format(digits, "f" if 1e-6 <= abs(number) < 1e21 else "e")
+
+
+class _JsonClose:
+    __slots__ = ("bracket", "container")
+
+    def __init__(self, bracket: str, container: Any) -> None:
+        self.bracket = bracket
+        self.container = container
+
+
+def _json_lexical(value: Any) -> str:
+    """Write a JSON value in the value space of rdf:JSON (JSON-LD 1.1, 10.2).
+
+    Numbers take the form of ECMAScript's Number::toString, and keys are
+    sorted by UTF-16 code unit, as ECMAScript compares strings and RFC 8785
+    sorts them.
+    """
+
+    def pending(item: Any) -> Any:
+        # On the stack, a str is JSON text, a _JsonClose closes a container
+        # and anything else is a value to write.
+        return json.dumps(item, ensure_ascii=False) if isinstance(item, str) else item
+
+    # A stack, not recursion, so any depth that json.loads reads can be written.
+    stack: list[Any] = [pending(value)]
+    parts: list[str] = []
+    open_containers: set[int] = set()  # ids of the containers being written
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            parts.append(item)
+        elif isinstance(item, _JsonClose):
+            parts.append(item.bracket)
+            open_containers.discard(id(item.container))
+        elif isinstance(item, (dict, list, tuple)) and id(item) in open_containers:
+            # Only a Python object passed to the parser can contain itself.
+            raise ValueError("Circular reference detected")
+        elif isinstance(item, (int, float)) and not isinstance(item, bool):
+            parts.append(_ecmascript_number(item))
+        elif isinstance(item, dict):
+            members = sorted(
+                item.items(),
+                key=lambda kv: str(kv[0]).encode("utf-16-be", "surrogatepass"),
+            )
+            open_containers.add(id(item))
+            stack.append(_JsonClose("}", item))
+            for i, (k, v) in reversed(list(enumerate(members))):
+                key = json.dumps(str(k), ensure_ascii=False)
+                stack += [pending(v), ("," if i else "") + key + ":"]
+            stack.append("{")
+        elif isinstance(item, (list, tuple)):
+            open_containers.add(id(item))
+            stack.append(_JsonClose("]", item))
+            for i, v in reversed(list(enumerate(item))):
+                stack += [pending(v), "," if i else ""]
+            stack.append("[")
+        else:
+            parts.append(json.dumps(item, ensure_ascii=False))
+    return "".join(parts)
 
 
 class _ContextAwareGraph(Graph):
@@ -615,6 +743,7 @@ class Parser:
                 return  # type: ignore[return-value]
             return Literal(value, lang=lang)
 
+        coerced = False  # a value of a term with a type mapping
         if isinstance(node, dict):
             node_list = context.get_list(node)
             if node_list is not None:
@@ -637,6 +766,7 @@ class Parser:
                 node = {ID: context.expand(node) or context.resolve_iri(node)}
             elif term and term.type and term.type not in (ID, VOCAB, NONE):
                 node = {TYPE: term.type, VALUE: node}
+                coerced = True
             else:
                 if node is None:
                     # type error: Return value expected
@@ -651,7 +781,7 @@ class Parser:
                 return Literal(node, lang=lang)
 
         lang = context.get_language(node)
-        datatype = not lang and context.get_type(node) or None
+        datatype = None if lang else context.get_type(node)
         value = context.get_value(node)
         # type error: Unsupported operand types for in ("Optional[Any]" and "Generator[str, None, None]")
         if datatype in context.get_keys(JSON):  # type: ignore[operator]
@@ -662,13 +792,42 @@ class Parser:
         if lang or context.get_key(VALUE) in node or VALUE in node:
             if value is None:
                 return None
+            # pyld reads an empty array of types as no @type.
+            if datatype not in (None, []):
+                # A value's @type is a string (JSON-LD 1.1 API, Expansion
+                # Algorithm, step 13.4.4.1) that expands against @vocab, else
+                # against the base (step 13.4.4.4). IRI Expansion returns a
+                # keyword as is, and a string of its form or a term defined as
+                # null as null, which leaves the value without a datatype
+                # (section 5.2.2, steps 1, 2, 5, 7 and 8). A datatype that is
+                # not an absolute IRI, keywords and arrays of strings included,
+                # is an error (step 15.5); @json was handled above. A term's
+                # type mapping expands without the base (Create Term
+                # Definition, step 13.2), so a coerced value is not resolved here.
+                if isinstance(datatype, list) and all(
+                    isinstance(t, str) for t in datatype
+                ):
+                    raise INVALID_TYPED_VALUE
+                if not isinstance(datatype, str):
+                    return None
+                if datatype in KEYWORDS:
+                    raise INVALID_TYPED_VALUE
+                if _KEYWORD_FORM.fullmatch(datatype):
+                    datatype = None
+                else:
+                    iri = context.expand(datatype)
+                    if not (iri or coerced or datatype in context.terms):
+                        iri = context.resolve_iri(datatype)
+                    datatype = iri
+                if datatype is not None and not _SCHEME.match(datatype):
+                    raise INVALID_TYPED_VALUE
             if lang:
                 if " " in lang:
                     # type error: Return value expected
                     return  # type: ignore[return-value]
                 return Literal(value, lang=lang)
             elif datatype:
-                return Literal(value, datatype=context.expand(datatype))
+                return _typed_literal(value, datatype)
             elif isinstance(value, (int, float)) and not isinstance(value, bool):
                 return _number_literal(value)
             else:
@@ -752,18 +911,9 @@ class Parser:
 
     @staticmethod
     def _to_typed_json_value(value: Any) -> dict[str, str]:
-        if _HAS_ORJSON:
-            val_string: str = orjson.dumps(
-                value,
-                option=orjson.OPT_SORT_KEYS | orjson.OPT_NON_STR_KEYS,
-            ).decode("utf-8")
-        else:
-            val_string = json.dumps(
-                value, separators=(",", ":"), sort_keys=True, ensure_ascii=False
-            )
         return {
             TYPE: RDF.JSON,
-            VALUE: val_string,
+            VALUE: _json_lexical(value),
         }
 
     @classmethod

@@ -49,6 +49,32 @@ XPath's `op:numeric-multiply` and `op:numeric-divide` define it and as `+` and
 `DATATYPE()`, `sameTerm()`, `DISTINCT` and joins on such computed values change
 accordingly.
 
+## JSON-LD value datatypes
+
+The JSON-LD parser expands the `@type` of a value object as JSON-LD 1.1
+requires ([JSON-LD 1.1 Processing Algorithms and API,
+§5.1.2](https://www.w3.org/TR/json-ld11-api/#expansion-algorithm), steps
+13.4.4.4 and 15.5), as other JSON-LD processors such as pyld do:
+
+- Without `@vocab`, a relative `@type` is resolved against the base IRI, which
+  `Graph.parse` takes from the source, else the current directory. So
+  `{"@value": "1", "@type": "Integer"}` in a local document without `@vocab`
+  gives the datatype `<file:///.../Integer>`, where RDFLib 7 gave the plain
+  literal `"1"`, or the integer 1 for `{"@value": 1, "@type": "Integer"}`.
+- A `@type` that has the form of a keyword but isn't one, such as `"@foo"`, is
+  ignored, so the value is read as if it had no `@type`. RDFLib 7 gave the
+  literal the datatype `URIRef('')`.
+- A `@type` that is not an IRI once expanded raises
+  `JSONLDException("invalid typed value")`. Examples are a keyword other than
+  `@json`, such as `{"@value": "v", "@type": "@id"}`, a blank node identifier
+  such as `"_:b"`, an array of IRIs, and a relative IRI when there is neither
+  `@vocab` nor a base IRI. RDFLib 7 read such a value as a literal without a
+  datatype, or with the keyword appended to `@vocab`, the blank node
+  identifier or the array as its datatype.
+
+To avoid these changes, remove `@type`, or give it as an IRI, a compact
+IRI, or a term that expands to one.
+
 ## Infinite and NaN doubles
 
 A [`Literal`][rdflib.term.Literal] made from an infinite or NaN float, or
@@ -74,6 +100,32 @@ N-Triples, N-Quads, RDF/XML, TriX, HexT, Patch and SPARQL results change.
   RDFLib 8 reads such data back as `INF` and `NaN`, but can't find or remove
   it by value. To migrate such a store, export its data with RDFLib 8 and load
   it into a new store.
+
+## JSON-LD numbers with and without orjson
+
+The JSON-LD parser now reads JSON with the `json` module also when
+[orjson](https://pypi.org/project/orjson/) is installed, so a document gives
+the same RDF either way:
+
+- An integer outside 64 bits keeps all its digits, as it did without orjson.
+  With orjson it was read as a float, so `999999999999999999999` became the
+  double `1e+21` and `-9223372036854775809` the integer
+  `-9223372036854775808`. In the text of an `"@type": "@json"` value, numbers
+  are written as ECMAScript writes them ([JSON-LD 1.1, section
+  10.2](https://www.w3.org/TR/json-ld11/#the-rdf-json-datatype)), so such an
+  integer is rounded to the nearest double there, as in pyld:
+  `18446744073709551617` gives `18446744073709552000`.
+- `NaN`, `Infinity`, `-Infinity` and a number beyond the double range, such as
+  `1e400` or an integer of 400 digits, raise `ValueError`, as they did with
+  orjson. Without orjson they were read as the doubles `NaN`, `INF` and
+  `-INF`. Such a number in an `"@type": "@json"` value raises `ValueError` too,
+  also when it comes from a Python object passed to the parser, where RDFLib 7
+  wrote `NaN`, `Infinity`, `null` or all the digits of an integer. As a plain
+  value in such a Python object, it still gives the double `INF`, `-INF` or
+  `NaN`.
+- Text that is not valid JSON, or not UTF-8 unless the caller gives another
+  encoding, raises the `json` module's errors, such as `json.JSONDecodeError`
+  or `UnicodeDecodeError`, also when orjson is installed.
 
 ## Literals always have a datatype
 
