@@ -235,6 +235,34 @@ operations that cannot meet this guarantee until the data is migrated.
 Test false, zero and empty literals as bound values. Only `None` is a
 wildcard.
 
+### V7 dump and reload
+
+Export with the v7 reader and load the RDF into a fresh v8 store. A
+backend may offer direct reopening as an additional capability. The
+portable migration path works independently of the v7 key encoding.
+Set `rdflib.NORMALIZE_LITERALS = False` in **both** processes, before
+opening and reading the v7 source and before parsing the dump in v8.
+
+For one graph, use N-Triples. For a dataset, preserve the default graph,
+named graph memberships and blank nodes shared across graphs in one
+dataset export. Verify empty named graphs explicitly. A quad-only dump
+needs a separate record of those names. See the
+[legacy store migration procedure](20261207-term-persistence.md#upgrading-a-legacy-store).
+
+**Migration acceptance check.** With released v7 BerkeleyDB, add
+`Literal("01", datatype=XSD.integer, normalize=False)` and
+`Literal("1", datatype=XSD.integer, normalize=False)` as objects of
+the same subject and predicate. Close the store. In the v7 export
+process, check that the N-Triples dump contains both typed spellings.
+Load it into a fresh persistent v8 graph, close it, and reopen the v8
+graph in a fresh process. Check the following observations.
+
+- `g.objects(s, p)` yields exactly two literals with datatype
+  `XSD.integer` and lexical forms `"01"` and `"1"`.
+- Each fully bound triple lookup finds its own term. An exact lookup
+  for `"001"^^xsd:integer` misses.
+- On separate copies, deleting either term leaves the other retrievable.
+
 ## Alternatives and rollout
 
 | Option | Tradeoff |
@@ -247,8 +275,8 @@ In v8 publish a plugin migration guide and reusable conformance tests.
 Deprecate legacy dataset dispatch at plugin registration or initialisation,
 once per plugin. Exercise direct and adapted stores against the same
 fixtures. Target removal of legacy dataset dispatch in v9 after verifying
-that supported plugins have a migration path and legacy data remains
-readable. Keep the disk reader independently versioned.
+that supported plugins have a migration path and their v7 data can be
+exported and reloaded. Version each backend's on-disk format independently.
 
 ## Acceptance checks
 

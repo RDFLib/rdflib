@@ -465,8 +465,8 @@ mutator could change the language of a key in a dictionary and make the
 original entry unreachable. Passing `normalize=False` in the reduction
 preserved the spelling of new typed literals but changed their stored
 keys. Reading without normalisation preserved all four sampled keys and
-spellings. Verify a migration path for old data before changing defaults.
-Keep live term identity stable throughout.
+spellings. Ordinary Python archive compatibility is a separate question
+from migrating an RDF store.
 
 ### Exact construction at the input boundary
 
@@ -477,13 +477,29 @@ rewrites. Test whitespace in `xsd:token`, long doubles, signed numeric
 tokens and unknown datatypes. A writer may quote a typed lexical form
 when a compact token would change the value's spelling.
 
+### Migrating v7 literals
+
+Export the RDF with v7 and load it into a fresh v8 store. Set
+`rdflib.NORMALIZE_LITERALS = False` in the v7 process **before reading
+the source store** and in the v8 process **before parsing the dump**.
+The v7 BerkeleyDB reader can otherwise turn `"01"^^xsd:integer` into
+`"1"^^xsd:integer` before the serializer sees it. Normalizing during
+import can collapse the same pair even when the dump contains both
+spellings. The explicit setting makes the migration reproducible while
+v8 moves to exact construction by default.
+
+Use the [Store migration check](20261206-store-interface.md#v7-dump-and-reload)
+to verify that both terms survive. They have the same Python integer
+value and different RDF identities. Persisting and retrieving either
+literal in v8 must preserve its lexical form.
+
 ## Consequences and acceptance checks
 
 Preserving lexical forms can increase graph counts and change exact joins.
 Test both spellings above through parsing, graph lookup, SPARQL, output,
 pickle and an actual reopened [Store](20261206-store-interface.md).
 Verify that equal terms have the same persistent key even when the language
-tag casing differs. Document how older pickles and persisted keys are read.
+tag casing differs. Test older Python archives separately from RDF dumps.
 
 Before accepting the inheritance change, resolve the remaining tests and
 type errors, and exercise nested directional terms through parsers and SPARQL.

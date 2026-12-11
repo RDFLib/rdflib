@@ -114,28 +114,31 @@ unpickle from a filename, header or failed decode.
 
 ### Upgrading a legacy store
 
-1. Identify the backend and format before opening for ordinary operations.
-   Where this is impossible, require an explicit legacy path. Keep untrusted
-   pickle stores closed. Do not fall back to pickle on a decoding error.
-2. For a trusted upgrade, quiesce writes, retain the original and work on
-   a consistent copy. Inventory physical dictionaries, IDs, graph catalogue,
-   memberships and backend metadata. A scan by reconstructed graph name
-   alone missed rows in the mixed-protocol experiment.
-3. Decode exact fields into a new destination. Map each old ID to a new
-   identity. Report duplicate terms and memberships per graph. Preserve
-   distinct lexical forms, empty graphs, shared blank nodes and supported
-   formula data. Stop on unexplained loss, unsupported records or ambiguous
-   graph provenance. An old default key cannot reveal two already merged
-   graphs. Request original data or an explicit operator decision.
-4. Reopen in a fresh process. Reconcile all source memberships with the
-   destination and the duplicate report. Compare scans, bound lookups,
-   graph names, SPARQL results and deletion on a test copy. Publish only
-   after verification. Leave the original available for rollback. Writes
-   after cutover need their own reconciliation before reverting.
+The v7 migration path is an RDF dump and reload into a fresh v8 store.
 
-A verified single-format compatibility reader can help export older data.
-Avoid general in-place legacy writes. Successful v7 lookups after a v8
-write did not guarantee that the old reader returned the same spelling.
+1. Quiesce writes and retain a consistent copy of the source. Use the v7
+   backend and Python environment that can read the complete store.
+2. In the v7 exporter, set `rdflib.NORMALIZE_LITERALS = False` before
+   opening the source. Export one graph as N-Triples or use a dataset
+   export that preserves graph memberships and shared blank nodes.
+   Record empty named graphs separately if the export omits them.
+3. In the v8 importer, set `rdflib.NORMALIZE_LITERALS = False` before
+   parsing. Load into a fresh store and restore any separately recorded
+   graph names. Reopen the destination and reconcile graph names, graph
+   memberships and exact lexical forms with the source before cutover.
+   The [Store acceptance check](20261206-store-interface.md#v7-dump-and-reload)
+   exercises two distinct spellings of the same integer.
+
+A source with mixed pickle protocols can hide rows from its own v7
+reader. If a complete dump cannot be verified, keep the source and
+use backend-specific recovery to reconcile the physical IDs before
+migration. On a trusted copy, inventory dictionaries, graph IDs and
+memberships. Report duplicates per graph and stop on unexplained loss.
+Detect the format before lookup or mutation. If detection is ambiguous,
+require explicit selection of the legacy format. Keep untrusted pickle
+stores closed and never fall back to pickle on a decoding error. A default key that already merged graphs requires original
+data or an operator decision about provenance. Stores with N3 formula
+data also need an export that preserves formula membership.
 
 ## Evidence and alternatives
 
@@ -182,6 +185,6 @@ terms against 34 ms for the registered pickler. SQLite lookup of
 pre-encoded keys took about 105 ms in both cases. These medians cover
 three warm runs with different constructors. Before selecting a format,
 test cold reads, nested terms, real migrations, interrupted cutover,
-malformed records and multiple supported Python versions. A migration tool must detect mixed
-stores and either reconcile them by physical ID or refuse with a clear
-diagnostic. Do not promise recovery from an ordinary export.
+malformed records and multiple supported Python versions. A backend-specific
+recovery tool for mixed stores must reconcile physical IDs or report
+which data it cannot recover.
