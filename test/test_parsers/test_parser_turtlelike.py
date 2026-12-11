@@ -10,10 +10,9 @@ import itertools
 import traceback
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import Union
 
 import pytest
-from _pytest.mark.structures import Mark, MarkDecorator, ParameterSet
+from _pytest.mark.structures import ParameterSet
 
 from rdflib import XSD, Graph, Literal
 from rdflib.plugins.parsers.notation3 import BadSyntax
@@ -178,24 +177,6 @@ def make_literal_tests() -> Iterator[ParameterSet]:
             )
         )
 
-    xfails: dict[
-        tuple[str, Literal, str, Callable[[str, str], Identifier]],
-        Union[MarkDecorator, Mark],
-    ] = {
-        (
-            "n3",
-            Literal("-4.1E-7", None, XSD.double),
-            "-4.1E-7",
-            parse_n3_identifier,
-        ): pytest.mark.xfail(reason="bug in from_n3", raises=AssertionError),
-        (
-            "n3",
-            Literal("-4.1E-7", None, XSD.double),
-            "-4.1e-7",
-            parse_n3_identifier,
-        ): pytest.mark.xfail(reason="bug in from_n3", raises=AssertionError),
-    }
-
     for case in cases:
         for format in FORMATS:
             parse_functions: list[ParseFunction] = [parse_identifier]
@@ -213,17 +194,11 @@ def make_literal_tests() -> Iterator[ParameterSet]:
             for literal_string, parse_function in itertools.product(
                 literal_strings, parse_functions
             ):
-                args = (
+                yield pytest.param(
                     format.name,
                     case.expected_literal,
                     literal_string,
                     parse_function,
-                )
-                xfail = xfails.get(args)
-                marks = [xfail] if xfail is not None else ()
-                yield pytest.param(
-                    *args,
-                    marks=marks,
                 )
 
 
