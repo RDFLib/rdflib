@@ -312,7 +312,15 @@ def translateGraphGraphPattern(graphPattern: CompValue) -> CompValue:
 
 
 def translateInlineData(graphPattern: CompValue) -> CompValue:
-    return ToMultiSet(translateValues(graphPattern))
+    return _valuesToMultiSet(graphPattern)
+
+
+def _valuesToMultiSet(values: CompValue) -> CompValue:
+    M = ToMultiSet(translateValues(values))
+    # VALUES puts its variables in scope even with no rows, which
+    # translateValues turns into a plain list.
+    M["_inScope"] = set(values.var or ())
+    return M
 
 
 def _inScopeVars(part: CompValue) -> set[Variable]:
@@ -340,6 +348,8 @@ def _inScopeVars(part: CompValue) -> set[Variable]:
             res.add(part.term)
         return res
     if name == "ToMultiSet":
+        if part._inScope is not None:
+            return set(part._inScope)
         inner = part.p
         # Distinct, Reduced and Slice wrap the Project of a subquery
         while isinstance(inner, CompValue) and inner.name in (
@@ -392,6 +402,7 @@ def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:
             g.append(p)
 
     G = BGP()
+    scope: set[Variable] = set()
     for p in g:
         if p.name == "OptionalGraphPattern":
             A = translateGroupGraphPattern(p.graph)
@@ -412,7 +423,7 @@ def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:
         elif p.name in ("BGP", "Extend"):
             G = Join(p1=G, p2=p)
         elif p.name == "Bind":
-            if p.var in _inScopeVars(G):
+            if p.var in scope:
                 # https://www.w3.org/TR/sparql11-query/#variableScope
                 raise ValueError(
                     f"Variable {p.var.n3()} used in BIND is already in scope"
@@ -426,6 +437,12 @@ def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:
             raise Exception(
                 "Unknown part in GroupGraphPattern: %s - %s" % (type(p), p.name)
             )
+
+        # what the step above added to the scope (Minus adds nothing)
+        if G.name in ("Join", "LeftJoin"):
+            scope |= _inScopeVars(G.p2)
+        elif G.name == "Extend":
+            scope.add(G.var)
 
     if filters:
         G = Filter(expr=filters, p=G)
@@ -705,8 +722,8 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
     where_scope = _inScopeVars(M)
 
     aggregate = False
+    conditions = []
     if q.groupby:
-        conditions = []
         # convert "GROUP BY (?expr as ?var)" to an Extend
         for c in q.groupby.condition:
             if isinstance(c, CompValue) and c.name == "GroupAs":
@@ -734,11 +751,7 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
     # the GROUP BY variables are; otherwise the WHERE clause's are. Each
     # (expr AS ?v) puts ?v in scope for the expressions after it.
     if aggregate:
-        scope = {
-            c
-            for c in (q.groupby.condition if q.groupby else [])
-            if isinstance(c, Variable)
-        }
+        scope = {c for c in conditions if isinstance(c, Variable)}
     else:
         scope = set(where_scope)
     for x in q.projection or []:
@@ -765,7 +778,7 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
 
     # VALUES
     if q.valuesClause:
-        M = Join(p1=M, p2=ToMultiSet(translateValues(q.valuesClause)))
+        M = Join(p1=M, p2=_valuesToMultiSet(q.valuesClause))
 
     if not q.projection:
         # select *
@@ -810,9 +823,7 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
         # PV of SELECT * also holds variables that only appear in FILTER,
         # MINUS or EXISTS, which are not in scope outside the subquery.
         M["_inScope"] = where_scope | set(
-            _inScopeVars(ToMultiSet(translateValues(q.valuesClause)))
-            if q.valuesClause
-            else ()
+            q.valuesClause.var or () if q.valuesClause else ()
         )
 
     if q.modifier:

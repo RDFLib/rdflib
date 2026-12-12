@@ -74,6 +74,11 @@ def test_bind(checker, expr, var, obj) -> None:
             "SELECT ?s { ?s ?p ?o FILTER EXISTS { ?s ?p ?x BIND(1 AS ?x) } }",
             id="bad-in-exists",
         ),
+        pytest.param("SELECT * { VALUES ?x { } BIND(1 AS ?x) }", id="bad-empty-values"),
+        pytest.param(
+            "SELECT * { { SELECT * { VALUES ?x { } } } BIND(1 AS ?x) }",
+            id="bad-subselect-empty-values",
+        ),
     ],
 )
 def test_bind_to_variable_already_in_scope_is_rejected(query: str) -> None:
@@ -144,6 +149,11 @@ def test_bind_to_variable_already_in_scope_in_update_is_rejected() -> None:
             "SELECT (COUNT(?o) AS ?s) { ?s ?p ?o } GROUP BY ?s", id="group-key"
         ),
         pytest.param("SELECT (1 AS ?o) { SELECT * { ?s ?p ?o } }", id="select-star"),
+        pytest.param(
+            "SELECT (COUNT(*) AS ?k) { VALUES ?x { 1 2 } } GROUP BY (?x AS ?k)",
+            id="group-key-alias",
+        ),
+        pytest.param("SELECT (1 AS ?x) { VALUES ?x { } }", id="empty-values"),
     ],
 )
 def test_select_expression_variable_already_in_scope_is_rejected(query: str) -> None:
@@ -173,6 +183,10 @@ def test_select_expression_variable_already_in_scope_is_rejected(query: str) -> 
         pytest.param(
             "SELECT (1 AS ?x) { SELECT * { ?s ?p ?o MINUS { ?s ?q ?x } } }",
             id="select-star-minus-only",
+        ),
+        pytest.param(
+            "SELECT ?k (COUNT(*) AS ?c) { VALUES ?x { 1 2 } } GROUP BY (?x AS ?k)",
+            id="group-key-alias-other-name",
         ),
     ],
 )
