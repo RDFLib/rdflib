@@ -1046,3 +1046,28 @@ def test_sparql_blank_node_comma():
     triples = parse_results[1]["where"].part[0].triples[0]
     s_count = sum(1 for i in range(0, len(triples), 3) if triples[i] == Variable("s"))
     assert s_count == 2, f"Found ?s as subject {s_count} times, expected 2"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * WHERE { ?x ?y ?z FILTER EXISTS"
+        " { SERVICE <http://example.org/sparql> { FILTER EXISTS { ?s ?p ?o } } } }",
+        "SELECT * WHERE { ?x ?y ?z BIND(EXISTS"
+        " { SERVICE <http://example.org/sparql> { ?a ?b ?c FILTER NOT EXISTS { ?a ?p ?o } } }"
+        " AS ?e) }",
+        "SELECT * WHERE { ?x ?y ?z FILTER EXISTS"
+        " { SERVICE <http://example.org/sparql> { ?a ?b ?c"
+        " FILTER EXISTS { SELECT ?a WHERE { ?a ?p ?o } } } } }",
+    ],
+)
+def test_exists_in_service_in_exists_keeps_its_pattern(query: str) -> None:
+    """An EXISTS in a SERVICE body inside another EXISTS keeps its graph
+    pattern when translated back to a query."""
+    translated = translateAlgebra(algebra.translateQuery(parser.parseQuery(query)))
+    assert "EXISTS {}" not in translated
+    assert "?a ?p ?o" in translated or "?s ?p ?o" in translated
+    assert (
+        translateAlgebra(algebra.translateQuery(parser.parseQuery(translated)))
+        == translated
+    )

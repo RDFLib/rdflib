@@ -282,13 +282,18 @@ def _store_exists_graphs(tree: Any) -> None:
     how it is evaluated.
     """
 
-    def _store(n: Any) -> None:
-        if (
-            isinstance(n, CompValue)
-            and n.name in ("Builtin_EXISTS", "Builtin_NOTEXISTS")
-            and "graph" in vars(n)
-        ):
+    def _store(n: Any) -> Any:
+        if not isinstance(n, CompValue):
+            return None
+        if n.name == "ServiceGraphPattern":
+            # The body of a SERVICE pattern stays as it was parsed, and is
+            # converted again when needed. Leave the EXISTS in it alone, or
+            # that conversion would see an algebra where it expects a parse
+            # tree.
+            return n
+        if n.name in ("Builtin_EXISTS", "Builtin_NOTEXISTS") and "graph" in vars(n):
             n["graph"] = vars(n).pop("graph")
+        return None
 
     traverse(tree, visitPre=_store)
 
