@@ -16,6 +16,7 @@ import pytest
 import rdflib.plugin
 import rdflib.plugins.sparql
 import rdflib.plugins.sparql.evaluate
+import rdflib.util
 from rdflib import Dataset, Graph, Literal, URIRef
 from rdflib.parser import Parser
 from rdflib.query import ResultRow
@@ -169,3 +170,70 @@ def test_duck_typed_text_serializer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rdflib.plugin, "_plugins", rdflib.plugin._plugins.copy())
     rdflib.plugin.register("duck-text", Serializer, __name__, "DuckTextSerializer")
     assert Graph().serialize(format="duck-text") == "duck text"
+
+
+def test_missing_optional_package_names_the_extra(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Loading a plugin whose optional package is not installed raises an error
+    that says which extra to install.
+    """
+    # A None entry makes the import machinery raise ModuleNotFoundError.
+    monkeypatch.setitem(sys.modules, "pyjelly", None)
+    monkeypatch.delitem(
+        sys.modules, "pyjelly.integrations.rdflib.serialize", raising=False
+    )
+    plugin = rdflib.plugin.Plugin(
+        "jelly",
+        Serializer,
+        "pyjelly.integrations.rdflib.serialize",
+        "RDFLibJellySerializer",
+    )
+    with pytest.raises(rdflib.plugin.PluginException) as exc_info:
+        plugin.getClass()
+    message = str(exc_info.value)
+    assert "pyjelly" in message
+    assert "pip install rdflib[jelly]" in message
+    assert isinstance(exc_info.value.__cause__, ModuleNotFoundError)
+
+
+def test_missing_unrelated_module_is_not_rewritten() -> None:
+    """Import errors for modules that are not optional extras are unchanged."""
+    plugin = rdflib.plugin.Plugin(
+        "nothing", Serializer, "rdflib_no_such_module_xyz", "Nothing"
+    )
+    with pytest.raises(ModuleNotFoundError):
+        plugin.getClass()
+
+
+def test_parse_does_not_guess_another_format_when_extra_is_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """
+    A registered format whose optional package is missing keeps its install hint
+    instead of falling back to a format guessed from the source name.
+    """
+    monkeypatch.setitem(sys.modules, "pyjelly", None)
+    monkeypatch.delitem(sys.modules, "pyjelly.integrations.rdflib.parse", raising=False)
+    monkeypatch.setattr(
+        rdflib.plugin,
+        "_plugins",
+        {
+            **rdflib.plugin._plugins,
+            ("jelly", Parser): rdflib.plugin.Plugin(
+                "jelly",
+                Parser,
+                "pyjelly.integrations.rdflib.parse",
+                "RDFLibJellyParser",
+            ),
+        },
+    )
+    # Stands in for a URL such as https://example.org/data.rdf, whose suffix
+    # would otherwise make parse() fall back to RDF/XML.
+    monkeypatch.setattr(rdflib.util, "guess_format", lambda *args, **kwargs: "xml")
+    source = tmp_path / "a.rdf"
+    source.write_text("x")
+    with pytest.raises(rdflib.plugin.PluginDependencyException) as exc_info:
+        rdflib.Graph().parse(source, format="jelly")
+    assert "pip install rdflib[jelly]" in str(exc_info.value)

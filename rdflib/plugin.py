@@ -53,6 +53,7 @@ __all__ = [
     "get",
     "plugins",
     "PluginException",
+    "PluginDependencyException",
     "Plugin",
     "PluginT",
     "PKGPlugin",
@@ -76,8 +77,24 @@ class PluginException(Error):  # noqa: N818
     pass
 
 
+class PluginDependencyException(PluginException):
+    """A registered plugin could not be loaded because an optional package is missing."""
+
+
 #: A generic type variable for plugins
 PluginT = TypeVar("PluginT")
+
+
+# Optional packages (top-level module name) mapped to the rdflib extra that
+# installs them, used to explain a failure to load a plugin.
+_OPTIONAL_PACKAGE_EXTRAS = {
+    "pyjelly": "jelly",
+    "html5rdf": "html",
+    "lxml": "lxml",
+    "orjson": "orjson",
+    "networkx": "networkx",
+    "berkeleydb": "berkeleydb",
+}
 
 
 class Plugin(Generic[PluginT]):
@@ -92,7 +109,16 @@ class Plugin(Generic[PluginT]):
 
     def getClass(self) -> type[PluginT]:  # noqa: N802
         if self._class is None:
-            module = __import__(self.module_path, globals(), locals(), [""])
+            try:
+                module = __import__(self.module_path, globals(), locals(), [""])
+            except ModuleNotFoundError as err:
+                extra = _OPTIONAL_PACKAGE_EXTRAS.get((err.name or "").partition(".")[0])
+                if extra is None:
+                    raise
+                raise PluginDependencyException(
+                    f"The {self.name!r} plugin needs the optional package "
+                    f"{err.name!r}. Install it with: pip install rdflib[{extra}]"
+                ) from err
             self._class = getattr(module, self.class_name)
         return self._class
 
