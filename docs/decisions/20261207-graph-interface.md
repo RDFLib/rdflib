@@ -126,12 +126,17 @@ reification traversal separate until a 1.2 expansion policy is specified.
 
 ### Distinguish a handle from its contents
 
-For `g == h` and hashing, use the same Store instance and the same
-effective graph selector, including asserted versus quoted role. Two
-wrappers over the same graph compare equal. Separate stores can use the
-same IRI without colliding. A store that has only one graph has one
-effective selector. Comparing handles never performs a network request.
-Changing the contents leaves the hash stable.
+Two graph handles compare equal when they refer to the same Store
+instance and select the same graph in the same role (asserted or
+quoted). A single-graph store has one effective graph selector. Two
+stores can use the same graph name and still have distinct handles.
+
+Use the same information for hashing. Comparing or hashing handles
+never reads triples or contacts a backend. A dictionary keyed by
+`team` still finds its entry through `ds.get_graph(ex.team)` after
+`team.remove((None, None, None))`. This also holds if the named graph
+is dropped and recreated in the same Store, because [views follow the
+graph slot](20261206-dataset-interface.md#working-with-graphs).
 
 Use `set(g) == set(h)` for exact triple equality on small graphs. Use
 `g.isomorphic(h)` to allow blank-node renaming. Share one implementation
@@ -139,7 +144,15 @@ with `rdflib.compare.isomorphic` and apply one mapping across ordinary
 and nested [RDF terms](20261207-rdf-term-model.md). A change of predicate
 cannot be explained by renaming a blank node. This distinction follows
 the concept of [graph isomorphism](https://www.w3.org/TR/rdf11-concepts/#graph-isomorphism).
-Python handle equality remains a library design choice.
+Python handle equality remains a library design choice. See the
+discussions of [content equality](https://github.com/RDFLib/rdflib/issues/2105)
+and [hashing mutable graphs](https://github.com/RDFLib/rdflib/issues/719).
+
+Remove implicit graph ordering in v8. Comparing two graphs with `<`,
+`<=`, `>` or `>=` raises `TypeError`. Sorting by name is an application
+choice. Interpreting these operators as subset tests could silently
+turn a comparison into a scan of a remote graph. See the
+[migration examples](20261207-v8-migration.md#graph-comparisons).
 
 ## Alternatives and consequences
 
@@ -166,8 +179,14 @@ strict lookup sees only local matches and that the exception cannot
 mention the sibling object or trigger another store scan. Exercise a store
 that supplies no context iterator and a lookup iterator that fails on a
 third pull. Both must report `MultipleMatchesError` on the second match.
-Exercise quoted formulas separately. Check that two independent
-stores with the same graph name compare unequal and that changing a
+
+Use two handles for the same graph as interchangeable dictionary keys.
+Check equal hashes and stable lookup after mutation and recreation.
+Verify that different names in a dataset, identical names in independent
+stores and asserted and quoted graphs with the same name remain distinct
+in a set. Check comparisons and hashing with backend reads disabled.
+Exercise all four ordering operators, including a graph compared with
+itself. Verify that an explicit sort key works and that changing a
 predicate in a blank-node graph makes isomorphism fail.
 
 For ordinary [streaming parsing](20261207-rdf-io.md), permit a valid
