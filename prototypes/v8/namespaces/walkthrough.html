@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which IRI does ex:item mean? · RDFLib v8</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f6f7f3;color:#192e2b;font:16px/1.5 system-ui,sans-serif;margin:0}
+main{max-width:980px;padding:36px 24px 60px;margin:auto}
+h1,h2,p{margin:0 0 12px}
+h1{font-size:clamp(29px,4vw,45px);letter-spacing:-.04em;line-height:1.16}
+h2{font-size:19px;letter-spacing:-.02em}
+header p{max-width:720px;color:#455b57}
+small{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:#006755;font-weight:700}
+section{background:white;border:1px solid #d9e1dc;border-radius:14px;padding:20px;margin:17px 0}
+code{font:14px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+h1 code{font-size:.94em;color:#006755}
+button{border:1px solid #c9d5ce;background:#fff;border-radius:7px;font:inherit;font-size:14px;padding:8px 12px;cursor:pointer;color:inherit}
+button:hover,button[aria-pressed=true]{background:#e2f4eb;border-color:#037059;color:#005748}
+button:focus-visible{outline:3px solid #60b197}
+button.active{background:#006755;color:white;border-color:#006755}
+button:disabled{cursor:default;opacity:.55}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#reset{margin-left:auto}
+#query{display:block;margin:12px 0;padding:10px 14px;border-radius:6px;background:#f2f5f2}
+#answers{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:10px}
+#answers div{border:1px solid #e2e7e3;border-radius:8px;padding:12px}
+#answers div:last-child{background:#e6f6ef;border-color:#b7ddce}
+#answers strong,#answers code{display:block}
+#answers strong{font-size:18px;margin-top:4px}
+dl{display:grid;grid-template-columns:165px 1fr;gap:6px;margin:16px 0 0;font-size:14px}
+dt{color:#576a66}
+dd{margin:0;overflow-wrap:anywhere}
+#notice{margin:12px 0 0;color:#006755;font-weight:500}
+#guide{margin:14px 0;font-size:15px}
+#actions{margin-top:12px}
+@media(max-width:665px){main{padding:24px 14px}section{padding:14px}#answers{grid-template-columns:1fr}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:6px}#reset{margin-left:0}}
+</style>
+<main>
+<header>
+<small>RDFLib v8 · Design prototype</small>
+<h1>Which IRI does <code>ex:item</code> mean?</h1>
+<p>Two Turtle documents use the same prefix for different namespaces. Try both import orders, then choose a binding for the application or for one query. The controls use the unambiguous policy. The other columns show how each alternative would resolve the same hints.</p>
+</header>
+<section aria-live="polite">
+<h2>Query results</h2>
+<code id="query"></code>
+<div id="answers"></div>
+<dl>
+<dt>Import order</dt><dd id="order"></dd>
+<dt>Subjects in the graph</dt><dd id="subjects"></dd>
+<dt>Imported meanings</dt><dd id="hints"></dd>
+<dt>Application binding</dt><dd id="binding"></dd>
+</dl>
+<p id="notice"></p>
+</section>
+<section>
+<div class="row"><h2>Try a change</h2><button id="reset">Start over</button></div>
+<div id="actions" class="row"></div>
+</section>
+<section>
+<h2>Guided walkthroughs</h2>
+<div id="tabs" class="row"></div>
+<p id="guide"></p>
+<div id="steps" class="row"></div>
+</section>
+</main>
+<script>
+const initial = () => ({imports:[], hints:[], application:null, query:null, message:""});
+const iri = name => "https://" + name.toLowerCase() + ".example/";
+function apply(state, action) {
+    const next = {...state, query:null};
+    const name = action.slice(-1);
+    if (action.startsWith("load")) {
+        next.imports = [...state.imports,name];
+        next.hints = [...state.hints,name];
+        next.message = "Document " + name + " expands ex:item to " + iri(name) + "item.";
+    } else if (action.startsWith("bind")) {
+        if (state.application && state.application !== name) {
+            next.message = "ValueError. The application already bound ex. Choose Replace to change it.";
+        } else {
+            next.application = name;
+            next.message = "The application selects " + iri(name) + " for ex.";
+        }
+    } else if (action === "replaceB") {
+        next.application = "B";
+        next.message = "The application now selects B. Stored IRIs keep their original meanings.";
+    } else if (action === "unbind") {
+        if (!resolve(next,"unique")) {
+            next.message = "KeyError. There is no active binding to remove under the unambiguous policy.";
+        } else {
+            next.application = null;
+            next.hints = [];
+            next.message = "Removed ex and its earlier hints. A future import can supply a new hint.";
+        }
+    } else if (action === "queryA") {
+        next.query = "A";
+        next.message = "The inline declaration applies only to this query.";
+    } else {
+        next.message = "The query inherits the current bindings.";
+    }
+    return next;
+}
+function resolve(state, policy) {
+    if (state.query || state.application) return state.query || state.application;
+    if (policy === "first") return state.hints[0];
+    if (policy === "last") return state.hints.at(-1);
+    if (new Set(state.hints).size === 1) return state.hints[0];
+}
+function result(state, policy) {
+    const name = resolve(state,policy);
+    if (!name) return [state.hints.length ? "Ambiguous prefix" : "Unknown prefix","Declare ex in the query or bind it."];
+    return [state.imports.includes(name) ? "Label " + name : "No matching rows", iri(name) + "item"];
+}
+</script>
+<script>
+const labels = {loadA:"Import A",loadB:"Import B",bindA:"Bind ex to A",bindB:"Bind ex to B",replaceB:"Replace with B",unbind:"Unbind ex",queryA:"Query with PREFIX ex → A",inherit:"Query without PREFIX"};
+const scenarios = [
+  ["Repeated import","The same declaration can appear more than once. Watch the graph’s subjects and all three query results.",["loadA","loadA"]],
+  ["Conflicting imports","Import both documents. A local PREFIX resolves the ambiguity for one query. Run it again without that declaration.",["loadA","loadB","queryA","inherit"]],
+  ["Reverse order","Compare the first two columns with the previous walkthrough. Both subjects are present in either order.",["loadB","loadA","bindA"]],
+  ["Application choice","Bind A before importing B. Try a conflicting application binding, explicitly replace it, then remove it.",["bindA","loadB","loadA","bindB","replaceB","unbind"]]
+];
+const get = id => document.getElementById(id);
+function button(label,action) {
+    const b=document.createElement("button");
+    b.textContent=label;
+    b.onclick=action;
+    return b;
+}
+let state=initial(), selected=1, step=0;
+function render() {
+    get("query").textContent=(state.query ? "PREFIX ex: <https://a.example/> " : "") + "SELECT ?label WHERE { ex:item <https://schema.org/name> ?label }";
+    get("answers").replaceChildren();
+    for (const [policy,title] of [["first","Keep first"],["last","Keep last"],["unique","Use only if unambiguous"]]) {
+        const [answer,detail]=result(state,policy);
+        const item=document.createElement("div");
+        const strong=document.createElement("strong");
+        const code=document.createElement("code");
+        strong.textContent=answer;
+        code.textContent=detail;
+        item.append(title,strong,code);
+        get("answers").append(item);
+    }
+    get("order").textContent=state.imports.join(" → ") || "No documents yet";
+    get("subjects").textContent=[...new Set(state.imports)].sort().map(name=>iri(name)+"item").join(", ") || "Empty graph";
+    get("hints").textContent=[...new Set(state.hints)].map(iri).join(", ") || "None";
+    get("binding").textContent=state.application ? iri(state.application) : "None";
+    get("notice").textContent=state.message;
+    get("tabs").replaceChildren();
+    scenarios.forEach(([title],index)=>{
+        const tab=button(title,()=>start(index));
+        tab.setAttribute("aria-pressed",index===selected);
+        get("tabs").append(tab);
+    });
+    get("steps").replaceChildren();
+    if (selected<0) {
+        get("guide").textContent="Select a walkthrough to reset the example and step through it.";
+        return;
+    }
+    const [,guide,steps]=scenarios[selected];
+    get("guide").textContent=guide;
+    steps.forEach((action,i)=>{
+        const b=button(labels[action],()=>{state=apply(state,action);step++;render()});
+        b.disabled=i!==step;
+        if(i===step) b.className="active";
+        get("steps").append(b);
+    });
+    if(step===steps.length) get("steps").append(button("Replay",()=>start(selected)));
+}
+function start(index) {state=initial();selected=index;step=0;render()}
+for(const [key,label] of Object.entries(labels)){
+    get("actions").append(button(label,()=>{selected=-1;state=apply(state,key);render()}));
+}
+get("reset").onclick=()=>start(-1);
+state=apply(apply(state,"loadA"),"loadB");
+step=2;
+render();
+</script>
+</html>
