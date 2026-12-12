@@ -28,6 +28,7 @@ Keep decisions about physical data independent from Python API versions.
 | Resources | [Select a single graph](20261208-resource-interface.md) before navigating or editing. | Replace inherited dataset-wide resource access. Check callers relying on implicit ordering, equality across graphs or conversion of missing-value defaults. |
 | Lookup errors | Rename [`UniquenessError` to `MultipleMatchesError`](20261208-resource-interface.md#how-many-matches-are-allowed). Keep the old name as a deprecated alias until v9. | Update imports and handlers. Both names identify the same exception class in v8. |
 | Empty graphs | Keep declarations separate from quads. | Use TriG for complete interchange. Review statement-only exports and backend support. |
+| SPARQL prefixes | [Resolve prefixes explicitly](20261207-sparql-processor.md#resolve-prefixes-at-preparation) for queries and updates. | Audit undeclared prefixes, including built-ins. Add `PREFIX` or supply `init_ns` at preparation. |
 | Terms | Introduce `IRI` and `BlankNode`. Deprecate `URIRef` and `BNode` in v8 and remove them in v9. Keep the three legacy base classes in v8. | Replace datatype strings with IRI terms, such as `datatype=XSD.integer`. Audit concrete subclasses, lexical normalization, generic JSON encoding and implicit string operations. Final classes and literal representation await review. |
 | Stores | Introduce the dataset-aware interface alongside a legacy adapter. | Verify exact reads and writes, empty graphs, scoped identities and atomic operations. Review retirement after downstream adoption. |
 | Parsing and plugins | Preserve the public entry points and existing plugin roles. | Check graph isolation, streaming requirements, plugin collisions and profile metadata. |
@@ -99,6 +100,21 @@ belongs in its adapter. A change of behaviour such as replacing the
 
 See [SPARQL results](20261207-sparql-results.md), [namespace management](20261207-namespaces.md)
 and [datatype conversion](20261207-datatypes.md) for changes to behaviour.
+
+### SPARQL prefixes
+
+In v7, `g.query(text)` could resolve a prefix from the graph or RDFLib's
+built-in namespaces. In v8, declare each prefix in the SPARQL text to
+make it portable across both versions. To reuse the graph's bindings,
+pass `g.query(text, init_ns=g.namespace_manager)`. To fix the meaning
+independently of imports, pass a mapping such as `init_ns={"ex": ex}`.
+The same choices apply to Dataset and to updates. For a prepared
+operation, supply the prefixes when preparing it.
+
+The deprecated `initNs` spelling follows the v8 rules. An empty mapping
+now supplies no prefixes. A manager includes only its effective bindings,
+so [conflicting imports](20261207-namespaces.md#imported-prefixes) may
+require an explicit choice even when the v7 call succeeded.
 
 ### Bulk addition
 

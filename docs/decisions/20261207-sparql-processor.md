@@ -26,6 +26,43 @@ counterparts, [`prepare_query` and `prepare_update`](20261207-v8-migration.md#py
 and the [result entry points](20261207-sparql-results.md). Separate
 preparation, execution and store selection behind these calls.
 
+### Resolve prefixes at preparation
+
+Running the same SPARQL text on a different graph must not silently
+change which IRIs it names. Apply the same rule to `query()` and
+`update()` on Graph and Dataset, and to `prepare_query()` and
+`prepare_update()`. Resolve prefixes from the request's own declarations
+first, then from the caller's `init_ns`. Omission, `None` and `{}` supply
+no prefixes. Never add built-in, graph, dataset or Store bindings
+implicitly. Reject an unresolved prefix before execution or delegation.
+
+Accept a prefix mapping or a `NamespaceManager`.
+Snapshot either input at preparation. Passing a manager has the same
+effect as passing `dict(manager.namespaces())` at that point. For example,
+both calls below select the same IRI.
+
+```python
+from rdflib import Graph, Namespace
+
+g = Graph()
+ex = Namespace("https://example.org/")
+g.bind("ex", ex)
+query = "SELECT (ex:item AS ?item) WHERE {}"
+assert list(g.query(query, init_ns={"ex": ex})) == [(ex.item,)]
+assert list(g.query(query, init_ns=g.namespace_manager)) == [(ex.item,)]
+```
+
+Here `g.query(query)` fails because the text omits `PREFIX ex:`. Adding
+`PREFIX ex: <https://example.org/>` makes the query portable. The caller
+can also pass a manager to reuse [imported hints](20261207-namespaces.md#imported-prefixes)
+without copying declarations into each query.
+
+Respect SPARQL declaration scope and redeclaration rules within the
+request. Keep the caller's bindings unchanged. A prepared operation
+retains its expanded IRIs across executions. Delegation must preserve
+those IRIs even if the endpoint has different defaults. When sending
+text, avoid [duplicate prefix declarations](https://github.com/RDFLib/rdflib/issues/1157).
+
 ### Resolve the read dataset and the write destinations independently
 
 Use the [Dataset](20261206-dataset-interface.md) preference and its
@@ -154,11 +191,25 @@ trusted endpoint examples in the migration guide.
 
 ## Acceptance checks
 
-Run the example against local and delegated execution under all three
-instance scopes and with a per-call override. Include missing and empty graphs, a two-row duplicate join,
-one empty solution, overlapping delete and insert sets, repeated prepared
-updates and concurrent calls. Inject an error after a remote write and
-verify a single attempt. Denied resource access must issue no request.
+Exercise the prefix example locally and through a store. Test both Graph
+and Dataset, queries and updates, directly and after preparation. Reject
+undeclared `ex:` and `foaf:` with omitted, empty or unrelated mappings,
+even on a graph that binds both. Verify that a failed update writes
+nothing. Test an inline declaration overriding a supplied binding.
+Rebind the manager or mutate the mapping after preparation. Only a new
+preparation should see the change.
+
+Run the graph selection example locally and through a store under all
+three instance scopes and with a per-call override. On a fresh Dataset
+with shipped defaults, run `INSERT DATA { <https://a.example/s>
+<https://a.example/p> <https://a.example/o> }`. Repeat on a fresh
+Dataset with the same terms supplied via `init_ns` and prefixed names.
+Both must insert exactly one triple in the stored default graph.
+
+Include missing and empty graphs, a two-row duplicate join, one empty
+solution, overlapping delete and insert sets, repeated prepared updates
+and concurrent calls. Inject an error after a remote write and verify a
+single attempt. Denied resource access must issue no request.
 
 Run the [SPARQL 1.1 Query](https://www.w3.org/TR/sparql11-query/) and
 [Update](https://www.w3.org/TR/sparql11-update/) suites alongside public

@@ -32,25 +32,45 @@ Separate three responsibilities.
    map. Preserve aliases. Apply scope, redeclaration and base rules
    according to [Turtle](https://www.w3.org/TR/2026/WD-rdf12-turtle-20261111/)
    or [SPARQL Query](https://www.w3.org/TR/2026/WD-sparql12-query-20261211/).
-   Explicit declarations take precedence over inherited query bindings.
-   Capture expanded names during preparation.
+   SPARQL uses only declarations in the request and prefixes the caller
+   [supplies explicitly](20261207-sparql-processor.md#resolve-prefixes-at-preparation).
 2. Keep explicit `bind()`, namespace sets and Store persistence for
    application preferences. Preserve document namespace hints separately
    from expansion. A binding conflict must never change a parsed IRI.
 3. Give each writer a snapshot of preferences. Choose a valid preferred
    label deterministically. Generate any extra labels within that one
    serialization. Only the output document sees those labels. Later
-   queries, `namespaces()` and the Store see the original bindings.
+   calls to `namespaces()` and the Store see the original bindings.
    Scope cached splits to that snapshot or invalidate them on rebinding,
    including through another graph sharing the store.
+
+### Imported prefixes
+
+Each document resolves its own names. After a successful parse, keep
+its declarations as hints for `namespaces()`, name expansion and output.
+Use a hint only if all declarations for that prefix agree, including
+redeclarations within a document. Preserve independent aliases.
+
+Suppose A declares `ex:` as `https://a.example/` and B declares it as
+`https://b.example/`. Both use `ex:item`. Importing them in either order
+retains both IRIs. With no application binding, omit `ex` from
+`namespaces()` and raise `KeyError` on `expand_prefixed_name("ex:item")`.
+A third import agreeing with A does not resolve the conflict.
+
+An application can bind `ex` before or after either import. Its binding
+wins without requiring `on_conflict="replace"`. Only competing application
+bindings use the conflict policy below. A SPARQL request can use the
+effective bindings by passing `init_ns=g.namespace_manager`. An inline
+`PREFIX` resolves the name for that request alone.
 
 ### Binding conflicts
 
 Use `bind(prefix, namespace, *, on_conflict="error")` on both `Graph`
-and `NamespaceManager`. A conflict occurs when the **same prefix** already
-denotes a different namespace. Repeating a binding is a no-op. Different
-prefixes for the same IRI are valid aliases. Expose all aliases
-through `namespaces()` and keep each available for lookup.
+and `NamespaceManager`. A conflict occurs when the application has already
+bound the **same prefix** to a different namespace. Repeating an explicit
+binding is a no-op. Different prefixes for the same IRI are valid
+aliases. Expose all aliases through `namespaces()` and keep each
+available for lookup.
 Prefer the first surviving explicit binding when choosing between aliases
 for output. If a Store cannot persist aliases, keep them in the active
 manager and disclose that limitation. Never drop them during parsing.
@@ -90,11 +110,13 @@ The design addresses [query aliases #2077](https://github.com/RDFLib/rdflib/issu
 ### Removing a binding
 
 Provide `Graph.unbind(prefix)` and `NamespaceManager.unbind(prefix)`.
-Remove only the specified prefix and invalidate its cached spellings.
+Remove the specified binding and its earlier hints so that an older
+meaning cannot reappear. A later import can supply a new hint.
+Invalidate cached spellings for the removed prefix.
 Preserve every other alias and every RDF statement. If the removed
 prefix was preferred for output, use the first surviving explicit alias.
-Raise `KeyError` for an unknown prefix. Use `unbind("")` for the empty
-prefix. Reject `None` as a namespace in `bind()`.
+Return `None`. Removing an unknown prefix is a no-op.
+Use `unbind("")` for the empty prefix. Reject `None` as a namespace in `bind()`.
 [Removal request #2862](https://github.com/RDFLib/rdflib/issues/2862).
 
 ### Public names
@@ -137,9 +159,11 @@ each cache and replacing a binding from a sibling view. Verify all three
 conflict policies, invalid policy values, legacy flag combinations and
 unmodified bindings after failed operations. Bind two aliases, remove
 the preferred one, and verify that the survivor expands and renders the
-same IRI. Repeat removal through the other interface and expect `KeyError`.
-Check that the graph still contains the original triples. Verify that a
-prefix generated for output never appears in a later query or in the
-Store. Include the XML digit
-case from [#3690](https://github.com/RDFLib/rdflib/issues/3690).
+same IRI. Repeat removal through the other interface and verify that
+nothing changes. Check that the graph still contains the original triples.
+Test both import orders above, repeated identical declarations, a failed
+parse and an application binding before and after import. Unbind it and
+verify that no earlier hint resurfaces. Check that a writer-generated
+prefix never appears in the Store or a later manager snapshot.
+Include the XML digit case from [#3690](https://github.com/RDFLib/rdflib/issues/3690).
 Compare graphs by isomorphism and check the exact predicate IRIs.
