@@ -155,6 +155,20 @@ jobs:
         shell: bash
         run: |
           task ${{ matrix.task }}
+      - name: Smoke-test the installed wheel
+        shell: bash
+        run: |
+          temp_dir=$(mktemp -d)
+          uv build --wheel --out-dir "$temp_dir"
+          cd "$temp_dir"
+          wheel=( "$temp_dir"/*.whl )
+          for variant in base jelly; do
+            uv venv --python "$(command -v python)" "$variant"
+            package=${wheel[0]}
+            if [[ "$variant" == jelly ]]; then package+="[jelly]"; fi
+            uv pip install --python "$variant/bin/python" "$package"
+            "$variant/bin/python" -I "$GITHUB_WORKSPACE/devtools/check_installed_wheel.py" "$variant"
+          done
       - name: Test coverage artifact helper
         run: |
           uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_coverage_artifacts.py
