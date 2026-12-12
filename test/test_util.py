@@ -219,6 +219,27 @@ class TestUtilTermConvert:
         res = util.from_n3(s)
         assert res == Literal(42)
 
+    @pytest.mark.parametrize(
+        ["n3_str", "expected"],
+        [
+            ("+5", Literal(5)),
+            ("-5", Literal(-5)),
+            ("+5.5", Literal(5.5, datatype=XSD.decimal)),
+            ("-4.1E-7", Literal("-4.1E-7", datatype=XSD.double)),
+            ("-4.1e-7", Literal("-4.1e-7", datatype=XSD.double)),
+            ("+1.2E+3", Literal("+1.2E+3", datatype=XSD.double)),
+        ],
+    )
+    def test_util_from_n3_signed_numbers(self, n3_str: str, expected: Literal) -> None:
+        assert util.from_n3(n3_str) == expected
+
+    @pytest.mark.parametrize(
+        "n3_str",
+        ["1-2", "--1", ".", "-", "+", "1e", "1.2.3", "²"],
+    )
+    def test_util_from_n3_non_numeric_falls_back_to_bnode(self, n3_str: str) -> None:
+        assert util.from_n3(n3_str) == BNode(n3_str)
+
     def test_util_from_n3_expectliteralwithdatatypefrombool(self):
         s = "true"
         res = util.from_n3(s)
