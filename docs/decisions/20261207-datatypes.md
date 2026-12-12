@@ -21,8 +21,19 @@ across constructors, syntax readers, query constants, result codecs
 and [persistent readers](20261207-term-persistence.md). Preserve
 decoded lexical text by default, including signs, leading zeros and
 whitespace. A Python value supplied without lexical text needs a
-datatype-specific formatter. Normalize only on explicit request, producing
-a new term from a valid value. Keep original terms and keys unchanged.
+datatype-specific formatter.
+
+### Lexical form and normalization
+
+Use `literal.normalize()` to request a normalized spelling. When the
+spelling changes, return a new literal and preserve the original term
+and its hash. Return the original literal for an unknown datatype, an
+invalid lexical form or a value the formatter cannot represent faithfully.
+
+Deprecate the process-wide `rdflib.NORMALIZE_LITERALS` setting in v8
+and remove it in v9. Keep it available throughout v8 for existing callers.
+The [v7 dump and reload procedure](20261206-store-interface.md#v7-dump-and-reload)
+sets it to `False` before reading the source and before parsing the dump.
 
 ```python
 from rdflib import Literal, XSD
@@ -34,37 +45,64 @@ assert a.lexical_form == "02"
 assert a.to_python() == b.to_python() == 2
 ```
 
-Validate RDF structure independently of datatype interpretation. For
-example, a directional language string requires both a language tag
-and a direction. A malformed RDF term fails construction. The caller supplies an IRI term for an explicit datatype. A lexical
-form outside that datatype's lexical space survives intact. Follow
-[RDF Concepts §3.4](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/).
+### Literal validity and Python values
 
-| Datatype interpretation | `ill_typed` | Proposed `to_python()` |
-|---|---|---|
-| Recognized and valid | `False` | Return the converted value where available |
-| Recognized and invalid | `True` | Return the original literal |
-| Unknown | `None` | Return the original literal |
+Validate RDF structure independently of datatype interpretation. A
+directional language string requires both a language tag and a direction.
+An explicit datatype must be an IRI term. Reject malformed terms at
+construction. Preserve a well-formed literal even when its lexical form
+is invalid for its datatype. [RDF Concepts §3.4](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/).
 
-Keep the original literal when a valid value exceeds Python's available
-representation. Missing Python support alone cannot establish invalidity.
-Expose the same conversion through the [deprecated `toPython()` alias](20261207-v8-migration.md#python-names).
-A failed conversion must never supply a usable fallback value to SPARQL.
+Keep all three interfaces. Use `ill_typed` to check lexical validity,
+`value` to check for an available Python value and `to_python()` to
+convert a term while retaining the literal as a fallback. The
+[deprecated `toPython()` alias](20261207-v8-migration.md#python-names)
+forwards to `to_python()` throughout v8.
+
+| Literal or interpretation | `value` | `to_python()` | `ill_typed` |
+|---|---|---|---|
+| `"02"^^xsd:integer` | `2` | `2` | `False` |
+| `"false"^^xsd:boolean` | `False` | `False` | `False` |
+| `"maybe"^^xsd:boolean` | `None` | Original literal | `True` |
+| Unknown datatype | `None` | Original literal | `None` |
+| Valid lexical form with no available Python representation | `None` | Original literal | `False` |
+
+Test `literal.value is None` for an unavailable conversion. Values such
+as `False`, `0` and the empty string are successful conversions. Determine
+validity using the datatype's lexical rules. For example, Python accepts
+`1_0` as an integer where the XSD lexical space excludes it.
 
 ### Datatype support and extensions
 
 For each recognized datatype document lexical validation, interpretation,
-formatting and supported comparisons. Python constructor acceptance alone
-is insufficient. For example, Python accepts `1_0` as an integer where the
-XSD lexical space excludes it. Retain custom `rdflib.term.bind()`
-registrations. Capture the conversion rules used by an operation so that
-later registrations cannot change its interpretation midstream. Keep
-converters and mutable Python return values out of equality, hashing and
-storage keys. Defer a new public registry until extension requirements
-justify it.
+formatting and supported comparisons. Retain custom `rdflib.term.bind()`
+registrations. Capture conversion rules at the start of an operation so
+that a later registration cannot change its interpretation midstream,
+including during lazy iteration. Defer the decision about a public
+datatype registry to the [plugin architecture review](20261207-plugin-architecture.md).
+
+Conversion timing is an implementation detail. Prefer eager conversion
+for inexpensive built-in datatypes. Eager and deferred implementations
+must agree on validity and conversion results under the captured rules.
+Mutating a returned Python object must leave subsequent interpretations,
+term equality, hashes and storage keys intact.
+
+### SPARQL evaluation
 
 Use RDF term identity for Python equality, graph matching, exact joins
-and SPARQL `sameTerm`. Apply [SPARQL §§17.3–17.4](https://www.w3.org/TR/2026/WD-sparql12-query-20261201/)
+and SPARQL `sameTerm`. Apply the [selected SPARQL version](20261207-version-support.md)
+to value operations. Check lexical validity before using a converted
+value. A fallback literal's Python truth value can make invalid text
+such as `"maybe"^^xsd:boolean` pass a filter.
+
+For an invalid boolean or numeric literal, [SPARQL 1.1 §17.2.2](https://www.w3.org/TR/sparql11-query/#ebv)
+defines the effective boolean value as false. The
+[SPARQL 1.2 draft §17.2.3](https://www.w3.org/TR/2026/WD-sparql12-query-20261211/#ebv)
+requires an evaluation error. Both rules concern the expression being
+evaluated. The literal itself retains its original spelling and has
+`value is None` in both cases.
+
+Apply [SPARQL 1.2 §§17.3–17.4](https://www.w3.org/TR/2026/WD-sparql12-query-20261211/)
 for operator-specific comparisons. The `sameValue` definition used by
 `=` can propagate an error through nested triple terms. It is not a
 callable SPARQL function.
@@ -72,8 +110,19 @@ callable SPARQL function.
 ## Consequences and checks
 
 Counts, lookups and joins can change. Audit applications relying on
-normalization. Reimport original text to recover lost spellings. Exercise
-quoted and bare numbers, invalid booleans, unknown types, whitespace,
-year zero under XML Schema 1.1, mutable converter results and custom
-datatypes through local and delegated execution. Verify the examples
-after serialization and reopening a store.
+normalization. Reimport original text to recover lost spellings.
+
+- Exercise the conversion table through construction, parsing, serialization
+  and reopening a store. Include quoted and bare numbers, year zero under
+  XML Schema 1.1, and `xsd:token` text with leading and repeated spaces.
+  Verify that explicit normalization preserves the source term and that
+  unknown and invalid literals survive normalization intact.
+- With `?o` bound to each of `"true"`, `"false"` and `"maybe"` typed as
+  `xsd:boolean`, check local and delegated evaluation. `FILTER(?o)` keeps
+  only true. `FILTER(!?o)` keeps false and the invalid literal under strict
+  1.1, and only false under 1.2. In 1.2, an error in a projected
+  `IF(?o, "yes", "no")` leaves its result variable unbound.
+- Rebind a custom datatype during iteration and verify consistent results
+  throughout the operation. Mutate a returned Python value, convert again
+  and check that the literal still retrieves the same dictionary entry
+  and store record.
