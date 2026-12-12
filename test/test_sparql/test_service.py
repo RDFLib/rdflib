@@ -623,6 +623,13 @@ FOAF_PREFIX = "PREFIX foaf: <http://xmlns.com/foaf/0.1/>"
             id="sub-select-prefix",
         ),
         pytest.param(
+            "PREFIX : <http://example.org/> PREFIX ex: <http://example.org/>",
+            " ?s :name ex:Alice ",
+            "PREFIX : <http://example.org/> PREFIX ex: <http://example.org/> "
+            "SELECT REDUCED * WHERE { ?s :name ex:Alice }",
+            id="prefix-aliases",
+        ),
+        pytest.param(
             "BASE <http://example.org/>",
             " SELECT ?var WHERE { <s> <p> ?var } ",
             "BASE <http://example.org/>  SELECT ?var WHERE { <s> <p> ?var } ",

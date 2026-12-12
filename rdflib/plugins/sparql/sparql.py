@@ -437,15 +437,26 @@ class Prologue:
     def __init__(self) -> None:
         self.base: str | None = None
         self.namespace_manager = NamespaceManager(Graph())  # ns man needs a store
+        self._aliases: dict[str, URIRef] = {}
+
+    def _namespace(self, prefix: str) -> URIRef | None:
+        ns = self.namespace_manager.store.namespace(prefix)
+        return ns if ns is not None else self._aliases.get(prefix)
 
     def resolvePName(self, prefix: str | None, localname: str | None) -> URIRef:
-        ns = self.namespace_manager.store.namespace(prefix or "")
+        ns = self._namespace(prefix or "")
         if ns is None:
             raise Exception("Unknown namespace prefix : %s" % prefix)
         return URIRef(ns + (localname or ""))
 
     def bind(self, prefix: str | None, uri: Any) -> None:
-        self.namespace_manager.bind(prefix, uri, replace=True)
+        # The store keeps one prefix per namespace. SPARQL also needs the
+        # previous prefix, including any implicit one such as rdf:.
+        namespace = URIRef(str(uri))
+        previous = self.namespace_manager.store.prefix(namespace)
+        self.namespace_manager.bind(prefix, namespace, replace=True)
+        if previous is not None and previous != (prefix or ""):
+            self._aliases[previous] = namespace
 
     def absolutize(self, iri: CompValue | str | None) -> CompValue | str | None:
         """
