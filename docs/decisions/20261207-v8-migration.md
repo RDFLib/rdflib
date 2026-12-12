@@ -25,6 +25,7 @@ Keep decisions about physical data independent from Python API versions.
 | Dataset | Separate it from Graph. Three positions select the default graph consistently. | Audit every three-position dataset scan and removal. Add a fourth `None` for all graphs. |
 | Graph views | Select the default or a named graph. For distinct triples across graphs, collect the first three positions of each quad in a set. | Replace `graph(name)` with `get_or_create_graph(name)` when creation was intended. Use `get_graph(name)` for lookup alone. |
 | Graph comparisons | [Compare graph handles](20261207-graph-interface.md#distinguish-a-handle-from-its-contents) and remove implicit ordering. | Audit graph keys in sets and dictionaries. Supply a [sort key](#graph-comparisons). |
+| Graph set operators | [Augmented assignment](#graph-set-operators) can now write through a graph view. | Audit intersections and symmetric differences for unintended deletions, and unions for unintended additions. |
 | Collections | [Edit shared lists in place by head](20261208-collection-interface.md#edit-a-shared-list-in-place). | Deleting or clearing a shared tail can leave another list malformed. Copy the chain before editing if it needs to be independent. Clearing a non-nil head retains `rdf:rest rdf:nil`. Audit raw-triple checks, constructor writes and malformed inputs. |
 | Resources | [Select a single graph](20261208-resource-interface.md) before navigating or editing. | Replace inherited dataset-wide resource access. Check callers relying on implicit ordering, equality across graphs or conversion of missing-value defaults. |
 | Lookup errors | Rename [`UniquenessError` to `MultipleMatchesError`](20261208-resource-interface.md#how-many-matches-are-allowed). Keep the old name as a deprecated alias until v9. | Update imports and handlers. Both names identify the same exception class in v8. |
@@ -121,6 +122,25 @@ Replace direct ordering comparisons and unkeyed sorts before upgrading.
 The explicit sort key works on v7 too. Choose a key that includes the
 term kind if an IRI and a blank node with the same text must sort
 separately.
+
+### Graph set operators
+
+In [v7](https://github.com/RDFLib/rdflib/blob/7.6.0/rdflib/graph.py#L838-L896),
+`g |= h`, `g &= h` and `g ^= h` assigned a new graph to `g`. In v8 they
+[modify the original graph](20261207-graph-interface.md#graph-set-operators),
+just as `+=` and `-=` already do. **On a named graph, this changes the
+dataset.** Intersection and symmetric difference can delete stored
+triples. Audit these calls before upgrading, even if no warning appears.
+
+To keep the original unchanged, use `g = g | h`, `g = g & h` or
+`g = g ^ h` in either version. Both `g + h` and `g | h` remain supported.
+
+In v8, `g * h` and `g *= h` still produce a separate intersection and
+emit a caller-facing `DeprecationWarning`. Remove both in v9. Replace
+`g * h` with `g & h` and **replace `g *= h` with `g = g & h`** to preserve
+behaviour. Use `g &= h` only when mutation is intended in v8. Check both
+deprecated forms with an alias to the original graph and verify one
+warning per expression.
 
 ### SPARQL prefixes
 

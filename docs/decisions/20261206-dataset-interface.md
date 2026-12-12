@@ -119,8 +119,9 @@ SPARQL graph management follows its own language rules.
 Views follow their graph's slot. Clearing its triples retains the slot.
 Dropping it makes an existing view read as empty. Writing a triple through
 that view establishes the name again. The default view supports
-`ds.default_graph += triples` and `-=` by accepting the write-back of
-the view itself. Assigning a different graph raises `AttributeError`.
+`ds.default_graph += triples` and the other [in-place Graph operators](20261207-graph-interface.md#graph-set-operators)
+(`-=`, `|=`, `&=` and `^=`) by accepting the write-back of the view
+itself. Assigning a different graph raises `AttributeError`.
 
 Use `g = ds.get_or_create_graph(name)` followed by `g += source` to append.
 Replacement accepts a graph or iterable of triples. It must handle a source
@@ -305,6 +306,8 @@ and verify that matching and removing each pattern touch exactly the same
 quads. Test a stored-only triple, a named-only triple and a duplicate
 across the two, including a dataset with no named graphs. Verify the
 legacy boolean mappings, warnings and conflicting-keyword error.
+Apply each in-place operator directly to `ds.default_graph`. Verify
+that the write-back succeeds and all named graphs remain unchanged.
 Exercise empty graphs, the old default IRI as a real name, a blank
 node shared across graph and term positions, and the reification example
 through parse, query, update, copy and serialization. Repeat the same

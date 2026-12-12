@@ -69,6 +69,51 @@ assert alice in ds.default_graph
   have wider scope. Document that ownership separately from triple
   operations.
 
+### Graph set operators
+
+For two graphs, ordinary binary operators return a new, independent
+Graph. Augmented assignment updates the left graph and returns that
+same object. Other handles for the graph see the changes.
+
+- Union uses `g + h` or `g | h`. Both `g += h` and `g |= h` add to `g`.
+- Intersection uses `g & h`. Use `g &= h` to keep only shared triples.
+- Difference uses `g - h`. Use `g -= h` to remove the triples in `h`.
+- Symmetric difference uses `g ^ h`. Use `g ^= h` to remove shared
+  triples and add those found only in `h`.
+
+Compare triples by RDF term identity. Preserve shared blank nodes and
+include each matching triple once. For example, a catalogue can preview
+an intersection before applying it.
+
+```python
+from rdflib import Graph, Namespace
+
+ex = Namespace("https://example.org/")
+catalogue, available = Graph(), Graph()
+first = (ex.library, ex.holds, ex.book1)
+second = (ex.library, ex.holds, ex.book2)
+catalogue.add(first).add(second)
+available.add(first)
+original = catalogue
+
+preview = catalogue & available
+assert set(preview) == {first}
+assert second in original
+
+catalogue &= available
+assert catalogue is original
+assert set(original) == {first}
+```
+
+Keep `+` alongside `|` for existing uses such as
+[combining RDF responses](https://github.com/RDFLib/pyLDAPI/blob/c9be295b4ed772437d1a3c31b0de2c28140c4c20/pyldapi/helpers.py#L47-L66)
+and `sum(graphs, Graph())`. This also preserves the familiar pairing
+with `+=`. The in-place union
+rule addresses [#1188](https://github.com/RDFLib/rdflib/issues/1188).
+Deprecate `*` and `*=` for removal in v9. Both keep returning a separate
+intersection during v8. See the [migration guide](20261207-v8-migration.md#graph-set-operators)
+before replacing `*=`.
+
 ### Look up one value
 
 Keep the existing `Graph.value()` signature and positional arguments.
@@ -171,7 +216,7 @@ default graph or a named graph. To run it over all distinct triples,
 
 ## Acceptance checks
 
-Run the example with independent handles for the same name. Verify
+Run the opening example with independent handles for the same name. Verify
 bulk insertion with equal but separately constructed IRIs, isolation
 after an invalid replacement, and unchanged sibling data after rejected
 input. Give a sibling graph a third matching object. Verify that a
@@ -179,6 +224,14 @@ strict lookup sees only local matches and that the exception cannot
 mention the sibling object or trigger another store scan. Exercise a store
 that supplies no context iterator and a lookup iterator that fails on a
 third pull. Both must report `MultipleMatchesError` on the second match.
+
+Run the set operator example and repeat with a named graph. Check both
+the result and the original through a second handle. Editing a binary
+result must leave both inputs unchanged. For each in-place operation,
+verify object identity, exact triples and unchanged sibling graphs.
+Include a shared blank node and two handles for the same graph. In the
+latter case, union and intersection preserve its triples, while difference
+and symmetric difference clear them without dropping the graph.
 
 Use two handles for the same graph as interchangeable dictionary keys.
 Check equal hashes and stable lookup after mutation and recreation.
