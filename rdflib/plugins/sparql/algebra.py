@@ -270,6 +270,29 @@ def translateExists(
     return e
 
 
+def _store_exists_graphs(tree: Any) -> None:
+    """
+    Store the translated graph pattern of each EXISTS and NOT EXISTS in the
+    algebra tree, in place of the parse tree it was translated from.
+
+    `translateExists` sets the pattern as an attribute, which hides it from
+    the passes that run over the algebra afterwards. Those passes must not
+    see it: lazy joins inside an EXISTS pattern, for one, give wrong results.
+    So this runs after them, and only changes where the pattern is kept, not
+    how it is evaluated.
+    """
+
+    def _store(n: Any) -> None:
+        if (
+            isinstance(n, CompValue)
+            and n.name in ("Builtin_EXISTS", "Builtin_NOTEXISTS")
+            and "graph" in vars(n)
+        ):
+            n["graph"] = vars(n).pop("graph")
+
+    traverse(tree, visitPre=_store)
+
+
 def collectAndRemoveFilters(parts: list[CompValue]) -> Expr | None:
     """FILTER expressions apply to the whole group graph pattern in which
     they appear.
@@ -858,7 +881,7 @@ def translateUpdate1(u: CompValue, prologue: Prologue) -> CompValue:
     if u.name in ("Load", "Clear", "Drop", "Create"):
         pass  # no translation needed
     elif u.name in ("Add", "Move", "Copy"):
-        pass
+        _store_exists_graphs(u.where)
     elif u.name in ("InsertData", "DeleteData", "DeleteWhere"):
         t, q = translateQuads(u.quads)
         u["quads"] = q
@@ -871,6 +894,7 @@ def translateUpdate1(u: CompValue, prologue: Prologue) -> CompValue:
         if u.insert:
             u.insert["triples"], u.insert["quads"] = translateQuads(u.insert.quads)
         u["where"] = translateGroupGraphPattern(u.where)
+        _store_exists_graphs(u.where)
     else:
         raise Exception("Unknown type of update operation: %s" % u)
 
@@ -939,6 +963,7 @@ def translateQuery(
     res = traverse(res, visitPost=simplify)
     _traverseAgg(res, visitor=analyse)
     _traverseAgg(res, _addVars)
+    _store_exists_graphs(res)
 
     return Query(prologue, res)
 

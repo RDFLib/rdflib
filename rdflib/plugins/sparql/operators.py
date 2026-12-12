@@ -582,8 +582,14 @@ def Builtin_EXISTS(e: Expr, ctx: FrozenBindings) -> Literal:
 
     # type error: Incompatible types in assignment (expression has type "QueryContext", variable has type "FrozenBindings")
     ctx = ctx.ctx.thaw(ctx)  # type: ignore[assignment] # hmm
+    # translateQuery stores the translated graph pattern as the "graph" item,
+    # while translateExists alone leaves it as an attribute. Read the item
+    # with dict.__getitem__, as CompValue would try to evaluate it as a value.
+    graph = vars(e).get("graph")
+    if graph is None:
+        graph = dict.__getitem__(e, "graph")
     # type error: Argument 1 to "evalPart" has incompatible type "FrozenBindings"; expected "QueryContext"
-    for x in evalPart(ctx, e.graph):  # type: ignore[arg-type]
+    for x in evalPart(ctx, graph):  # type: ignore[arg-type]
         return Literal(exists)
     return Literal(not exists)
 
