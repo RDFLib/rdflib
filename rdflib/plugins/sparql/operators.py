@@ -36,6 +36,7 @@ from rdflib.plugins.sparql.sparql import (
     QueryContext,
     SPARQLError,
     SPARQLTypeError,
+    SubstitutedBindings,
 )
 from rdflib.term import (
     BNode,
@@ -580,10 +581,17 @@ def Builtin_EXISTS(e: Expr, ctx: FrozenBindings) -> Literal:
 
     exists = e.name == "Builtin_EXISTS"
 
-    # type error: Incompatible types in assignment (expression has type "QueryContext", variable has type "FrozenBindings")
-    ctx = ctx.ctx.thaw(ctx)  # type: ignore[assignment] # hmm
-    # type error: Argument 1 to "evalPart" has incompatible type "FrozenBindings"; expected "QueryContext"
-    for x in evalPart(ctx, e.graph):  # type: ignore[arg-type]
+    # EXISTS substitutes the current solution into its pattern (SPARQL 1.1
+    # section 18.6), so inside the pattern those values act as constants.
+    # Holding them as initial bindings keeps a FILTER in a nested group from
+    # forgetting them.
+    init = SubstitutedBindings(ctx.ctx.initBindings or {}, ctx)
+    qctx = ctx.ctx.thaw(ctx)
+    qctx.initBindings = init
+    # thaw() puts back the query's initial bindings, which may be older than
+    # the solution's values
+    qctx.bindings.update(init)
+    for x in evalPart(qctx, e.graph):
         return Literal(exists)
     return Literal(not exists)
 
