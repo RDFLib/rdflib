@@ -140,7 +140,24 @@ def test_cant_pass_invalid_lang(
         ("0", XSD.double, False),
         ("0.1", XSD.double, False),
         ("0.1", XSD.decimal, False),
+        (".5", XSD.decimal, False),
+        ("5.", XSD.decimal, False),
+        ("+1.5", XSD.decimal, False),
+        (" 1.5 ", XSD.decimal, False),
         ("0.g", XSD.decimal, True),
+        ("NaN", XSD.decimal, True),
+        ("sNaN", XSD.decimal, True),
+        ("INF", XSD.decimal, True),
+        ("-INF", XSD.decimal, True),
+        ("+INF", XSD.decimal, True),
+        ("Infinity", XSD.decimal, True),
+        ("-Infinity", XSD.decimal, True),
+        ("1e5", XSD.decimal, True),
+        ("1e-31", XSD.decimal, True),
+        ("1_000", XSD.decimal, True),
+        ("١.٢", XSD.decimal, True),
+        ("", XSD.decimal, True),
+        (".", XSD.decimal, True),
         ("b", XSD.integer, True),
         ("2147483647", XSD.int, False),
         ("2147483648", XSD.int, True),
@@ -704,7 +721,6 @@ _DECIMAL_40_DIGITS = "1.234567890123456789012345678901234567890"
         pytest.param(abs, f"-{_DECIMAL_40_DIGITS}", _DECIMAL_40_DIGITS, id="abs-40"),
         pytest.param(operator.neg, "0.0", "-0.0", id="neg-zero"),
         pytest.param(abs, "-0.0", "0.0", id="abs-negative-zero"),
-        pytest.param(operator.neg, "sNaN", "-sNaN", id="neg-snan"),
     ],
 )
 def test_decimal_unary_operators(
@@ -712,6 +728,12 @@ def test_decimal_unary_operators(
 ) -> None:
     result = op(Literal(value, datatype=XSD.decimal))
     assert result == Literal(expected, datatype=XSD.decimal)
+
+
+def test_decimal_unary_neg_python_snan_uses_copy_negate() -> None:
+    result = -Literal(Decimal("sNaN"))
+    assert str(result) == "-sNaN"
+    assert result.datatype == XSD.decimal
 
 
 @pytest.mark.parametrize(
@@ -931,6 +953,10 @@ def test_specific_binding(clear_bindings: None) -> None:
         ("", XSD.base64Binary, bytes),
         ("0.0000000000000000000000000000001", XSD.decimal, Decimal),
         ("0.1", XSD.decimal, Decimal),
+        ("1e-31", XSD.decimal, None),  # This is not a valid decimal value
+        ("NaN", XSD.decimal, None),
+        ("INF", XSD.decimal, None),
+        ("-INF", XSD.decimal, None),
         ("1", XSD.integer, int),
     ]
     + [
@@ -945,7 +971,6 @@ def test_specific_binding(clear_bindings: None) -> None:
             ("1921-05-01+00:00", XSD.date, datetime.date),
             ("1921-05-01+00:00", XSD.date, datetime.date),
             ("1921-05-01T00:00:00Z", XSD.dateTime, datetime.datetime),
-            ("1e-31", XSD.decimal, None),  # This is not a valid decimal value
         ]
     ],
 )

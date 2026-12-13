@@ -45,6 +45,7 @@ from rdflib.term import (
     Node,
     URIRef,
     Variable,
+    _parse_xsd_decimal,
 )
 from rdflib.xsd_datetime import Duration, parse_datetime
 
@@ -703,11 +704,9 @@ def default_cast(e: Expr, ctx: FrozenBindings) -> Literal:  # type: ignore[retur
             raise SPARQLError("Cannot interpret '%r' as float" % x)
 
     elif e.iri == XSD.decimal:
-        if "e" in x or "E" in x:  # SPARQL/XSD does not allow exponents in decimals
-            raise SPARQLError("Cannot interpret '%r' as decimal" % x)
         try:
-            return Literal(Decimal(x), datatype=e.iri)
-        except:  # noqa: E722
+            return Literal(_parse_xsd_decimal(x), datatype=e.iri)
+        except Exception:
             raise SPARQLError("Cannot interpret '%r' as decimal" % x)
 
     elif e.iri == XSD.integer:
