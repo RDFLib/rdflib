@@ -16,7 +16,7 @@ from typing import (
 from rdflib.namespace import XSD
 from rdflib.plugins.sparql.datatypes import type_promotion
 from rdflib.plugins.sparql.evalutils import _eval, _val
-from rdflib.plugins.sparql.operators import numeric
+from rdflib.plugins.sparql.operators import _number, numeric
 from rdflib.plugins.sparql.parserutils import CompValue
 from rdflib.plugins.sparql.sparql import FrozenBindings, NotBoundError, SPARQLTypeError
 from rdflib.term import BNode, Identifier, Literal, URIRef, Variable
@@ -147,7 +147,7 @@ class Average(Accumulator):
         try:
             value = _eval(self.expr, row)
             dt = self.datatype
-            self.sum = sum(type_safe_numbers(self.sum, numeric(value)))
+            self.sum = sum(type_safe_numbers(self.sum, _number(value)))
             if dt is None:
                 dt = value.datatype
             else:

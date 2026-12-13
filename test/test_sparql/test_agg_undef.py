@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from rdflib import RDFS, Graph, Literal, URIRef, Variable
+from rdflib import RDFS, XSD, Graph, Literal, URIRef, Variable
 
 query_tpl = """
 SELECT ?x (%s(?y_) as ?y) {
@@ -111,3 +111,11 @@ def test_values_outside_group_by():
     assert len(results) == 1
     assert results[0][0] == URIRef("http://example.com/something")
     assert results[0][1] == Literal("Match on this.")
+
+
+def test_avg_with_ill_typed_numeric_value_is_unbound():
+    g = Graph()
+    g.add((URIRef("urn:s"), URIRef("urn:p"), Literal(1)))
+    g.add((URIRef("urn:s"), URIRef("urn:p"), Literal("bad", datatype=XSD.integer)))
+    result = g.query("SELECT ?s (AVG(?v) AS ?avg) WHERE { ?s <urn:p> ?v } GROUP BY ?s")
+    assert [tuple(row) for row in result] == [(URIRef("urn:s"), None)]
