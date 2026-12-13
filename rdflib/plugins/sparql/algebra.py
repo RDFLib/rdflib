@@ -736,6 +736,9 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
 
     # PROJECT
     M = Project(M, PV)
+    if q.name in ("SelectQuery", "SubSelect") and not q.projection:
+        # PV of SELECT * also holds variables only used in expressions
+        M["_star"] = True
 
     if q.modifier:
         if q.modifier == "DISTINCT":
@@ -1326,7 +1329,7 @@ class _AlgebraTranslator:
                 self._replace(
                     "{Project}",
                     # SELECT * with no variables in scope projects none.
-                    (" ".join(project_variables) or "*")
+                    ("*" if node._star else " ".join(project_variables) or "*")
                     + "{{"
                     + node.p.name
                     + "}}"
