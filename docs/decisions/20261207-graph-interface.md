@@ -81,6 +81,17 @@ same object. Other handles for the graph see the changes.
 - Symmetric difference uses `g ^ h`. Use `g ^= h` to remove shared
   triples and add those found only in `h`.
 
+New graphs inherit [namespace hints](20261207-namespaces.md#combining-graphs)
+from both operands for union, intersection and symmetric difference.
+Difference (`g - h`) inherits hints only from `g`, since only its triples
+can survive. The deprecated intersection spellings follow the same rule
+as `g & h` while available.
+
+In-place operations change triples only. Preserve the receiving graph's
+bindings and hints, including those shared with sibling views. For
+example, `g += h`, `g |= h` and `g.add_many(iter(h))` have the same effect
+on the receiving graph even when `h` supplies additional prefixes.
+
 Compare triples by RDF term identity. Preserve shared blank nodes and
 include each matching triple once. For example, a catalogue can preview
 an intersection before applying it.
@@ -232,6 +243,10 @@ verify object identity, exact triples and unchanged sibling graphs.
 Include a shared blank node and two handles for the same graph. In the
 latter case, union and intersection preserve its triples, while difference
 and symmetric difference clear them without dropping the graph.
+Give the two operands distinct prefixes. Verify that each new graph
+inherits the expected hints, even for an empty intersection. Run every
+in-place operator on a named graph and check that the namespace listings
+of the receiver, source and a sibling view remain unchanged.
 
 Use two handles for the same graph as interchangeable dictionary keys.
 Check equal hashes and stable lookup after mutation and recreation.

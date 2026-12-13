@@ -63,6 +63,30 @@ bindings use the conflict policy below. A SPARQL request can use the
 effective bindings by passing `init_ns=g.namespace_manager`. An inline
 `PREFIX` resolves the name for that request alone.
 
+### Combining graphs
+
+An application preference can be shared by views of the same Store.
+When a [set operator](20261207-graph-interface.md#graph-set-operators)
+creates an independent graph, snapshot the contributing operands' effective
+prefixes. Treat every inherited binding as a hint in the result, including
+explicit bindings and built-ins. Do not install additional defaults.
+Keep unambiguous aliases and apply the same agreement rule as for
+imported prefixes. Neither operand's namespace configuration changes.
+
+Suppose `g.bind("ex", A)` sets an application preference and `h` imports
+`ex:` for a different namespace B. Both `g + h` and `h + g` retain all
+triples and omit `ex`. The caller can choose A on the result with
+`combined.bind("ex", A)` without a conflict flag. In contrast, `g += h`
+leaves `ex` bound to A on `g`.
+
+Carry unresolved conflicts through later combinations. If `g`, `h`
+and `k` each give `ex` a different meaning, both `(g + h) + k` and
+`g + (h + k)` must still omit it. Copying only the visible entries
+of `namespaces()` would let the third operand revive an ambiguous
+prefix. An internal ambiguity flag per prefix is sufficient. When an
+operand has resolved the conflict explicitly, contribute its chosen
+binding alone.
+
 ### Binding conflicts
 
 Use `bind(prefix, namespace, *, on_conflict="error")` on both `Graph`
@@ -167,3 +191,10 @@ verify that no earlier hint resurfaces. Check that a writer-generated
 prefix never appears in the Store or a later manager snapshot.
 Include the XML digit case from [#3690](https://github.com/RDFLib/rdflib/issues/3690).
 Compare graphs by isomorphism and check the exact predicate IRIs.
+
+Combine graphs created with `bind_namespaces="none"` and verify that no
+extra defaults appear. Check aliases, conflicting explicit bindings,
+an explicit binding against a parsed hint and both groupings above.
+Vary operand order and the Python hash seed. Verify that rebinding
+either input leaves the result unchanged and vice versa. Round-trip
+the result through Turtle and RDF/XML without publishing writer labels.

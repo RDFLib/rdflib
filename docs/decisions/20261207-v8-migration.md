@@ -135,6 +135,12 @@ triples. Audit these calls before upgrading, even if no warning appears.
 To keep the original unchanged, use `g = g | h`, `g = g & h` or
 `g = g ^ h` in either version. Both `g + h` and `g | h` remain supported.
 
+Review code that relies on a particular prefix after combining graphs.
+In v7 a union could assign `ex` and `ex1` to conflicting namespaces in
+either order. In v8 [new graphs inherit hints](20261207-namespaces.md#combining-graphs).
+Bind the desired prefix on the result if the inputs disagree. In-place
+operations leave the receiver's namespace configuration unchanged.
+
 In v8, `g * h` and `g *= h` still produce a separate intersection and
 emit a caller-facing `DeprecationWarning`. Remove both in v9. Replace
 `g * h` with `g & h` and **replace `g *= h` with `g = g & h`** to preserve
