@@ -67,10 +67,11 @@ class DatasetStore(Protocol):
     def drop_graph(self, name: GraphName) -> None: ...
 ```
 
-The sketch covers dataset access. Retain existing lifecycle and namespace
-services. Put transaction control, native query execution and atomic
-replacement behind explicit optional interfaces. Register support by
-interface version and capabilities, since an existing third-party plugin
+The sketch covers dataset access. See [Store lifecycle and transactions](20261215-store-lifecycle-and-transactions.md)
+for session ownership and [namespace bindings](20261207-namespaces.md)
+for prefix management. Put transaction control, native query execution
+and atomic replacement behind explicit optional interfaces.
+Register support by interface version and capabilities, since an existing third-party plugin
 may already have a method called `quads` with different semantics.
 
 | Operation | Required observation |

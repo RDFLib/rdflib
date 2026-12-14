@@ -65,9 +65,10 @@ assert alice in ds.default_graph
   `team.update("CLEAR DEFAULT")` clears only the team. Reject requests
   requiring named targets or store-wide management before execution,
   even if a target is computed or the native engine accepts the request.
-- Store lifecycle operations such as committing a shared transaction
-  have wider scope. Document that ownership separately from triple
-  operations.
+- A graph borrows the Store supplied to it. Acquire a graph from the
+  [transaction view](20261215-store-lifecycle-and-transactions.md#pass-a-graph-from-the-transaction)
+  to include its edits. A borrowed graph cannot finish the transaction
+  or close the shared session on the new interface.
 
 ### Graph set operators
 

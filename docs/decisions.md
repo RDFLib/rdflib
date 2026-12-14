@@ -60,6 +60,7 @@ Read Dataset before Store to see which graph memberships callers can observe and
 
 - [Plugin discovery and selection in RDFLib 8](decisions/20261207-plugin-architecture.md) (proposed)
 - [A dataset-aware Store interface for RDFLib 8](decisions/20261206-store-interface.md) (proposed)
+- [Store lifecycle and transactions in RDFLib 8](decisions/20261215-store-lifecycle-and-transactions.md) (proposed)
 - [RDF term persistence and reconstruction in RDFLib 8](decisions/20261207-term-persistence.md) (proposed)
 
 ### 5. I/O and queries

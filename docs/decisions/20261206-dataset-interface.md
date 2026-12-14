@@ -134,6 +134,12 @@ separately. An implementation unable to provide atomic replacement must
 decline before clearing the target. Ordinary streaming import can retain
 a successfully processed prefix on error.
 
+Use [`ds.transaction()`](20261215-store-lifecycle-and-transactions.md#pass-a-graph-from-the-transaction)
+on a supporting Store to group operations. Work through the Dataset
+returned by the context manager. It preserves the original query settings
+and expires on exit. Existing views on the same session cannot access
+the Store until the transaction finishes.
+
 ### RDF 1.2 data and interchange
 
 Use the RDF 1.2 data model throughout graph views, quads, comparison and
