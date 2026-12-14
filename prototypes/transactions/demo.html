@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDFLib v8 · Transaction prototype</title>
+<body>
+<main>
+<small>RDFLIB V8 &nbsp; / &nbsp; INTERACTIVE PROTOTYPE</small>
+<h1>Which changes roll back?</h1>
+<p>A helper already has a graph for the team. When a transaction starts, should the helper join it automatically or have to use a new graph? Try the same edit in all three designs. This illustration runs in memory.</p>
+<section id="cards" aria-live="polite"></section>
+<div id="free"></div>
+<hr>
+<h2>Walk through a case</h2>
+<nav></nav>
+<p id="help"></p><div id="steps"></div>
+<footer>Illustration of the Python experiment · One writer and one independent reader · Resetting clears this page only</footer>
+</main>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#f4f6f4;color:#1a3030;font:16px/1.48 system-ui,sans-serif}
+main{max-width:1120px;padding:42px 26px;margin:auto}h1{margin:8px 0 0;letter-spacing:-.04em;font-size:clamp(28px,5vw,44px)}h2{font-size:21px;margin:0 0 12px}p{max-width:830px;margin:8px 0 20px;color:#435957}
+small{letter-spacing:.12em;font-weight:700;color:#086856}section{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:24px 0 18px}
+article{border-radius:14px;border:1px solid #cedbd6;background:white;padding:18px}
+h3{font-size:18px;letter-spacing:-.02em;margin:0 0 8px}code{font-size:13px;white-space:pre-wrap;display:block;background:#eff6f3;color:#125648;padding:10px 8px;border-radius:6px;min-height:62px}
+dl{margin:14px 0}dt{font-size:13px;color:#526562;margin-top:9px}dd{margin:0;font-weight:600}strong{display:block;font-size:14px;min-height:44px;color:#066758}
+button{font:inherit;font-size:14px;font-weight:550;cursor:pointer;border-radius:8px;background:white;border:1px solid #bacdc6;padding:9px 13px;color:inherit}
+button:hover{border-color:#066758}button:focus-visible{outline:3px solid #7ed8c3}button[aria-pressed=true],#steps button:not(:disabled){background:#096654;color:white;border-color:#096654}
+button:disabled{opacity:.55;cursor:auto}nav,#free,#steps{display:flex;gap:7px;flex-wrap:wrap}
+hr{border:0;border-top:1px solid #cad6d1;margin:26px 0 20px}footer{margin-top:36px;color:#59736b;font-size:13px}
+@media(max-width:800px){section{grid-template-columns:1fr}main{padding:20px 14px}strong,code{min-height:0}}
+</style>
+<script>
+function start(mode) {
+  return {mode,active:false,committed:[],pending:[],saved:false,notice:"Ready. The reader sees an empty team."}
+}
+function change(prev,event) {
+  const s={...prev}, auto=s.mode==="B"
+  const tell=notice=>({...s,notice})
+  if(event==="reset") return start(s.mode)
+  if(event==="begin"){
+    if(s.active) return tell("Nested transactions are blocked.")
+    s.active=true; s.pending=[...s.committed]; s.saved=true
+    return tell("Started a transaction and saved its team graph.")
+  }
+  if(event==="commit"||event==="abort"){
+    if(!s.active) return tell("No active transaction.")
+    if(event==="commit") s.committed=s.pending
+    s.active=false;s.pending=[]
+    return tell(event==="commit"?"Published all pending changes.":"Discarded all pending changes.")
+  }
+  if(event==="saved"&&!s.saved) return tell("Start a transaction to save a graph.")
+  if(event==="saved"&&!s.active&&!auto) return tell("Blocked. The saved graph has expired.")
+  if(event!=="saved"&&s.active&&!auto) return tell("Blocked. Pass a graph from the transaction.")
+  const person={saved:"Alice",old:"Bob",callback:"Carol"}[event]
+  const key=s.active?"pending":"committed"
+  if(s[key].includes(person)) return tell(person+" is already on the team.")
+  s[key]=[...s[key],person]
+  return tell(person+(s.active?" joined inside the transaction.":" joined immediately, outside a transaction."))
+}
+</script>
+<script>
+const scenarios=[
+ ["Commit","Add Alice using a graph obtained inside the transaction. Compare what the second reader sees before and after commit.",["begin","saved","commit"]],
+ ["Existing helper","The helper uses Bob’s original graph. B accepts his change. A and C reject the call before writing. The demo catches that error so you can choose what happens next.",["begin","old","abort"]],
+ ["Sibling callback","A callback using the same session adds Carol. Only B lets this unrelated change commit with Alice’s.",["begin","saved","callback","commit"]],
+ ["Delayed write","A callback keeps the graph obtained inside the transaction and uses it after rollback. In B it still works and the write is immediate.",["begin","abort","saved"]]
+]
+const titles=["A · Explicit Store","B · Automatic","C · Dataset shortcut"]
+const snippets=["with store.transaction() as tx:\n    work = Dataset(store=tx)","with store.transaction():\n    work = ds","with ds.transaction() as work:\n    …"]
+const actions={begin:"Begin",saved:"Add Alice via saved graph",old:"Add Bob via old graph",callback:"Run Carol’s callback",commit:"Commit",abort:"Roll back",reset:"Reset"}
+let states,selected=0,step=0
+const el=id=>document.getElementById(id)
+function button(label,fn){
+  const b=document.createElement("button");b.textContent=label;b.onclick=fn;return b
+}
+function play(action,guided){
+  states=states.map(s=>change(s,action))
+  if(guided)step++;else selected=-1
+  draw()
+}
+function choose(i){
+  states=["A","B","C"].map(start);selected=i;step=0;draw()
+}
+function draw(){
+ const list=a=>a.join(", ")||"Nobody"
+ el("cards").innerHTML=states.map((s,i)=>'<article><h3>'+titles[i]+'</h3><code>'+snippets[i]+'</code><dl><dt>Transaction</dt><dd>'+(s.active?"Active":"Inactive")+'</dd><dt>Team inside the transaction</dt><dd>'+(s.active?list(s.pending):"—")+'</dd><dt>Team visible to a second reader</dt><dd>'+list(s.committed)+'</dd><dt>Saved graph</dt><dd>'+(!s.saved?"None":s.active?"In transaction":i===1?"Still writable":"Expired")+'</dd></dl><strong>'+s.notice+'</strong></article>').join("")
+ document.querySelectorAll("nav button").forEach((b,i)=>b.setAttribute("aria-pressed",i===selected))
+ const scenario=scenarios[selected]
+ el("help").textContent=scenario?scenario[1]:"Free play. Select a case to restart from an empty team."
+ el("steps").replaceChildren()
+ if(!scenario)return
+ scenario[2].forEach((action,i)=>{
+   const b=button((i<step?"✓ ":i+1+". ")+actions[action],()=>play(action,true))
+   b.disabled=i!==step;el("steps").append(b)
+ })
+ if(step===scenario[2].length)el("steps").append(button("Replay",()=>choose(selected)))
+}
+Object.entries(actions).forEach(([action,label])=>el("free").append(button(label,()=>play(action,false))))
+scenarios.forEach(([title],i)=>document.querySelector("nav").append(button(title,()=>choose(i))))
+choose(0)
+</script></body></html>
