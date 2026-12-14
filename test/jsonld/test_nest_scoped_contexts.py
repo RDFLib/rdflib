@@ -1,0 +1,67 @@
+"""The JSON-LD parser expands a @nest value in the active context of the
+containing node, with the nesting term's property-scoped context layered on
+top if it has one, as required by JSON-LD 1.1 Expansion step 14 (regression
+test for https://github.com/RDFLib/rdflib/issues/3843).
+"""
+
+import json
+
+from rdflib import Graph, Literal, URIRef
+
+V = "https://example.org/v/"
+SUBJECT = URIRef("https://example.org/a")
+TYPE = URIRef("http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
+PARCEL = URIRef(V + "Parcel")
+NAME = URIRef(V + "name")
+
+
+def _parse(doc: dict) -> Graph:
+    return Graph().parse(data=json.dumps(doc), format="json-ld")
+
+
+def test_type_scoped_context_applies_through_a_nest_alias():
+    """A term defined by a node's type-scoped context is resolved on a
+    @nest value of that node.
+    """
+    doc = {
+        "@context": {
+            "@version": 1.1,
+            "id": "@id",
+            "featureType": "@type",
+            "properties": "@nest",
+            "Parcel": {"@id": V + "Parcel", "@context": {"name": V + "name"}},
+        },
+        "id": str(SUBJECT),
+        "featureType": "Parcel",
+        "properties": {"name": "Lot 1"},
+    }
+
+    graph = _parse(doc)
+
+    assert (SUBJECT, TYPE, PARCEL) in graph
+    assert (SUBJECT, NAME, Literal("Lot 1")) in graph
+    assert len(graph) == 2
+
+
+def test_property_scoped_context_on_the_nest_term_applies():
+    """A property-scoped context on the term aliased to @nest applies to the
+    nested object's keys.
+    """
+    doc = {
+        "@context": {
+            "@version": 1.1,
+            "id": "@id",
+            "featureType": "@type",
+            "Parcel": V + "Parcel",
+            "properties": {"@id": "@nest", "@context": {"name": V + "name"}},
+        },
+        "id": str(SUBJECT),
+        "featureType": "Parcel",
+        "properties": {"name": "Lot 1"},
+    }
+
+    graph = _parse(doc)
+
+    assert (SUBJECT, TYPE, PARCEL) in graph
+    assert (SUBJECT, NAME, Literal("Lot 1")) in graph
+    assert len(graph) == 2
