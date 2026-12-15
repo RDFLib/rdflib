@@ -600,15 +600,15 @@ def translateAggregates(
 
 def translateValues(
     v: CompValue,
-) -> typing.Union[list[dict[Variable, str]], CompValue]:
+) -> CompValue:
     # if len(v.var)!=len(v.value):
     #     raise Exception("Unmatched vars and values in ValueClause: "+str(v))
 
     res: list[dict[Variable, str]] = []
-    if not v.var:
-        return res
     if not v.value:
-        return res
+        return Values(res)
+    if not v.var:
+        return Values([{} for _ in v.value])
     if not isinstance(v.value[0], list):
         for val in v.value:
             res.append({v.var[0]: val})
@@ -694,7 +694,7 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
         M = Filter(expr=and_(*q.having.condition), p=M)
 
     # VALUES
-    if q.valuesClause:
+    if q.valuesClause is not None:
         M = Join(p1=M, p2=ToMultiSet(translateValues(q.valuesClause)))
 
     if not q.projection:
@@ -1069,13 +1069,14 @@ class _AlgebraTranslator:
 
     def _values_clause(self, values: CompValue) -> str:
         columns = []
-        for key in values.res[0].keys():
-            if isinstance(key, Identifier):
-                columns.append(key.n3())
-            else:
-                raise ExpressionNotCoveredException(
-                    "The expression {0} might not be covered yet.".format(key)
-                )
+        if values.res:
+            for key in values.res[0].keys():
+                if isinstance(key, Identifier):
+                    columns.append(key.n3())
+                else:
+                    raise ExpressionNotCoveredException(
+                        "The expression {0} might not be covered yet.".format(key)
+                    )
 
         rows = ""
         for elem in values.res:
@@ -1440,10 +1441,11 @@ class _AlgebraTranslator:
                 )
                 self._replace("{Builtin_IF}", if_expression)
             elif node.name.endswith("COALESCE"):
+                args = [] if node.arg == RDF.nil else node.arg
                 self._replace(
                     "{Builtin_COALESCE}",
                     "COALESCE("
-                    + ", ".join(self.convert_node_arg(arg) for arg in node.arg)
+                    + ", ".join(self.convert_node_arg(arg) for arg in args)
                     + ")",
                 )
             elif node.name in ("Builtin_EXISTS", "Builtin_NOTEXISTS"):
@@ -1609,8 +1611,9 @@ class _AlgebraTranslator:
                     "ENCODE_FOR_URI(" + self.convert_node_arg(node.arg) + ")",
                 )
             elif node.name.endswith("Builtin_CONCAT"):
+                args = [] if node.arg == RDF.nil else node.arg
                 expr = "CONCAT({vars})".format(
-                    vars=", ".join(self.convert_node_arg(elem) for elem in node.arg)
+                    vars=", ".join(self.convert_node_arg(elem) for elem in args)
                 )
                 self._replace("{Builtin_CONCAT}", expr)
             elif node.name.endswith("Builtin_LANGMATCHES"):

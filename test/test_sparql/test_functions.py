@@ -66,6 +66,7 @@ EG = Namespace("https://example.com/")
             Literal("AAA~~0123456789~~---~~___~~...~~ZZZ"),
         ),
         (r'CONCAT("foo", "bar")', Literal("foobar")),
+        (r"CONCAT()", Literal("")),
         (r'langMatches(lang("That Seventies Show"@en), "en")', Literal(True)),
         (
             r'langMatches(lang("Cette Série des Années Soixante-dix"@fr), "en")',
