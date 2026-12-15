@@ -34,7 +34,6 @@ Example:
 from __future__ import annotations
 
 import math
-import re
 import secrets
 import warnings
 from collections.abc import Iterable
@@ -46,7 +45,7 @@ from rdflib.namespace import RDF, XSD
 from rdflib.parser import InputSource, URLInputSource
 from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef, _float_lexical
 
-from ..shared.jsonld.context import NODE_KEYS, UNDEF, Context, Term
+from ..shared.jsonld.context import _KEYWORD_FORM, NODE_KEYS, UNDEF, Context, Term
 from ..shared.jsonld.keys import (
     BASE,
     CONTAINER,
@@ -98,9 +97,6 @@ _KEYWORDS_1_0 = {
     VALUE,
     VOCAB,
 }
-
-# JSON-LD 1.1 reserves any string with the form of a keyword: "@" followed by ASCII letters.
-_KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
 
 ALLOW_LISTS_OF_LISTS = True  # NOTE: Not allowed in JSON-LD 1.0
 
@@ -864,12 +860,7 @@ class Parser:
                 # Expand the string only once: _to_rdf_id resolves it.
                 return self._to_rdf_id(context, node)
             elif term and term.type == VOCAB and isinstance(node, str):
-                # IRI expansion returns a keyword as is and drops a
-                # keyword-shaped string (JSON-LD 1.1 API, section 5.2.2,
-                # steps 1 and 2); neither is an IRI, so no triple follows.
-                if self._is_vocab_keyword(context, term, node):
-                    return None
-                node = {ID: context.expand(node) or context.resolve_iri(node)}
+                return self._to_rdf_id(context, node, use_vocab=True)
             elif term and term.type and term.type not in (ID, VOCAB, NONE):
                 node = {TYPE: term.type, VALUE: node}
             else:
@@ -913,23 +904,37 @@ class Parser:
 
     @staticmethod
     def _is_keyword(context: Context, value: str) -> bool:
-        return value in KEYWORDS or (
-            context.version >= 1.1 and _KEYWORD_FORM.fullmatch(value) is not None
-        )
+        if context.version < 1.1:
+            return value in _KEYWORDS_1_0
+        return value in KEYWORDS or _KEYWORD_FORM.fullmatch(value) is not None
 
-    def _to_rdf_id(self, context: Context, id_val: str) -> IdentifiedNode | None:
+    def _to_rdf_id(
+        self, context: Context, id_val: str, use_vocab: bool = False
+    ) -> IdentifiedNode | None:
         # IRI expansion returns a keyword as is, also for a term that is an
         # alias of one, and in 1.1 drops a string of its form (JSON-LD 1.1 API,
         # section 5.2.2, steps 1, 2 and 4). None of these is an IRI, so the
         # node gives no triple.
         if self._is_keyword(context, id_val):
             return None
-        # A compact IRI whose prefix is a blank node identifier expands to one.
-        uri = context.resolve(id_val)
+        if use_vocab:
+            if id_val in context.terms:
+                # Step 5: a null-mapped term expands to null and does not fall
+                # back to @vocab or @base.
+                term_id = context.terms[id_val].id
+                if term_id is None:
+                    return None
+                uri = term_id
+            else:
+                expanded = context.expand(id_val)
+                uri = expanded if expanded is not None else context.resolve(id_val)
+        else:
+            # A compact IRI whose prefix is a blank node identifier expands to one.
+            uri = context.resolve(id_val)
         bid = self._get_bnodeid(uri)
         if bid:
             return self._to_bnode(bid)
-        if self._is_keyword(context, uri):
+        if self._is_keyword(context, uri) or " " in uri:
             return None
         if not self.generalized_rdf and ":" not in uri:
             return None
