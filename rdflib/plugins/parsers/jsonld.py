@@ -37,6 +37,7 @@ import math
 import secrets
 import warnings
 from collections.abc import Iterable
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 import rdflib.parser
@@ -64,12 +65,10 @@ from ..shared.jsonld.keys import (
     VOCAB,
 )
 from ..shared.jsonld.util import (
-    _HAS_ORJSON,
     VOCAB_DELIMS,
     context_from_urlinputsource,
     json,
     number_datatype,
-    orjson,
     source_to_json,
 )
 
@@ -94,6 +93,84 @@ def _number_literal(value: int | float) -> Literal:
         # An integer beyond the range of a double, which a JavaScript reader
         # would also read as infinity.
         return Literal(math.inf if value > 0 else -math.inf, datatype=XSD.double)
+
+
+def _ecmascript_number(value: int | float) -> str:
+    """Write a number as ECMAScript's Number::toString does (ECMA-262, 7.1.12.1).
+
+    JSON.parse reads every number as a double. repr gives the shortest digits
+    that read back to it, which Number::toString also uses.
+    """
+    try:
+        number = float(value)
+    except OverflowError:
+        number = math.inf  # as JSON.parse reads it
+    if not math.isfinite(number):
+        # JSON has no NaN or Infinity (RFC 8259, section 6).
+        raise ValueError("a number in an rdf:JSON literal must be a finite double")
+    if number == 0:
+        return "0"
+    digits = Decimal(repr(number).removesuffix(".0"))
+    return format(digits, "f" if 1e-6 <= abs(number) < 1e21 else "e")
+
+
+class _JsonClose:
+    __slots__ = ("bracket", "container")
+
+    def __init__(self, bracket: str, container: Any) -> None:
+        self.bracket = bracket
+        self.container = container
+
+
+def _json_lexical(value: Any) -> str:
+    """Write a JSON value in the value space of rdf:JSON (JSON-LD 1.1, 10.2).
+
+    Numbers take the form of ECMAScript's Number::toString, and keys are
+    sorted by UTF-16 code unit, as ECMAScript compares strings and RFC 8785
+    sorts them.
+    """
+
+    def pending(item: Any) -> Any:
+        # On the stack, a str is JSON text, a _JsonClose closes a container
+        # and anything else is a value to write.
+        return json.dumps(item, ensure_ascii=False) if isinstance(item, str) else item
+
+    # A stack, not recursion, so any depth that json.loads reads can be written.
+    stack: list[Any] = [pending(value)]
+    parts: list[str] = []
+    open_containers: set[int] = set()  # ids of the containers being written
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            parts.append(item)
+        elif isinstance(item, _JsonClose):
+            parts.append(item.bracket)
+            open_containers.discard(id(item.container))
+        elif isinstance(item, (dict, list, tuple)) and id(item) in open_containers:
+            # Only a Python object passed to the parser can contain itself.
+            raise ValueError("Circular reference detected")
+        elif isinstance(item, (int, float)) and not isinstance(item, bool):
+            parts.append(_ecmascript_number(item))
+        elif isinstance(item, dict):
+            members = sorted(
+                item.items(),
+                key=lambda kv: str(kv[0]).encode("utf-16-be", "surrogatepass"),
+            )
+            open_containers.add(id(item))
+            stack.append(_JsonClose("}", item))
+            for i, (k, v) in reversed(list(enumerate(members))):
+                key = json.dumps(str(k), ensure_ascii=False)
+                stack += [pending(v), ("," if i else "") + key + ":"]
+            stack.append("{")
+        elif isinstance(item, (list, tuple)):
+            open_containers.add(id(item))
+            stack.append(_JsonClose("]", item))
+            for i, v in reversed(list(enumerate(item))):
+                stack += [pending(v), "," if i else ""]
+            stack.append("[")
+        else:
+            parts.append(json.dumps(item, ensure_ascii=False))
+    return "".join(parts)
 
 
 class _ContextAwareGraph(Graph):
@@ -752,18 +829,9 @@ class Parser:
 
     @staticmethod
     def _to_typed_json_value(value: Any) -> dict[str, str]:
-        if _HAS_ORJSON:
-            val_string: str = orjson.dumps(
-                value,
-                option=orjson.OPT_SORT_KEYS | orjson.OPT_NON_STR_KEYS,
-            ).decode("utf-8")
-        else:
-            val_string = json.dumps(
-                value, separators=(",", ":"), sort_keys=True, ensure_ascii=False
-            )
         return {
             TYPE: RDF.JSON,
-            VALUE: val_string,
+            VALUE: _json_lexical(value),
         }
 
     @classmethod
