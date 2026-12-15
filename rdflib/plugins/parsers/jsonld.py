@@ -47,6 +47,7 @@ from rdflib.parser import InputSource, URLInputSource
 from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef, _float_lexical
 
 from ..shared.jsonld.context import UNDEF, Context, Term
+from ..shared.jsonld.errors import JSONLDException
 from ..shared.jsonld.keys import (
     BASE,
     CONTAINER,
@@ -614,15 +615,15 @@ class Parser:
             for lang, values in obj.items():
                 if not isinstance(values, list):
                     values = [values]
-                if lang in context.get_keys(NONE):
-                    # A string under @none is a value object without a language,
-                    # so neither the default language nor term coercion applies.
-                    # Other (invalid) items keep their old handling.
-                    obj_nodes += [
-                        (v, None) if isinstance(v, str) else v for v in values
-                    ]
-                else:
-                    obj_nodes += [(v, lang) for v in values]
+                # A string under @none is a value object without a language,
+                # so neither the default language nor term coercion applies.
+                language = None if lang in context.get_keys(NONE) else lang
+                for v in values:
+                    if v is None:
+                        continue
+                    if not isinstance(v, str):
+                        raise JSONLDException("invalid language map value")
+                    obj_nodes.append((v, language))
             return obj_nodes
 
         v11 = context.version >= 1.1
@@ -726,9 +727,6 @@ class Parser:
     ) -> Optional[Node]:
         if isinstance(node, tuple):
             value, lang = node
-            if value is None:
-                # type error: Return value expected
-                return  # type: ignore[return-value]
             if lang and " " in lang:
                 # type error: Return value expected
                 return  # type: ignore[return-value]
