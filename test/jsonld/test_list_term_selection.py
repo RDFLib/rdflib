@@ -2,13 +2,15 @@
 A well-formed ``rdf:List`` is written as a list object, under the term that
 JSON-LD 1.1 Term Selection picks for it (JSON-LD 1.1 Processing Algorithms
 and API, 4.4, with the preferences of 6.2 IRI Compaction, step 4): a term
-with an ``@list`` container before one without, and in each a term typed
-like all the members (``@id`` for node references) before an untyped one.
-An empty list, ``rdf:nil``, fits a term of any type. Each expected document
-is the one pyld 3.3.0 compacts the graph to, with two exceptions: pyld writes
-the empty list under an ``"@type": "@json"`` term, which reads it back as a
-JSON literal, and under an ``@index`` term it writes index maps, which RDFLib
-does not write.
+with an ``@list`` container before one without, and in each a term with
+the type or language all the members share (``@id`` for node references)
+before an untyped one. An empty list, ``rdf:nil``, fits a term of any type.
+Each expected document is the one pyld 3.3.0 compacts the graph to, with
+three exceptions: pyld writes the empty list under an ``"@type": "@json"``
+term, which reads it back as a JSON literal; under an ``@index`` term it
+writes index maps, which RDFLib does not write; and it writes a nested list
+under a language term, whose plain members then read back with that
+language.
 """
 
 from __future__ import annotations
@@ -195,3 +197,74 @@ def test_mixed_list_plain_term_fallback_skips_scoped_context() -> None:
     g = Graph().parse(data=PREFIX + 'ex:s ex:p ("hello" ex:o) .', format="turtle")
     ser = g.serialize(format="json-ld", context=ctx)
     assert isomorphic(g, Graph().parse(data=ser, format="json-ld"))
+
+
+XSD = "http://www.w3.org/2001/XMLSchema#"
+NAMES = {"@id": EX + "p", "@language": "en", "@container": "@list"}
+NUMBERS = {"@id": EX + "p", "@type": XSD + "integer", "@container": "@list"}
+
+
+@pytest.mark.parametrize(
+    ("turtle", "context", "expected"),
+    [
+        pytest.param(
+            'ex:s ex:p ("a"@en "b"@en) .',
+            {"p": EX + "p", "names": NAMES},
+            {"names": ["a", "b"]},
+            id="language",
+        ),
+        pytest.param(
+            'ex:s ex:p ("a"@en ex:a) .',
+            {"names": NAMES},
+            {"names": ["a", {"@id": EX + "a"}]},
+            id="language-and-node",
+        ),
+        pytest.param(
+            "ex:s ex:p (1 2) .",
+            {"p": EX + "p", "numbers": NUMBERS},
+            {"numbers": ["1", "2"]},
+            id="datatype",
+        ),
+        pytest.param(
+            "ex:s ex:p (1 2) .",
+            {
+                "xsd": XSD,
+                "numbers": {
+                    "@id": EX + "p",
+                    "@type": "xsd:integer",
+                    "@container": "@list",
+                },
+            },
+            {"numbers": ["1", "2"]},
+            id="datatype-compact-iri",
+        ),
+    ],
+)
+def test_a_list_takes_the_list_term_with_its_members_language_or_datatype(
+    turtle: str, context: dict[str, Any], expected: dict[str, Any]
+) -> None:
+    doc = _serialize(turtle, context)
+
+    assert doc == {"@id": EX + "s", **expected}
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        '"a"@en "b"@de',
+        '"a"@en "b"',
+        'ex:a "a"@en',
+        '"a"@en ("b")',
+        '1 "x"',
+        "1 ex:a",
+    ],
+)
+def test_a_list_without_that_language_or_datatype_skips_the_list_term(
+    members: str,
+) -> None:
+    """A node reference first leaves no common language (6.2, step 4.7).
+    Under the language term the plain ``"b"`` of a nested list would read
+    back as ``"b"@en``, which pyld writes."""
+    doc = _serialize(f"ex:s ex:p ({members}) .", {"names": NAMES, "numbers": NUMBERS})
+
+    assert set(doc) == {"@id", EX + "p"}
