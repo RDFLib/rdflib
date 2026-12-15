@@ -425,10 +425,7 @@ class Converter:
             node = {self.context.type_key: list(types)}
             context = self.context.get_context_for_type(node)
             self._type_contexts[types] = context
-        list_context = context
-        if context.propagate is False and context.parent is not None:
-            list_context = context.parent
-        return self._with_context(context, list_context)
+        return self._with_context(context, context.reverted())
 
     def _with_context(self, context: Context, list_context: Context) -> Converter:
         """Return a converter that writes values in `context`.

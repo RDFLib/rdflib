@@ -241,6 +241,16 @@ def to_rdf(
     return parser.parse(data, context, dataset)
 
 
+class _KeepScoped(dict[str, Any]):
+    """A map that keeps the type-scoped contexts of the node holding it.
+
+    Expansion (section 5.1.2) reverts them for a map (step 7), but not for a
+    value of an @index map, expanded with true for from map (step 13.8.3.6),
+    nor for a list object that an @list term makes of an array or other value
+    (steps 5.2.2 and 13.11).
+    """
+
+
 class Parser:
     def __init__(
         self,
@@ -266,7 +276,9 @@ class Parser:
         elif isinstance(data, dict):
             local_context = data.get(CONTEXT)
             if local_context:
-                context.load(local_context, context.base)
+                # A context that does not propagate keeps the active context
+                # as its previous context (Context Processing, step 3).
+                context = context.subcontext(local_context)
                 topcontext = True
             resources = data
             # type error: Subclass of "dict[str, Any]" and "list[Any]" cannot exist: would have incompatible method signatures
@@ -304,6 +316,17 @@ class Parser:
             # type error: Return value expected
             return  # type: ignore[return-value]
 
+        # A node object is read without the type-scoped contexts of the node
+        # that holds it, but a node reference, a map whose only entry is @id,
+        # keeps them (Expansion Algorithm, section 5.1.2, step 7). The
+        # document's own context is processed after this step (step 9).
+        if (
+            not topcontext
+            and not isinstance(node, _KeepScoped)
+            and not (len(node) == 1 and next(iter(node)) in context.get_keys(ID))
+        ):
+            context = context.reverted()
+
         if CONTEXT in node and not topcontext:
             local_context = node[CONTEXT]
             if local_context:
@@ -312,17 +335,12 @@ class Parser:
                 context = Context(base=context.doc_base)
 
         # The values of @type are read in the context before the contexts
-        # they select (Expansion Algorithm, section 5.1.2, steps 10 and
-        # 13.4.4.4).
-        type_context = (
-            context.parent if context.propagate is False else None
-        ) or context
+        # they select (steps 10 and 13.4.4.4).
+        type_context = context
         context = context.get_context_for_type(node)
         # The @reverse map is read like a node object inside: without the
         # type-scoped contexts that do not propagate (step 7).
-        reverse_context = (
-            context.parent if context.propagate is False else None
-        ) or context
+        reverse_context = context.reverted()
 
         id_val = context.get_id(node)
 
@@ -414,7 +432,10 @@ class Parser:
                 # Expansion drops a null value (step 13.10) before it makes a list.
                 if obj is None:
                     return
-                obj_nodes = [self._expand_nested_list(obj_nodes)]
+                nodes = self._expand_nested_list(obj_nodes)
+                # A map reverts (step 7), but a list made of an array or other
+                # value does not.
+                obj_nodes = [nodes if isinstance(obj, dict) else _KeepScoped(nodes)]
             elif isinstance(obj, dict):
                 obj_nodes = self._parse_container(context, term, obj)
         else:
@@ -465,21 +486,25 @@ class Parser:
 
         context = context.get_context_for_term(term)
 
-        # Flatten deep nested lists
-        def flatten(n: Iterable[Any]) -> list[Any]:
+        # Flatten deep nested lists, with the context of each value.
+        def flatten(n: Iterable[Any], ctx: Context) -> list[tuple[Any, Context]]:
             flattened = []
             for obj in n:
+                obj_ctx = ctx
                 if isinstance(obj, dict):
-                    objs = context.get_set(obj)
+                    objs = ctx.get_set(obj)
                     if objs is not None:
+                        # A set object is a map, so it reverts (step 7).
+                        if not isinstance(obj, _KeepScoped):
+                            obj_ctx = ctx.reverted()
                         obj = objs
                 if isinstance(obj, list):
-                    flattened += flatten(obj)
+                    flattened += flatten(obj, obj_ctx)
                     continue
-                flattened.append(obj)
+                flattened.append((obj, obj_ctx))
             return flattened
 
-        obj_nodes = flatten(obj_nodes)
+        obj_values = flatten(obj_nodes, context)
 
         if not pred_uri:
             return
@@ -496,8 +521,8 @@ class Parser:
         else:
             pred = URIRef(pred_uri)
 
-        for obj_node in obj_nodes:
-            obj = self._to_object(dataset, graph, context, term, obj_node)
+        for obj_node, obj_context in obj_values:
+            obj = self._to_object(dataset, graph, obj_context, term, obj_node)
             if obj is None:
                 continue
             if reverse:
@@ -597,7 +622,9 @@ class Parser:
                             values = [values]
                         values.append(key)
                         node[term.index] = values
-                    obj_nodes.append(node)
+                    obj_nodes.append(
+                        _KeepScoped(node) if isinstance(node, dict) else node
+                    )
             return obj_nodes
 
         return [obj]
@@ -636,6 +663,8 @@ class Parser:
                 if inlist and not self.allow_lists_of_lists:
                     # type error: Return value expected
                     return  # type: ignore[return-value]
+                if not isinstance(node, _KeepScoped):
+                    context = context.reverted()
                 listref = self._add_list(dataset, graph, context, term, node_list)
                 if listref:
                     return listref
@@ -784,6 +813,7 @@ class Parser:
     @classmethod
     def _expand_nested_list(cls, obj_nodes: list[Any]) -> dict[str, list[Any]]:
         result = [
-            cls._expand_nested_list(o) if isinstance(o, list) else o for o in obj_nodes
+            _KeepScoped(cls._expand_nested_list(o)) if isinstance(o, list) else o
+            for o in obj_nodes
         ]
         return {LIST: result}
