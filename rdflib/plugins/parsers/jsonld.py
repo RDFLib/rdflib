@@ -34,6 +34,7 @@ Example:
 from __future__ import annotations
 
 import math
+import re
 import secrets
 import warnings
 from collections.abc import Iterable
@@ -46,6 +47,7 @@ from rdflib.parser import InputSource, URLInputSource
 from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef, _float_lexical
 
 from ..shared.jsonld.context import UNDEF, Context, Term
+from ..shared.jsonld.errors import INVALID_TYPED_VALUE
 from ..shared.jsonld.keys import (
     CONTEXT,
     GRAPH,
@@ -53,6 +55,7 @@ from ..shared.jsonld.keys import (
     INCLUDED,
     INDEX,
     JSON,
+    KEYWORDS,
     LANG,
     LIST,
     NEST,
@@ -65,6 +68,7 @@ from ..shared.jsonld.keys import (
 )
 from ..shared.jsonld.util import (
     _HAS_ORJSON,
+    _SCHEME,
     VOCAB_DELIMS,
     context_from_urlinputsource,
     json,
@@ -76,6 +80,9 @@ from ..shared.jsonld.util import (
 __all__ = ["JsonLDParser", "to_rdf"]
 
 TYPE_TERM = Term(str(RDF.type), TYPE, VOCAB)
+
+# A keyword, or a string with the form of one: "@" followed by ASCII letters.
+_KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
 
 ALLOW_LISTS_OF_LISTS = True  # NOTE: Not allowed in JSON-LD 1.0
 
@@ -119,7 +126,7 @@ def _double_lexical(value: int | float) -> str:
     return f"{mantissa}E{int(exponent)}"
 
 
-def _typed_literal(value: Any, datatype: str | None) -> Literal:
+def _typed_literal(value: Any, datatype: str) -> Literal:
     """Return the literal for a JSON-LD value with a datatype.
 
     Object to RDF Conversion (JSON-LD 1.1 Processing Algorithms and API,
@@ -132,9 +139,6 @@ def _typed_literal(value: Any, datatype: str | None) -> Literal:
     string, so its value follows the datatype: `1` under `xsd:float` is the
     float 1.0, not the integer 1.
     """
-    if datatype is None:
-        # The datatype did not expand to an IRI; keep the literal as before.
-        return Literal(value)
     if isinstance(value, bool):
         return Literal("true" if value else "false", datatype=datatype)
     if isinstance(value, (int, float)):
@@ -666,6 +670,7 @@ class Parser:
                 return  # type: ignore[return-value]
             return Literal(value, lang=lang)
 
+        coerced = False  # a value of a term with a type mapping
         if isinstance(node, dict):
             node_list = context.get_list(node)
             if node_list is not None:
@@ -688,6 +693,7 @@ class Parser:
                 node = {ID: context.expand(node) or context.resolve_iri(node)}
             elif term and term.type and term.type not in (ID, VOCAB, NONE):
                 node = {TYPE: term.type, VALUE: node}
+                coerced = True
             else:
                 if node is None:
                     # type error: Return value expected
@@ -702,7 +708,7 @@ class Parser:
                 return Literal(node, lang=lang)
 
         lang = context.get_language(node)
-        datatype = not lang and context.get_type(node) or None
+        datatype = None if lang else context.get_type(node)
         value = context.get_value(node)
         # type error: Unsupported operand types for in ("Optional[Any]" and "Generator[str, None, None]")
         if datatype in context.get_keys(JSON):  # type: ignore[operator]
@@ -713,13 +719,36 @@ class Parser:
         if lang or context.get_key(VALUE) in node or VALUE in node:
             if value is None:
                 return None
+            # pyld reads an empty array of types as no @type.
+            if datatype not in (None, []):
+                # A value's @type is a string (JSON-LD 1.1 API, Expansion
+                # Algorithm, step 13.4.4.1) that expands against @vocab, else
+                # against the base (step 13.4.4.4). IRI Expansion returns a
+                # keyword as is, and a string of its form or a term defined as
+                # null as null, which leaves the value without a datatype
+                # (section 5.2.2, steps 1, 2, 5, 7 and 8). A datatype that is
+                # not an absolute IRI, keywords and arrays of strings included,
+                # is an error (step 15.5); @json was handled above. A term's
+                # type mapping expands without the base (Create Term
+                # Definition, step 12.2), so a coerced value is not resolved here.
+                if not isinstance(datatype, str) or datatype in KEYWORDS:
+                    raise INVALID_TYPED_VALUE
+                if context.version >= 1.1 and _KEYWORD_FORM.fullmatch(datatype):
+                    datatype = None
+                else:
+                    iri = context.expand(datatype)
+                    if not (iri or coerced or datatype in context.terms):
+                        iri = context.resolve_iri(datatype)
+                    datatype = iri
+                if datatype is not None and not _SCHEME.match(datatype):
+                    raise INVALID_TYPED_VALUE
             if lang:
                 if " " in lang:
                     # type error: Return value expected
                     return  # type: ignore[return-value]
                 return Literal(value, lang=lang)
             elif datatype:
-                return _typed_literal(value, context.expand(datatype))
+                return _typed_literal(value, datatype)
             elif isinstance(value, (int, float)) and not isinstance(value, bool):
                 return _number_literal(value)
             else:
