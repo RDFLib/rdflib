@@ -4,6 +4,7 @@ class JSONLDException(ValueError):  # noqa: N818
 
 
 # http://www.w3.org/TR/json-ld-api/#idl-def-JsonLdErrorCode.{code-message}
+INVALID_TYPED_VALUE = JSONLDException("invalid typed value")
 RECURSIVE_CONTEXT_INCLUSION = JSONLDException("recursive context inclusion")
 INVALID_REMOTE_CONTEXT = JSONLDException("invalid remote context")
 INVALID_CONTEXT_ENTRY = JSONLDException("invalid context entry")
