@@ -166,6 +166,17 @@ class Context:
         # type error: Item "None" of "Optional[Context]" has no attribute "_subcontext"
         return parent._subcontext(source, propagate)  # type: ignore[union-attr]
 
+    def reverted(self) -> Context:
+        """Return the context that a new node object inside reverts to.
+
+        That is the previous context of a context that does not propagate
+        (Expansion Algorithm, JSON-LD 1.1 Processing Algorithms and API,
+        section 5.1.2, step 7), or this context.
+        """
+        if self.propagate is False and self.parent is not None:
+            return self.parent
+        return self
+
     def _subcontext(
         self, source: Any, propagate: bool, override_protected: bool = False
     ) -> Context:
@@ -203,22 +214,21 @@ class Context:
         return self
 
     def get_context_for_type(self, node: Any) -> Context:
-        # A node object is read without the type-scoped contexts of the node
-        # that holds it (Expansion Algorithm, JSON-LD 1.1 Processing
-        # Algorithms and API, section 5.1.2, step 7).
-        type_scoped = (self.parent if self.propagate is False else None) or self
-        context = type_scoped
+        context = self
+        # A context that does not propagate, such as an embedded context with
+        # "@propagate": false, keeps its previous context.
+        previous = self.parent if self.propagate is False else None
         if self.version >= 1.1:
             rtype = self.get_type(node) if isinstance(node, dict) else None
             if not isinstance(rtype, list):
                 rtype = [rtype] if rtype else []
 
             # The scoped context of each type that is a term applies, in
-            # lexicographical order (step 11.2). A type that is not a string,
-            # such as a literal, is skipped.
-            previous = None
+            # lexicographical order (Expansion Algorithm, JSON-LD 1.1
+            # Processing Algorithms and API, section 5.1.2, step 11.2). A type
+            # that is not a string, such as a literal, is skipped.
             for rt in sorted(t for t in rtype if isinstance(t, str)):
-                typeterm = type_scoped.terms.get(rt)
+                typeterm = self.terms.get(rt)
                 if typeterm and typeterm.context:
                     before = context
                     context = context._subcontext(typeterm.context, propagate=False)

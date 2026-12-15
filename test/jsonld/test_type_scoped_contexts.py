@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from rdflib import RDF, Graph, Literal, Namespace
+from rdflib import RDF, Graph, Literal, Namespace, URIRef
 from rdflib.term import Node
 
 EX = Namespace("http://example.org/")
@@ -230,3 +230,272 @@ def test_nested_properties_keep_the_type_scoped_contexts(
     g = Graph().parse(data=json.dumps(doc), format="json-ld")
 
     assert g.value(EX.s, EX.name) == Literal("x", lang=expected)
+
+
+def test_a_top_level_context_that_does_not_propagate() -> None:
+    """The document's context with "@propagate": false applies to the
+    top-level node, and a node object inside reverts to the active context
+    before it (Context Processing Algorithm, section 4.1.2, step 3), where
+    "n" is not a term. main raised AttributeError."""
+    doc = {
+        "@context": {
+            "@vocab": str(EX),
+            "@propagate": False,
+            "@language": "de",
+        },
+        "@id": str(EX.s),
+        "n": "a",
+        "r": {"@id": str(EX.o), "n": "b"},
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    assert set(g) == {
+        (EX.s, EX.n, Literal("a", lang="de")),
+        (EX.s, EX.r, EX.o),
+    }
+
+
+def test_a_top_level_context_that_does_not_propagate_keeps_the_given_context() -> None:
+    """The previous context of the document's own context is the context
+    given to the parser, which the node objects inside revert to."""
+    doc = {
+        "@context": {"@propagate": False, "@language": "de"},
+        "@id": str(EX.s),
+        "n": "a",
+        "r": {"@id": str(EX.o), "n": "b"},
+    }
+
+    g = Graph().parse(
+        data=json.dumps(doc), format="json-ld", context={"@vocab": str(EX)}
+    )
+
+    assert set(g) == {
+        (EX.s, EX.n, Literal("a", lang="de")),
+        (EX.s, EX.r, EX.o),
+        (EX.o, EX.n, Literal("b")),
+    }
+
+
+@pytest.mark.parametrize(
+    ("context", "value", "expected"),
+    [
+        pytest.param(
+            CONTEXT, {"@list": ["x"]}, [Literal("x", lang="en")], id="list-object"
+        ),
+        pytest.param(
+            CONTEXT,
+            {"@list": [{"@list": ["x"]}]},
+            [[Literal("x", lang="en")]],
+            id="list-object-in-a-list-object",
+        ),
+        # The list that an @list term makes of its value is not a list object
+        # in the document, so it keeps the type-scoped contexts (steps 5.2.2
+        # and 13.11).
+        pytest.param(
+            {**CONTEXT, "p": {"@container": "@list"}},
+            ["x"],
+            [Literal("x", lang="de")],
+            id="list-term-array",
+        ),
+        pytest.param(
+            {**CONTEXT, "p": {"@container": "@list"}},
+            "x",
+            [Literal("x", lang="de")],
+            id="list-term-string",
+        ),
+        pytest.param(
+            {**CONTEXT, "p": {"@container": "@list"}},
+            [["x"]],
+            [[Literal("x", lang="de")]],
+            id="list-term-array-in-an-array",
+        ),
+        pytest.param(
+            {**CONTEXT, "p": {"@container": "@list"}},
+            [{"@list": ["x"]}, "y"],
+            [[Literal("x", lang="en")], Literal("y", lang="de")],
+            id="list-object-in-a-list-term-array",
+        ),
+    ],
+)
+def test_a_list_object_inside_reverts(
+    context: dict[str, Any], value: Any, expected: list[Any]
+) -> None:
+    """A list object is read without the type-scoped contexts (step 7)."""
+    doc = {"@context": context, "@id": str(EX.s), "@type": "B", "p": value}
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    def members(head: Any) -> list[Any]:
+        return [
+            members(item) if (item, RDF.first, None) in g else item
+            for item in g.items(head)
+        ]
+
+    assert members(g.value(EX.s, EX.p)) == expected
+
+
+BASE_CONTEXT = {
+    "id": "@id",
+    "T": {"@id": str(EX.T), "@context": {"@base": "http://other.org/dir/"}},
+}
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        pytest.param({"@id": "rel2"}, OTHER["dir/rel2"], id="reference"),
+        pytest.param({"id": "rel2"}, OTHER["dir/rel2"], id="reference-alias"),
+        # A node object with another entry reverts.
+        pytest.param({"@id": "rel2", str(EX.q): "y"}, EX.rel2, id="node-object"),
+        # A list object reverts, so the reference in it is read without T's.
+        pytest.param({"@list": [{"@id": "rel2"}]}, EX.rel2, id="reference-in-a-list"),
+    ],
+)
+def test_a_node_reference_keeps_the_type_scoped_contexts(
+    value: Any, expected: Node
+) -> None:
+    """A map whose only entry expands to @id is not reverted (step 7), so a
+    type-scoped @base applies to it."""
+    doc = {"@context": BASE_CONTEXT, "@id": "rel", "@type": "T", str(EX.p): value}
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld", base=str(EX))
+
+    obj = g.value(OTHER["dir/rel"], EX.p)
+    assert (g.value(obj, RDF.first) if (obj, RDF.first, None) in g else obj) == (
+        expected
+    )
+
+
+def test_an_embedded_context_that_does_not_propagate() -> None:
+    """An embedded context with "@propagate": false applies to its own node,
+    its type terms and its @type values (steps 9 to 11), and a node object
+    inside reverts to the context before it."""
+    doc = {
+        "@context": {"@vocab": str(EX)},
+        "@id": str(EX.s),
+        "p": {
+            "@context": {
+                "@propagate": False,
+                "@vocab": str(OTHER),
+                "U": {"@id": str(EX.U), "@context": {"@language": "de"}},
+            },
+            "@id": str(EX.o),
+            "@type": ["U", "D"],
+            "name": "x",
+            "knows": {"@id": str(EX.o2), "name": "y"},
+        },
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    assert set(g.predicate_objects(EX.o)) == {
+        (RDF.type, EX.U),
+        (RDF.type, OTHER.D),
+        (OTHER.name, Literal("x", lang="de")),
+        (OTHER.knows, EX.o2),
+    }
+    assert set(g.predicate_objects(EX.o2)) == {(EX.name, Literal("y"))}
+
+
+INDEX_CONTEXT = {**CONTEXT, "im": {"@container": "@index"}}
+
+
+def test_a_list_object_in_an_index_map_keeps_the_type_scoped_contexts() -> None:
+    """A value of an @index map is expanded with true for from map (step
+    13.8.3.6), so step 7 does not revert it."""
+    doc = {
+        "@context": INDEX_CONTEXT,
+        "@id": str(EX.s),
+        "@type": "B",
+        "im": {"k": {"@list": ["x"]}},
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    head = g.value(EX.s, EX.im)
+    assert head is not None
+    assert list(g.items(head)) == [Literal("x", lang="de")]
+
+
+def test_a_node_object_in_an_index_map_keeps_the_type_scoped_contexts() -> None:
+    """As a list object, but a node object inside it reverts (step 7)."""
+    doc = {
+        "@context": INDEX_CONTEXT,
+        "@id": str(EX.s),
+        "@type": "B",
+        "im": {
+            "k": {
+                "@id": str(EX.o),
+                "name": "x",
+                "knows": {"@id": str(EX.o2), "name": "y"},
+            }
+        },
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    assert g.value(EX.o, EX.name) == Literal("x", lang="de")
+    assert g.value(EX.o2, EX.name) == Literal("y", lang="en")
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        pytest.param(
+            {"@type": "C", "r": {"@id": str(EX.o), str(EX.n): "b"}},
+            {(EX.o, EX.n, Literal("b"))},
+            id="typed-node-object",
+        ),
+        pytest.param(
+            {"l": {"@list": ["b"]}}, {(None, RDF.first, Literal("b"))}, id="list"
+        ),
+    ],
+)
+def test_a_top_level_context_that_does_not_propagate_reverts(
+    body: dict[str, Any], expected: set[tuple[Node | None, Node, Node]]
+) -> None:
+    """A node object, also in a typed node, and a list object inside the
+    top-level node revert to the initial context."""
+    doc = {
+        "@context": {
+            "@vocab": str(EX),
+            "@propagate": False,
+            "@language": "de",
+            "C": {"@id": str(EX.C), "@context": {"x": str(EX.x)}},
+        },
+        "@id": str(EX.s),
+        **body,
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    for s, p, o in expected:
+        assert set(g.objects(s, p)) == {o}
+
+
+def test_a_set_object_inside_reverts() -> None:
+    """A set object is a map, so its values are read without the type-scoped
+    contexts (step 7), but the values of a @set term are not."""
+    context = {
+        "@vocab": str(EX),
+        "s": {"@id": str(EX.s), "@container": "@set"},
+        "T": {
+            "@id": str(EX.T),
+            "@context": {"@language": "fr", "@base": "http://typed.org/"},
+        },
+    }
+    values: list[Any] = ["a", {"@id": "r"}]
+    for body, base, lang in (
+        ({"set": {"@set": values}}, "http://doc.org/", None),
+        ({"s": values}, "http://typed.org/", "fr"),
+    ):
+        doc = {"@context": context, "@id": "http://doc.org/n", "@type": "T", **body}
+        g = Graph().parse(
+            data=json.dumps(doc), format="json-ld", base="http://doc.org/"
+        )
+        subject = URIRef("http://doc.org/n")
+        assert set(g.objects(subject, EX[next(iter(body))])) == {
+            Literal("a", lang=lang),
+            URIRef(base + "r"),
+        }
