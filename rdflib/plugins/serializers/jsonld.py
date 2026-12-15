@@ -41,6 +41,7 @@ Example:
 
 from __future__ import annotations
 
+import copy
 import math
 import warnings
 from collections import Counter
@@ -52,7 +53,7 @@ from rdflib.serializer import Serializer
 from rdflib.term import BNode, IdentifiedNode, Identifier, Literal, URIRef
 
 from ..shared.jsonld.context import UNDEF, Context, Term
-from ..shared.jsonld.keys import CONTEXT, GRAPH, ID, LANG, LIST, SET, VOCAB
+from ..shared.jsonld.keys import CONTEXT, GRAPH, ID, LANG, LIST, SET, TYPE, VALUE, VOCAB
 from ..shared.jsonld.util import _HAS_ORJSON, json, number_datatype, orjson
 
 __all__ = ["JsonLDSerializer", "from_rdf"]
@@ -109,7 +110,14 @@ class JsonLDSerializer(Serializer):
                 for detailed description.
             encoding: Encoding used for stream. Use only "utf-8" or "utf-16",
                 because JSON should be encoded as unicode.
-            context: context data
+            context: context data. Remote contexts it refers to, its scoped
+                contexts given as URLs and the `@import`s in them are loaded
+                as the parser loads them, when the serializer first uses them,
+                so serializing can access the network or files, and fails if
+                one cannot be loaded. Only URLs named in the given context are
+                loaded; which ones depends on the terms and types the data
+                uses.
+                See the [security considerations](../security_considerations.md).
             use_native_types: Use JSON's native types instead of rdf types.
                 Transforms all Literal with one of the types
                 from [`PLAIN_LITERAL_TYPES`][rdflib.plugins.serializers.jsonld.PLAIN_LITERAL_TYPES]
@@ -215,6 +223,20 @@ class Converter:
         self._list_cells: Optional[set[Identifier]] = None
         # Subjects given a node object during a single graph conversion.
         self._written_nodes: Optional[set[Identifier]] = None
+        # The context list objects are written in; see _list_object.
+        self._list_context = context
+        # The node's context before a property-scoped context applies;
+        # used to match Expansion step 7 in _map_context.
+        self._node_context = context
+        # Contexts with a property-scoped context applied, by base context
+        # and term definition.
+        self._scoped_contexts: dict[tuple[int, int], Context] = {}
+        # Contexts with the type-scoped contexts applied, by type names.
+        self._type_contexts: dict[tuple[str, ...], Context] = {}
+        # Without scoped contexts, every value is written in `context`.
+        self._has_scoped_contexts = any(
+            term.context is not UNDEF for term in context.terms.values()
+        )
 
     def convert(self, graph: Graph):
         if graph.context_aware:
@@ -367,12 +389,96 @@ class Converter:
         if self._written_nodes is not None:
             self._written_nodes.add(s)
 
+        writer = self
+        if self._has_scoped_contexts:
+            writer = self._node_converter(graph, s)
+        type_key = None if writer is self else self._shared_type_key(writer.context)
         for p, o in graph.predicate_objects(s):
-            # type error: Argument 3 to "add_to_node" of "Converter" has incompatible type "Node"; expected "IdentifiedNode"
-            # type error: Argument 4 to "add_to_node" of "Converter" has incompatible type "Node"; expected "Identifier"
-            self.add_to_node(graph, s, p, o, node, nodemap)  # type: ignore[arg-type]
+            # The types are read before the contexts they select.
+            if writer is not self and p == RDF.type and isinstance(o, (URIRef, BNode)):
+                self.add_to_node(
+                    graph, s, RDF.type, o, node, nodemap, type_key=type_key
+                )
+            else:
+                # type error: Argument 3 to "add_to_node" of "Converter" has incompatible type "Node"; expected "IdentifiedNode"
+                # type error: Argument 4 to "add_to_node" of "Converter" has incompatible type "Node"; expected "Identifier"
+                writer.add_to_node(graph, s, p, o, node, nodemap)  # type: ignore[arg-type]
 
         return node
+
+    def _shared_type_key(self, node_context: Context) -> str:
+        """Return a key expanding to `@type` in both outer and node contexts."""
+        node_keys = set(node_context.get_keys(TYPE))
+        for key in self.context.get_keys(TYPE):
+            if key in node_keys:
+                return key
+        return TYPE
+
+    def _node_converter(self, graph: Graph, s: IdentifiedNode) -> Converter:
+        """Return the converter for the properties of `s`.
+
+        A reader applies the type-scoped context of each term `@type` holds,
+        in lexicographical order, to the properties of the node (Expansion
+        Algorithm, JSON-LD 1.1 Processing Algorithms and API, section 5.1.2,
+        step 11). These contexts do not propagate, unless they set
+        `@propagate` to true: list objects are read in the context the
+        result reverts to (step 7).
+        """
+        if self.use_rdf_type or self._find_node_term(RDF.type, None) is not None:
+            return self
+        types = tuple(
+            sorted(
+                {
+                    self.context.to_symbol(o)
+                    for o in graph.objects(s, RDF.type)
+                    if isinstance(o, URIRef)
+                }
+            )
+        )
+        context = self._type_contexts.get(types)
+        if context is None:
+            # The parser's own step, so that the output reads back alike.
+            node = {self.context.type_key: list(types)}
+            context = self.context.get_context_for_type(node)
+            self._type_contexts[types] = context
+        return self._with_context(context, context.reverted(), context)
+
+    def _with_context(
+        self,
+        context: Context,
+        list_context: Context,
+        node_context: Context | None = None,
+    ) -> Converter:
+        """Return a converter that writes values in `context`.
+
+        It writes list objects in `list_context`, checks map-entry reversion
+        against `node_context`, and shares the state of this converter.
+        """
+        if node_context is None:
+            node_context = context
+        if (
+            context is self.context
+            and list_context is self._list_context
+            and node_context is self._node_context
+        ):
+            return self
+        converter = copy.copy(self)
+        converter.context = context
+        converter._list_context = list_context
+        converter._node_context = node_context
+        return converter
+
+    def _scoped(self, context: Context, term: Term) -> Context:
+        """Return `context` with the property-scoped context of `term` applied."""
+        if term.context is UNDEF:
+            return context
+        # Kept alive by the contexts that hold them, the ids are unique.
+        key = (id(context), id(term))
+        scoped = self._scoped_contexts.get(key)
+        if scoped is None:
+            scoped = context.get_context_for_term(term)
+            self._scoped_contexts[key] = scoped
+        return scoped
 
     def add_to_node(
         self,
@@ -382,6 +488,7 @@ class Converter:
         o: Identifier,
         s_node: dict[str, Any],
         nodemap,
+        type_key: str | None = None,
     ):
         context = self.context
 
@@ -420,21 +527,30 @@ class Converter:
 
         node = None
         use_set = not context.active
+        writer = self
 
         if term:
             p_key = term.name
+            # The value is read in the scoped context of the term (Expansion
+            # Algorithm, section 5.1.2, steps 3, 4.2 and 8).
+            if term.context is not UNDEF:
+                writer = self._with_context(
+                    self._scoped(context, term),
+                    self._scoped(self._list_context, term),
+                    context,
+                )
 
             if term.type:
                 # A chain written as a list is not coerced: its term was
                 # chosen for its members.
                 if collection is None:
-                    node = self.type_coerce(o, term.type)
+                    node = writer.type_coerce(o, term.type)
             # type error: "Identifier" has no attribute "language"
             elif term.language and o.language == term.language:  # type: ignore[attr-defined]
                 node = str(o)
             # type error: Right operand of "and" is never evaluated
             elif (
-                context.language
+                writer.context.language
                 and isinstance(o, Literal)
                 and (term.language is None and o.language is None)
             ):
@@ -443,9 +559,9 @@ class Converter:
             if LIST in term.container and collection is not None:
                 node = []
                 for v in collection:
-                    member = self.type_coerce(v, term.type)
+                    member = writer.type_coerce(v, term.type)
                     if member is None:
-                        member = self.to_raw_value(graph, s, v, nodemap)
+                        member = writer.to_raw_value(graph, s, v, nodemap)
                     node.append(member)
                 if term.type == ID:
                     self._pending_nodes.extend(
@@ -488,14 +604,14 @@ class Converter:
                 and isinstance(o, (URIRef, BNode))
             ):
                 node = context.to_symbol(o) if isinstance(o, URIRef) else o.n3()
-                p_key = context.type_key
+                p_key = type_key or context.type_key
 
         if node is None:
             if collection is not None:
                 # The chain is walked already; write it without a second walk.
-                node = self._list_object(graph, s, collection, nodemap)
+                node = writer._list_object(graph, s, collection, nodemap)
             else:
-                node = self.to_raw_value(graph, s, o, nodemap)
+                node = writer.to_raw_value(graph, s, o, nodemap)
         elif isinstance(o, BNode) and not (term and LIST in term.container):
             # Coercion and "@type" emit only the reference; preserve its
             # description too.
@@ -592,6 +708,36 @@ class Converter:
         else:
             return None
 
+    def _map_context(self, keyword: str) -> tuple[Context, str]:
+        """Return `(context, key)` for a node reference or value object.
+
+        Mirrors Expansion steps 7 and 8: if `key` is not recognized as
+        `keyword` in `self._node_context`, the parser reverts the type-scoped
+        context before applying the property-scoped context, reading the map
+        in `self._list_context`.
+        """
+        context = self.context
+        key = context.get_key(keyword)
+        if context is self._list_context or key in self._node_context.get_keys(keyword):
+            return context, key
+        if key in self._list_context.get_keys(keyword):
+            return self._list_context, key
+        return context, keyword
+
+    def _reverted_key(
+        self, context: Context, keyword: str, *blocked_keywords: str
+    ) -> str:
+        """Return a key for `keyword` in `context` that does not block reversion."""
+        if context is self.context:
+            return context.get_key(keyword)
+        blocked = {
+            k for kw in blocked_keywords for k in self._node_context.get_keys(kw)
+        }
+        for key in context.get_keys(keyword):
+            if key not in blocked:
+                return key
+        return keyword
+
     def to_raw_value(
         self, graph: Graph, s: IdentifiedNode, o: Identifier, nodemap: dict[str, Any]
     ):
@@ -601,10 +747,12 @@ class Converter:
             return self._list_object(graph, s, coll, nodemap)
         elif isinstance(o, BNode):
             self._pending_nodes.append(o)
-            return {context.id_key: o.n3()}
+            _, id_key = self._map_context(ID)
+            return {id_key: o.n3()}
         elif isinstance(o, URIRef):
             # TODO: embed if o != startnode (else reverse)
-            return {context.id_key: context.shrink_iri(o)}
+            map_context, id_key = self._map_context(ID)
+            return {id_key: map_context.shrink_iri(o)}
         elif isinstance(o, Literal):
             # TODO: if compact
             native = (
@@ -619,15 +767,20 @@ class Converter:
             if _written_datatype(o):
                 if native and self.context.active:
                     return v
+                map_context, value_key = self._map_context(VALUE)
+                type_key = self._reverted_key(map_context, TYPE, VALUE)
                 return {
-                    context.type_key: context.to_symbol(o.datatype),
-                    context.value_key: v,
+                    type_key: map_context.to_symbol(o.datatype),
+                    value_key: v,
                 }
             elif o.language and o.language != context.language:
-                return {context.lang_key: o.language, context.value_key: v}
+                map_context, value_key = self._map_context(VALUE)
+                lang_key = self._reverted_key(map_context, LANG, VALUE)
+                return {lang_key: o.language, value_key: v}
             # type error: Right operand of "and" is never evaluated
             elif not context.active or context.language and not o.language:
-                return {context.value_key: v}
+                _, value_key = self._map_context(VALUE)
+                return {value_key: v}
             else:
                 return v
 
@@ -663,10 +816,12 @@ class Converter:
         nodemap: dict[str, Any],
     ) -> dict[str, Any]:
         """Return a list object holding the raw values of `members`."""
+        writer = self._with_context(self._list_context, self._list_context)
+        list_key = self._reverted_key(writer.context, LIST, ID, VALUE)
         return {
-            self.context.list_key: [
+            list_key: [
                 # type error: Argument 3 to "to_raw_value" of "Converter" has incompatible type "Node"; expected "Identifier"
-                self.to_raw_value(graph, s, member, nodemap)  # type: ignore[arg-type]
+                writer.to_raw_value(graph, s, member, nodemap)  # type: ignore[arg-type]
                 for member in members
             ]
         }
