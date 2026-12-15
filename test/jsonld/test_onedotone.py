@@ -46,12 +46,8 @@ known_bugs: tuple[str, ...] = (
     "toRdf/0132-in",
     # TODO: Odd context lookup bug with scoped context (v1.1 bug)
     "toRdf/c013-in",
-    # Type with @context of null should fall back to @vocab (I think), not baseuri
-    "toRdf/c014-in",
     # <http://example/typed-base#subject-reference-id> != <http://example/base-base#subject-reference-id>
     "toRdf/c015-in",
-    # context null clears vocab from parent context?
-    "toRdf/c018-in",
     # TODO: Bug with resolving relative context url from top-level context which is not doc_root
     "toRdf/c031-in",
     # TODO: Nested Contexts don't quite work properly yet
