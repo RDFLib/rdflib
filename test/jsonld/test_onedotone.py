@@ -75,10 +75,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e091-in",
     "toRdf/e129-in",
     "toRdf/e130-in",
-    # The nested graph object without @id stays in the enclosing graph
-    # instead of a new blank-node graph. The runner compares only the union
-    # of the triples, so it does not see this.
-    "toRdf/e104-in",
     # no expandContent option?
     "toRdf/e077-in",
     # The "#fragment-works" property expands to an IRI with two "#", which
