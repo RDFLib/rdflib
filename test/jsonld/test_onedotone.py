@@ -57,8 +57,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/di10-in",
     "toRdf/di11-in",
     "toRdf/di12-in",
-    # TODO: empty list inside a list is represented wrong?
-    "toRdf/e004-in",
     # Trying to use BNode as predicate, RDFLIB doesn't support
     "toRdf/e075-in",
     # TODO: relative-iri keeps . on end of IRI?
