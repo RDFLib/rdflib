@@ -157,3 +157,140 @@ def test_local_context_overrides_outer_alias_under_list_term(
     expected = _expected(NS.o)
     expected.add((NS.o, NS.q, Literal("v")))
     assert isomorphic(g, expected)
+
+
+@pytest.mark.parametrize(
+    ("value", "members"),
+    [
+        (["hello"], (Literal("hello", lang="en"),)),
+        ("hello", (Literal("hello", lang="en"),)),
+        ([["hello"]], ((Literal("hello", lang="en"),),)),
+    ],
+    ids=["array", "scalar", "nested-array"],
+)
+def test_implicit_list_keeps_type_scoped_context(
+    value: Any, members: tuple[Any, ...]
+) -> None:
+    doc = {
+        "@context": {
+            "T": {"@id": str(NS.T), "@context": {"@language": "en"}},
+            "p": {"@id": str(NS.p), "@container": "@list"},
+        },
+        "@id": str(NS.s),
+        "@type": "T",
+        "p": value,
+    }
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    expected = _expected(*members)
+    expected.add((NS.s, RDF.type, NS.T))
+    assert isomorphic(g, expected)
+
+
+def test_implicit_list_does_not_propagate_type_scoped_context_to_child_nodes() -> None:
+    doc = {
+        "@context": {
+            "T": {"@id": str(NS.T), "@context": {"@language": "en"}},
+            "p": {"@id": str(NS.p), "@container": "@list"},
+            "q": str(NS.q),
+        },
+        "@id": str(NS.s),
+        "@type": "T",
+        "p": ["hello", {"@id": str(NS.o), "q": "world"}],
+    }
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    expected = _expected(Literal("hello", lang="en"), NS.o)
+    expected.add((NS.s, RDF.type, NS.T))
+    expected.add((NS.o, NS.q, Literal("world")))
+    assert isomorphic(g, expected)
+
+
+def test_implicit_list_keeps_type_scoped_vocab_terms() -> None:
+    doc = {
+        "@context": {
+            "T": {"@id": str(NS.T), "@context": {"foo": str(NS.foo)}},
+            "p": {"@id": str(NS.p), "@container": "@list", "@type": "@vocab"},
+        },
+        "@id": str(NS.s),
+        "@type": "T",
+        "p": ["foo"],
+    }
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    expected = _expected(NS.foo)
+    expected.add((NS.s, RDF.type, NS.T))
+    assert isomorphic(g, expected)
+
+
+def test_explicit_list_object_reverts_non_propagating_type_scoped_context() -> None:
+    doc = {
+        "@context": {
+            "T": {"@id": str(NS.T), "@context": {"@language": "en"}},
+            "p": {"@id": str(NS.p), "@container": "@list"},
+        },
+        "@id": str(NS.s),
+        "@type": "T",
+        "p": {"@list": ["hello"]},
+    }
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    expected = _expected(Literal("hello"))
+    expected.add((NS.s, RDF.type, NS.T))
+    assert isomorphic(g, expected)
+
+
+@pytest.mark.parametrize(
+    ("context", "value", "expected"),
+    [
+        (
+            {
+                "@version": 1.1,
+                "p": {
+                    "@id": str(NS.p),
+                    "@container": "@list",
+                    "@context": {"@propagate": False, "@language": "fr"},
+                },
+            },
+            ["hello"],
+            _expected(Literal("hello", lang="fr")),
+        ),
+        (
+            {"@version": 1.1, "p": {"@id": str(NS.p), "@container": "@list"}},
+            {
+                "@context": {"@propagate": False, "@language": "fr"},
+                "@list": ["hello"],
+            },
+            _expected(Literal("hello", lang="fr")),
+        ),
+        (
+            {"@version": 1.1, "p": {"@id": str(NS.p), "@container": "@list"}},
+            [
+                {
+                    "@context": {"@propagate": False, "@language": "fr"},
+                    "@set": ["hello"],
+                }
+            ],
+            _expected((Literal("hello", lang="fr"),)),
+        ),
+    ],
+    ids=[
+        "property-scoped-non-propagating",
+        "list-object-local-non-propagating",
+        "set-object-local-non-propagating",
+    ],
+)
+def test_non_propagating_context_applies_to_list_members(
+    context: dict[str, Any], value: Any, expected: Graph
+) -> None:
+    doc = {"@context": context, "@id": str(NS.s), "p": value}
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert isomorphic(g, expected)
+
+
+def test_nested_list_with_set_body_does_not_add_extra_list_level() -> None:
+    doc = {
+        "@context": {
+            "p": {"@id": str(NS.p), "@container": "@list"},
+        },
+        "@id": str(NS.s),
+        "p": [{"@list": {"@set": [1, 2]}}],
+    }
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert isomorphic(g, _expected((Literal(1), Literal(2))))
