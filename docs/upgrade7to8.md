@@ -103,6 +103,24 @@ For example, a boolean with the lexical form `1` is written as
 datatype, while `1.5E0` can be written bare.
 Applications that compare exact serializer output may see these spelling changes.
 
+## JSON-LD numbers with and without orjson
+
+The JSON-LD parser now reads JSON with the `json` module also when
+[orjson](https://pypi.org/project/orjson/) is installed, so a document gives
+the same RDF either way:
+
+- An integer outside 64 bits keeps all its digits, as it did without orjson.
+  With orjson it was read as a float, so `999999999999999999999` became the
+  double `1e+21` and `-9223372036854775809` the integer
+  `-9223372036854775808`.
+- `NaN`, `Infinity`, `-Infinity` and a number beyond the double range, such as
+  `1e400` or an integer of 400 digits, raise `ValueError`, as they did with
+  orjson. Without orjson they were read as the doubles `NaN`, `INF` and
+  `-INF`.
+- Text that is not valid JSON, or not UTF-8 unless the caller gives another
+  encoding, raises the `json` module's errors, such as `json.JSONDecodeError`
+  or `UnicodeDecodeError`, also when orjson is installed.
+
 ## Literals always have a datatype
 
 Every RDF 1.1 literal has a datatype ([RDF 1.1 Concepts and Abstract Syntax,
