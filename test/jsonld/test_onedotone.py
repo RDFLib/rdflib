@@ -62,8 +62,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/di10-in",
     "toRdf/di11-in",
     "toRdf/di12-in",
-    # TODO: empty list inside a list is represented wrong?
-    "toRdf/e004-in",
     # Same problem as 0002-in
     "toRdf/e061-in",
     # Trying to use BNode as predicate, RDFLIB doesn't support
@@ -109,7 +107,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/li09-in",
     "toRdf/li10-in",
     "toRdf/li11-in",
-    "toRdf/li14-in",
     # Bad URI?
     "toRdf/li12-in",
     # cannot use property-index to add property to graph object?
