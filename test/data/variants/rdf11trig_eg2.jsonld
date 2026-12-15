@@ -1,16 +1,12 @@
 {
   "@graph": [
     {
-      "@graph": [
-        {
-          "@id": "http://example.org/bob",
-          "http://purl.org/dc/terms/publisher": "Bob"
-        },
-        {
-          "@id": "http://example.org/alice",
-          "http://purl.org/dc/terms/publisher": "Alice"
-        }
-      ]
+      "@id": "http://example.org/bob",
+      "http://purl.org/dc/terms/publisher": "Bob"
+    },
+    {
+      "@id": "http://example.org/alice",
+      "http://purl.org/dc/terms/publisher": "Alice"
     },
     {
       "@graph": [
