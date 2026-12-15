@@ -206,6 +206,31 @@ operations such as `MOVE`, including failure after writing the destination.
 Suppressing an error with `SILENT` cannot undo a partial write. Document
 transaction guarantees for a whole request separately from each operation.
 
+### Atomic value replacement
+
+Treat [`Graph.set()`](20261207-graph-interface.md#replace-values-atomically)
+as one operation on an exact graph, subject and predicate. The default
+Memory implementation must support it. Other plugins can opt in for
+the graph keys and RDF terms they can handle exactly. Support for
+whole-graph replacement and general transactions is assessed separately.
+
+Use a native operation, stage the change and publish it atomically, or
+run it in a private transaction. Inside a caller's transaction, use an
+operation that can fail independently, such as a savepoint covering
+the deletion and insertion. Never commit or roll back the caller's
+other edits. A legacy adapter with only independent `remove` and `add`
+calls must decline before either call. Restoring a saved copy after
+failure can itself fail and exposes intermediate states.
+
+For an exact, writable target, one SPARQL `DELETE/INSERT WHERE`
+operation can implement replacement. An optional old-value match allows
+insertion when no old value exists. Verify the endpoint's guarantees
+and the identity of every supplied term. A fresh blank node in an
+insert template cannot identify a supplied existing node. Decline
+unsupported cases before sending an update. See
+[SPARQL 1.2 Update §4.1.2](https://www.w3.org/TR/sparql12-update/)
+for the atomicity of an individual operation.
+
 ### Compatibility and persistence
 
 The legacy adapter translates keys into the context objects expected by
@@ -297,3 +322,10 @@ exported and reloaded. Version each backend's on-disk format independently.
    sees an uncertain outcome, only one write was attempted and the graph
    contains one complete version. Test a read-only backend and a service whose
    configured default is a union. Unsupported scopes must be observable.
+5. For value replacement, inject failure after deleting multiple old
+   values but before inserting the new one. Check independent readers
+   during the operation and after failure. Repeat inside a transaction,
+   catch the error and commit an earlier unrelated edit. Verify the old
+   values and the earlier edit survive. Test a successful replacement
+   followed by outer rollback, an unsupported target with zero writes and
+   a lost reply with no replay.

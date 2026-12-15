@@ -48,10 +48,8 @@ assert alice in ds.default_graph
   for `+=`. Retain the v7 `addN` quad filter as a [deprecated adapter](20261207-v8-migration.md#bulk-addition)
   in v8 and remove it in v9. Callers with mixed input must explicitly
   select their triples or send quads to a Dataset.
-- Validate a complete `set((s, p, o))` before removing old values. Reject
-  an invalid replacement without mutation, including under optimised
-  Python. Document separately whether a backend failure can interrupt
-  a multi-step write. Streaming batches may retain a successful prefix.
+- Streaming batches may retain a successful prefix. For replacement of
+  one subject's values for a predicate, use [`set()`](#replace-values-atomically).
 - Send dedicated dataset syntaxes such as N-Quads and TriG to Dataset
   for parsing. For formats such as JSON-LD that can express either shape,
   restrict the parser to a graph sink and reject named graph output.
@@ -69,6 +67,39 @@ assert alice in ds.default_graph
   [transaction view](20261215-store-lifecycle-and-transactions.md#pass-a-graph-from-the-transaction)
   to include its edits. A borrowed graph cannot finish the transaction
   or close the shared session on the new interface.
+
+### Replace values atomically
+
+`g.set((s, p, o))` replaces **all** objects of `(s, p)` in this graph
+with exactly `o` and returns `g`. If there were no values, it inserts
+the triple. If `o` was already one of several values, only `o` remains.
+Other predicates, subjects and graphs are unaffected.
+
+```python
+from rdflib import Graph, Literal, Namespace
+
+ex = Namespace("https://example.org/")
+g = Graph()
+g.add((ex.alice, ex.name, Literal("Alice")))
+g.add((ex.alice, ex.name, Literal("Ally")))
+g.set((ex.alice, ex.name, Literal("Alice Smith")))
+assert set(g.objects(ex.alice, ex.name)) == {Literal("Alice Smith")}
+```
+
+Validate the complete triple before writing, including under optimised
+Python. A confirmed failure preserves every previous value. Readers
+must never see an intermediate deletion or a mixture of old and new
+values from the replacement. If the [Store](20261206-store-interface.md#atomic-value-replacement)
+cannot guarantee this for the selected graph and terms, raise an
+unsupported-operation error before mutation. If a remote write may
+have succeeded, report the uncertainty separately and do not retry.
+
+The same guarantee applies inside a [transaction](20261215-store-lifecycle-and-transactions.md).
+A caller who catches a confirmed replacement failure can continue with
+the previous values and earlier edits intact. If the backend can only abort
+the entire transaction, decline the replacement before writing. Success
+remains subject to the caller's eventual commit or rollback. A standalone
+`set()` does not require the application to open a transaction.
 
 ### Graph set operators
 
@@ -236,6 +267,13 @@ strict lookup sees only local matches and that the exception cannot
 mention the sibling object or trigger another store scan. Exercise a store
 that supplies no context iterator and a lookup iterator that fails on a
 third pull. Both must report `MultipleMatchesError` on the second match.
+
+Run the replacement example on the default Memory store and a named
+graph. Cover absent values, an existing target among several values,
+false-valued literals and the same triple in a sibling. Verify that
+`set()` returns the receiving graph. Repeat invalid inputs with
+`python -O` and verify that the Store receives no writes. Exercise the
+[Store failure checks](20261206-store-interface.md#acceptance-checks).
 
 Run the set operator example and repeat with a named graph. Check both
 the result and the original through a second handle. Editing a binary

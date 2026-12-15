@@ -124,7 +124,10 @@ For an explicit non-nil head with neither structural predicate, permit
 `append(item)` to initialize the first cell after validating the item and
 terminator. An invalid index, malformed list or failed input iterator leaves the
 graph unchanged. Skip writes for unchanged values. Backend failures
-have the same transaction limits as construction.
+have the same transaction limits as construction. When an edit uses
+[`Graph.set()`](20261207-graph-interface.md#replace-values-atomically)
+to change one link, its atomicity covers only that replacement.
+Check required Store capabilities before starting the edit.
 
 - Appending links the last cell to fresh cells. Both reading properties
   still point to the original head. Lists sharing the last cell also

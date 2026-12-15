@@ -135,7 +135,8 @@ a managed block. Use separate sessions for concurrent transactions.
 - Route every operation through the bound Store, including counts,
   enumeration, bulk edits, parsers, native SPARQL and local evaluation.
   Decline any operation that would bypass the transaction. Preserve the
-  [atomicity of individual operations](20261206-store-interface.md)
+  guarantees of atomic operations such as
+  [`Graph.set()`](20261206-store-interface.md#atomic-value-replacement)
   even if the caller catches their errors and continues. An implementation
   may need a savepoint or staging to protect earlier edits.
 - Keep automatic and imported prefix bindings local to the transaction

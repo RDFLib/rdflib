@@ -179,8 +179,9 @@ Require an IRI predicate for writes. Reject paths, wildcard predicates,
 and missing or invalid replacement objects before any write. For removal
 only, retain `remove(p, None)` as the existing spelling of `remove(p)`.
 Use explicit graph patterns for broader deletion. Validate the entire
-replacement before calling Graph. Backend failure guarantees remain
-those of the selected Graph and Store.
+replacement before calling Graph. Delegate `r.set(p, o)` and item
+assignment to the selected graph's [atomic replacement](20261207-graph-interface.md#replace-values-atomically).
+Keep the `None` return from `r.set()` and propagate the graph's errors.
 
 Compare and hash by graph handle equality and RDF subject identity.
 Apply the [Graph equality rule](20261207-graph-interface.md#distinguish-a-handle-from-its-contents)
@@ -214,7 +215,9 @@ Keep legacy QName formatting separate from [prefixed names](20261207-namespaces.
 Test the example through two handles for the same graph and two
 independent stores with identical names. Verify subclass propagation,
 wrapped predicate round trips, inverse and duplicate paths, and invalid
-replacements under optimized Python.
+replacements under optimized Python. Inject a confirmed failure during
+`r.set(p, o)` and item assignment. Both must preserve all prior objects
+in the selected graph and leave sibling graphs untouched.
 
 On a miss with either setting of `any`, check the default `None`, identity
 of a literal fallback and subclass-aware wrapping of raw IRI and blank
