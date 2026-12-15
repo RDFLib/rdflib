@@ -385,8 +385,7 @@ class Parser:
             else:
                 context = Context(base=context.doc_base, version=context.version)
 
-        # type error: Incompatible types in assignment (expression has type "Optional[Context]", variable has type "Context")
-        context = context.get_context_for_type(node)  # type: ignore[assignment]
+        context = context.get_context_for_type(node)
 
         id_context = context
         id_val = context.get_id(node)
