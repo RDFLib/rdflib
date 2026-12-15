@@ -103,8 +103,6 @@ known_bugs: tuple[str, ...] = (
     # Investigate property issues:
     "toRdf/pr38-in",
     "toRdf/pr39-in",
-    # Property scope with @propagate not working
-    "toRdf/so06-in",
     # Expand string as value gives wrong number representation
     "toRdf/tn02-in",
     # TODO: Rdflib should silently reject bad predicate URIs

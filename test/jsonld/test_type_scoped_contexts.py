@@ -499,3 +499,316 @@ def test_a_set_object_inside_reverts() -> None:
             Literal("a", lang=lang),
             URIRef(base + "r"),
         }
+
+
+@pytest.mark.parametrize(
+    ("extra_context", "body", "expected"),
+    [
+        pytest.param(
+            {"kind": "@type"},
+            {"kind": "A", "@type": "B"},
+            {
+                (OTHER.a, Literal("1", lang="fr")),
+                (OTHER.b, Literal("2", lang="fr")),
+            },
+            id="at-type-before-alias-key-order",
+        ),
+        pytest.param(
+            {"kind": "@type"},
+            {"kind": "B", "@type": "A"},
+            {
+                (OTHER.a, Literal("1", lang="de")),
+                (OTHER.b, Literal("2", lang="de")),
+            },
+            id="alias-after-at-type-key-order",
+        ),
+        pytest.param(
+            {"a_type": "@type", "z_type": "@type"},
+            {"z_type": "A", "a_type": "B"},
+            {
+                (OTHER.a, Literal("1", lang="fr")),
+                (OTHER.b, Literal("2", lang="fr")),
+            },
+            id="two-aliases-key-order",
+        ),
+        pytest.param(
+            {"kind": "@type"},
+            {"kind": None, "@type": "B"},
+            {
+                (EX.a, Literal("1", lang="de")),
+                (OTHER.b, Literal("2", lang="de")),
+            },
+            id="null-alias-does-not-hide-at-type",
+        ),
+    ],
+)
+def test_type_scoped_contexts_from_multiple_type_keys(
+    extra_context: dict[str, Any],
+    body: dict[str, Any],
+    expected: set[tuple[Node, Node]],
+) -> None:
+    context = {
+        "@vocab": str(EX),
+        "@language": "en",
+        "A": {"@id": str(EX.A), "@context": {"@language": "fr", "a": str(OTHER.a)}},
+        "B": {"@id": str(EX.B), "@context": {"@language": "de", "b": str(OTHER.b)}},
+        **extra_context,
+    }
+    doc = {
+        "@context": context,
+        "@id": str(EX.s),
+        **body,
+        "a": "1",
+        "b": "2",
+        "knows": {"@id": str(EX.o), "a": "3"},
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    assert {
+        (p, o) for p, o in g.predicate_objects(EX.s) if p not in (RDF.type, EX.knows)
+    } == expected
+    assert set(g.predicate_objects(EX.o)) == {(EX.a, Literal("3", lang="en"))}
+
+
+def test_list_object_alias_redefined_in_type_scope() -> None:
+    context = {
+        "@vocab": str(EX),
+        "items": "@list",
+        "T": {
+            "@id": str(EX.T),
+            "@context": {"items": str(OTHER.items), "@language": "de"},
+        },
+    }
+    doc = {
+        "@context": context,
+        "@id": str(EX.s),
+        "@type": "T",
+        "p": {"items": ["a", "b"]},
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    head = g.value(EX.s, EX.p)
+    assert head is not None
+    assert list(g.items(head)) == [Literal("a"), Literal("b")]
+    assert URIRef("@list") not in set(g.predicates())
+
+
+def test_list_object_alias_introduced_in_type_scope_reverts() -> None:
+    context = {
+        "@vocab": str(EX),
+        "items": str(EX.items),
+        "im": {"@container": "@index"},
+        "T": {"@id": str(EX.T), "@context": {"items": "@list"}},
+    }
+    doc = {
+        "@context": context,
+        "@id": str(EX.s),
+        "@type": "T",
+        "p": {"items": ["a"]},
+        "im": {"k": {"items": ["b"]}},
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    node = g.value(EX.s, EX.p)
+    assert node is not None
+    assert set(g.predicate_objects(node)) == {(EX.items, Literal("a"))}
+
+    head = g.value(EX.s, EX.im)
+    assert head is not None
+    assert list(g.items(head)) == [Literal("b")]
+
+
+@pytest.mark.parametrize(
+    ("type_alias", "value_obj", "expected"),
+    [
+        pytest.param("@id", {"k": str(EX.o)}, EX.o, id="id-reference"),
+        pytest.param(
+            "@value",
+            {"k": "hello", "@language": "fr"},
+            Literal("hello", lang="fr"),
+            id="value-object",
+        ),
+    ],
+)
+@pytest.mark.parametrize("outer_keyword", ["@list", "@set"])
+def test_type_scoped_id_or_value_alias_is_not_reverted_to_outer_keyword(
+    outer_keyword: str,
+    type_alias: str,
+    value_obj: dict[str, Any],
+    expected: Node,
+) -> None:
+    context = {
+        "@vocab": str(EX),
+        "k": outer_keyword,
+        "T": {"@id": str(EX.T), "@context": {"k": type_alias}},
+    }
+    doc = {"@context": context, "@id": str(EX.s), "@type": "T", "p": value_obj}
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    assert set(g.objects(EX.s, EX.p)) == {expected}
+
+
+def test_property_scoped_id_alias_reverts_type_scoped_base() -> None:
+    context = {
+        "@vocab": str(EX),
+        "T": {"@id": str(EX.T), "@context": {"@base": str(OTHER)}},
+        "p": {"@id": str(EX.p), "@context": {"i": "@id"}},
+    }
+    doc = {
+        "@context": context,
+        "@id": str(EX.s),
+        "@type": "T",
+        "p": {"i": "rel"},
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld", base=str(EX))
+
+    assert set(g.objects(EX.s, EX.p)) == {EX.rel}
+
+
+def test_set_object_alias_uses_reverted_context() -> None:
+    outer_set = {
+        "@vocab": str(EX),
+        "bag": "@set",
+        "T": {
+            "@id": str(EX.T),
+            "@context": {"bag": str(OTHER.bag), "@language": "de"},
+        },
+    }
+    doc1 = {
+        "@context": outer_set,
+        "@id": str(EX.s),
+        "@type": "T",
+        "p": {"bag": ["a", "b"]},
+    }
+    g1 = Graph().parse(data=json.dumps(doc1), format="json-ld")
+    assert set(g1.objects(EX.s, EX.p)) == {Literal("a"), Literal("b")}
+
+    type_set = {
+        "@vocab": str(EX),
+        "bag": str(EX.bag),
+        "T": {"@id": str(EX.T), "@context": {"bag": "@set"}},
+    }
+    doc2 = {"@context": type_set, "@id": str(EX.s), "@type": "T", "p": {"bag": ["a"]}}
+    g2 = Graph().parse(data=json.dumps(doc2), format="json-ld")
+    node = g2.value(EX.s, EX.p)
+    assert node is not None
+    assert set(g2.predicate_objects(node)) == {(EX.bag, Literal("a"))}
+
+
+def test_reverted_value_object_aliases_produce_literals() -> None:
+    context = {
+        "@vocab": str(EX),
+        "v": "@value",
+        "l": "@language",
+        "t": "@type",
+        "j": "@json",
+        "dt": str(EX.dt),
+        "C": str(EX.C),
+        "T": {
+            "@id": str(EX.T),
+            "@context": {
+                "v": str(EX.v),
+                "l": str(EX.l),
+                "t": str(EX.t),
+                "j": str(EX.j),
+                "dt": str(OTHER.dt),
+            },
+        },
+    }
+    doc = {
+        "@context": context,
+        "@id": str(EX.s),
+        "@type": ["C", "T"],
+        "p": {"v": "hello"},
+        "p_lang": {"v": "bonjour", "l": "fr"},
+        "p_type": {"v": "42", "t": "dt"},
+        "p_json": {"v": {"a": 1}, "t": "j"},
+        "@graph": {"v": "ignored"},
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    assert set(g.objects(EX.s, EX.p)) == {Literal("hello")}
+    assert set(g.objects(EX.s, EX.p_lang)) == {Literal("bonjour", lang="fr")}
+    assert set(g.objects(EX.s, EX.p_type)) == {Literal("42", datatype=EX.dt)}
+    assert set(g.objects(EX.s, EX.p_json)) == {Literal('{"a":1}', datatype=RDF.JSON)}
+    assert URIRef("@value") not in set(g.predicates())
+
+
+def test_property_scoped_value_alias_reverts_type_scoped_datatype() -> None:
+    context = {
+        "@vocab": str(EX),
+        "T": {"@id": str(EX.T), "@context": {"dt": str(OTHER.dt)}},
+        "p": {"@id": str(EX.p), "@context": {"v": "@value"}},
+    }
+    doc = {
+        "@context": context,
+        "@id": str(EX.s),
+        "@type": "T",
+        "p": [
+            {"v": "hello", "@type": "dt"},
+            {"@value": "world", "@type": "dt"},
+        ],
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    assert set(g.objects(EX.s, EX.p)) == {
+        Literal("hello", datatype=EX.dt),
+        Literal("world", datatype=OTHER.dt),
+    }
+
+
+def test_property_scoped_id_alias_in_list_container_reverts_type_scoped_base() -> None:
+    context = {
+        "@vocab": str(EX),
+        "T": {"@id": str(EX.T), "@context": {"@base": str(OTHER)}},
+        "seq": {
+            "@id": str(EX.seq),
+            "@container": "@list",
+            "@context": {"i": "@id"},
+        },
+    }
+    doc = {
+        "@context": context,
+        "@id": "urn:s",
+        "@type": "T",
+        "seq": [{"i": "rel"}, {"@id": "rel"}],
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld", base=str(EX))
+
+    head = g.value(URIRef("urn:s"), EX.seq)
+    assert head is not None
+    assert list(g.items(head)) == [EX.rel, OTHER.rel]
+
+
+def test_empty_type_scoped_context_sets_previous_context_for_later_propagating_type() -> (
+    None
+):
+    context = {
+        "@vocab": str(EX),
+        "@language": "en",
+        "A": {"@id": str(EX.A), "@context": {}},
+        "B": {
+            "@id": str(EX.B),
+            "@context": {"@propagate": True, "@language": "de"},
+        },
+    }
+    doc = {
+        "@context": context,
+        "@id": str(EX.s),
+        "@type": ["A", "B"],
+        "name": "parent",
+        "child": {"@id": str(EX.o), "name": "child"},
+    }
+
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+
+    assert set(g.objects(EX.s, EX.name)) == {Literal("parent", lang="de")}
+    assert set(g.objects(EX.o, EX.name)) == {Literal("child", lang="en")}

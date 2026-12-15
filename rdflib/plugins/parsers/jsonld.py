@@ -385,8 +385,10 @@ class Parser:
         context: Context,
         node: Any,
         topcontext: bool = False,
+        node_context: Context | None = None,
+        term: Term | None = None,
     ) -> Optional[Node]:
-        if not isinstance(node, dict) or context.get_value(node):
+        if not isinstance(node, dict):
             # type error: Return value expected
             return  # type: ignore[return-value]
 
@@ -394,12 +396,8 @@ class Parser:
         # that holds it, but a node reference, a map whose only entry is @id,
         # keeps them (Expansion Algorithm, section 5.1.2, step 7). The
         # document's own context is processed after this step (step 9).
-        if (
-            not topcontext
-            and not isinstance(node, _KeepScoped)
-            and not (len(node) == 1 and next(iter(node)) in context.get_keys(ID))
-        ):
-            context = context.reverted()
+        if not topcontext:
+            context = self._map_context(context, node_context, term, node)
 
         if CONTEXT in node and not topcontext:
             local_context = node[CONTEXT]
@@ -407,6 +405,10 @@ class Parser:
                 context = context.subcontext(local_context)
             else:
                 context = Context(base=context.doc_base, version=context.version)
+
+        if any(k in node for k in context.get_keys(VALUE)):
+            # type error: Return value expected
+            return  # type: ignore[return-value]
 
         # The values of @type are read in the context before the contexts
         # they select (steps 10 and 13.4.4.4).
@@ -438,7 +440,15 @@ class Parser:
             return None
 
         self._add_node_properties(
-            dataset, graph, context, subj, node, nested_contexts, no_id=id_val is None
+            dataset,
+            graph,
+            context,
+            type_context,
+            reverse_context,
+            subj,
+            node,
+            nested_contexts,
+            no_id=id_val is None,
         )
         return subj
 
@@ -447,6 +457,8 @@ class Parser:
         dataset: Graph,
         graph: Graph,
         context: Context,
+        type_context: Context,
+        reverse_context: Context,
         subj: Node,
         node: dict[str, Any],
         nested_contexts: dict[tuple[Context, str], Context],
@@ -471,7 +483,14 @@ class Parser:
                     )
             elif key in context.get_keys(TYPE):
                 self._key_to_graph(
-                    dataset, graph, type_context, subj, TYPE, obj, no_id=no_id
+                    dataset,
+                    graph,
+                    type_context,
+                    subj,
+                    TYPE,
+                    obj,
+                    nested_contexts,
+                    no_id=no_id,
                 )
             else:
                 self._key_to_graph(
@@ -483,6 +502,7 @@ class Parser:
                     obj,
                     nested_contexts,
                     no_id=no_id,
+                    type_context=type_context,
                 )
 
     def _get_nested_id(
@@ -521,6 +541,7 @@ class Parser:
         nested_contexts: dict[tuple[Context, str], Context],
         reverse: bool = False,
         no_id: bool = False,
+        type_context: Context | None = None,
     ) -> None:
         if isinstance(obj, list):
             obj_nodes = obj
@@ -580,38 +601,54 @@ class Parser:
             subcontext = nested_contexts.get((context, key))
             if subcontext is None:
                 subcontext = context.get_context_for_term(term)
+            nest_type_context = (
+                type_context
+                if subcontext is context and type_context is not None
+                else subcontext
+            )
+            nest_reverse_context = subcontext.reverted()
             objs = obj if isinstance(obj, list) else [obj]
             for obj in objs:
                 if not isinstance(obj, dict):
                     continue
                 self._add_node_properties(
-                    dataset, graph, subcontext, subj, obj, nested_contexts, no_id
+                    dataset,
+                    graph,
+                    subcontext,
+                    nest_type_context,
+                    nest_reverse_context,
+                    subj,
+                    obj,
+                    nested_contexts,
+                    no_id,
                 )
             return
 
         pred_uri = term.id if term else context.expand(key)
 
+        node_context = context
         context = context.get_context_for_term(term)
 
         # Flatten deep nested lists, with the context of each value.
-        def flatten(n: Iterable[Any], ctx: Context) -> list[tuple[Any, Context]]:
+        def flatten(
+            n: Iterable[Any], ctx: Context, node_ctx: Context
+        ) -> list[tuple[Any, Context, Context]]:
             flattened = []
             for obj in n:
-                obj_ctx = ctx
+                obj_ctx, obj_node_ctx = ctx, node_ctx
                 if isinstance(obj, dict):
-                    objs = ctx.get_set(obj)
+                    map_ctx = self._map_context(ctx, node_ctx, term, obj)
+                    objs = map_ctx.get_set(obj)
                     if objs is not None:
-                        # A set object is a map, so it reverts (step 7).
-                        if not isinstance(obj, _KeepScoped):
-                            obj_ctx = ctx.reverted()
+                        obj_ctx = obj_node_ctx = map_ctx
                         obj = objs
                 if isinstance(obj, list):
-                    flattened += flatten(obj, obj_ctx)
+                    flattened += flatten(obj, obj_ctx, obj_node_ctx)
                     continue
-                flattened.append((obj, obj_ctx))
+                flattened.append((obj, obj_ctx, obj_node_ctx))
             return flattened
 
-        obj_values = flatten(obj_nodes, context)
+        obj_values = flatten(obj_nodes, context, node_context)
 
         if not pred_uri:
             return
@@ -628,8 +665,15 @@ class Parser:
         else:
             pred = URIRef(pred_uri)
 
-        for obj_node, obj_context in obj_values:
-            obj = self._to_object(dataset, graph, obj_context, term, obj_node)
+        for obj_node, obj_context, obj_node_context in obj_values:
+            obj = self._to_object(
+                dataset,
+                graph,
+                obj_context,
+                term,
+                obj_node,
+                node_context=obj_node_context,
+            )
             if obj is None:
                 continue
             if reverse:
@@ -764,7 +808,10 @@ class Parser:
         term: Term | None,
         node: Any,
         inlist: bool = False,
+        node_context: Context | None = None,
     ) -> Optional[Node]:
+        # context has the scoped context of term applied; node_context is the
+        # context of the node that holds term.
         if isinstance(node, tuple):
             value, lang = node
             if value is None:
@@ -775,15 +822,29 @@ class Parser:
                 return  # type: ignore[return-value]
             return Literal(value, lang=lang)
 
+        value_context = context
         if isinstance(node, dict):
-            node_list = context.get_list(node)
+            value_context = self._map_context(context, node_context, term, node)
+            node_list = value_context.get_list(node)
             if node_list is not None:
                 if inlist and not self.allow_lists_of_lists:
                     # type error: Return value expected
                     return  # type: ignore[return-value]
-                if not isinstance(node, _KeepScoped):
-                    context = context.reverted()
-                listref = self._add_list(dataset, graph, context, term, node_list)
+                item_node_context = (
+                    node_context
+                    if isinstance(node, _KeepScoped)
+                    and term is not None
+                    and LIST in term.container
+                    else value_context
+                )
+                listref = self._add_list(
+                    dataset,
+                    graph,
+                    value_context,
+                    term,
+                    node_list,
+                    node_context=item_node_context,
+                )
                 if listref:
                     return listref
 
@@ -817,16 +878,16 @@ class Parser:
                     lang = context.language
                 return Literal(node, lang=lang)
 
-        lang = context.get_language(node)
-        datatype = not lang and context.get_type(node) or None
-        value = context.get_value(node)
+        lang = value_context.get_language(node)
+        datatype = not lang and value_context.get_type(node) or None
+        value = value_context.get_value(node)
         # type error: Unsupported operand types for in ("Optional[Any]" and "Generator[str, None, None]")
-        if datatype in context.get_keys(JSON):  # type: ignore[operator]
+        if datatype in value_context.get_keys(JSON):  # type: ignore[operator]
             node = self._to_typed_json_value(value)
-            datatype = context.get_type(node)
-            value = context.get_value(node)
+            datatype = value_context.get_type(node)
+            value = value_context.get_value(node)
 
-        if lang or context.get_key(VALUE) in node or VALUE in node:
+        if lang or any(k in node for k in value_context.get_keys(VALUE)):
             if value is None:
                 return None
             if lang:
@@ -835,13 +896,36 @@ class Parser:
                     return  # type: ignore[return-value]
                 return Literal(value, lang=lang)
             elif datatype:
-                return _typed_literal(value, context.expand(datatype))
+                return _typed_literal(value, value_context.expand(datatype))
             elif isinstance(value, (int, float)) and not isinstance(value, bool):
                 return _number_literal(value)
             else:
                 return Literal(value)
         else:
-            return self._add_to_graph(dataset, graph, context, node)
+            return self._add_to_graph(
+                dataset, graph, context, node, node_context=node_context, term=term
+            )
+
+    @staticmethod
+    def _map_context(
+        context: Context,
+        node_context: Context | None,
+        term: Term | None,
+        node: dict[str, Any],
+    ) -> Context:
+        check_ctx = node_context if node_context is not None else context
+        if (
+            isinstance(node, _KeepScoped)
+            or any(k in node for k in check_ctx.get_keys(VALUE))
+            or (len(node) == 1 and next(iter(node)) in check_ctx.get_keys(ID))
+        ):
+            return context
+        if node_context is None:
+            return context.reverted()
+        reverted = node_context.reverted()
+        if reverted is node_context:
+            return context
+        return reverted.get_context_for_term(term)
 
     def _to_rdf_id(self, context: Context, id_val: str) -> IdentifiedNode | None:
         bid = self._get_bnodeid(id_val)
@@ -881,6 +965,7 @@ class Parser:
         context: Context,
         term: Term | None,
         node_list: Any,
+        node_context: Context | None = None,
     ) -> IdentifiedNode:
         if not isinstance(node_list, list):
             node_list = [node_list]
@@ -891,12 +976,21 @@ class Parser:
 
         rest: Union[URIRef, BNode, None]
         subj, rest = first_subj, None
+        item_node_context = context if node_context is None else node_context
 
         for node in node_list:
             if node is None:
                 continue
 
-            obj = self._to_object(dataset, graph, context, term, node, inlist=True)
+            obj = self._to_object(
+                dataset,
+                graph,
+                context,
+                term,
+                node,
+                inlist=True,
+                node_context=item_node_context,
+            )
 
             if obj is None:
                 continue
