@@ -99,6 +99,7 @@ _ExpandedTermDict = TypedDict(
         "@container": _ContainerType,
         "@language": str | None,
         "@reverse": str,
+        "@context": Any,
     },
     total=False,
 )
@@ -330,16 +331,15 @@ class Context:
             protected,
         )
 
+        # A redefined term no longer stands for its old IRI.
+        old = self.terms.get(name)
+        if old is not None:
+            old_key = _lookup_key(old)
+            if self._lookup.get(old_key) is old:
+                del self._lookup[old_key]
+
         self.terms[name] = term
-
-        container_key: Defined | str
-        for container_key in (LIST, LANG, SET):  # , INDEX, ID, GRAPH):
-            if container_key in container_set:
-                break
-        else:
-            container_key = UNDEF
-
-        self._lookup[(idref, coercion or language, container_key, reverse)] = term
+        self._lookup[_lookup_key(term)] = term
 
         if term.prefix is True:
             self._prefixes[idref] = name
@@ -612,9 +612,10 @@ class Context:
             if not isinstance(imported, dict):
                 raise INVALID_CONTEXT_ENTRY
 
-            imported = imported[CONTEXT]
-            imported.update(source)
-            source = imported
+            # A copy: the fetched context is cached and shared, and the
+            # source's entries replace the imported ones (Context Processing
+            # Algorithm, step 5.6.8).
+            source = {**imported[CONTEXT], **source}
 
         self.version = source.get(VERSION, self.version)
         # @base goes first, since a relative @vocab can depend on it.
@@ -781,6 +782,8 @@ class Context:
             tdict["@container"] = list(term.container)
         if term.language != UNDEF:
             tdict["@language"] = term.language
+        if term.context is not UNDEF:
+            tdict["@context"] = term.context
         # @reverse cannot be null (§9.15.1), so a null id is always written as @id
         if term.reverse and term.id is not None:
             tdict["@reverse"] = term.id
@@ -803,9 +806,23 @@ class Context:
         r.update({term.name: self._term_dict(term) for term in self._lookup.values()})
         if self.base:
             r[BASE] = self.base
+        if self.vocab is not None:
+            r[VOCAB] = self.vocab
         if self.language:
             r[LANG] = self.language
         return r
+
+
+def _lookup_key(term: Term) -> tuple[str, Any, Defined | str, bool]:
+    """Return the key of `term` in `Context._lookup`, which `find_term` uses."""
+    container_key: Defined | str
+    for container_key in (LIST, LANG, SET):  # , INDEX, ID, GRAPH):
+        if container_key in term.container:
+            break
+    else:
+        container_key = UNDEF
+    # type error: Incompatible return value type (got "tuple[str | None, ...]")
+    return (term.id, term.type or term.language, container_key, term.reverse)  # type: ignore[return-value]
 
 
 class Term(NamedTuple):
