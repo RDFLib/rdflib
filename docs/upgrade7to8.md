@@ -172,6 +172,18 @@ RDF 1.1, pass.
 `rdflib.paths.evalPath` is removed. Use `rdflib.paths.eval_path`, which takes the
 same arguments.
 
+## JSON-LD error codes
+
+The JSON-LD error codes in `rdflib.plugins.shared.jsonld.errors`, such as
+`INVALID_CONTEXT_ENTRY`, are now subclasses of `JSONLDException` instead of
+shared instances of it, so each error raises a new exception. A caught
+exception is therefore never the same object as the code: replace
+`e is errors.INVALID_CONTEXT_ENTRY` or `e == errors.INVALID_CONTEXT_ENTRY` with
+`isinstance(e, errors.INVALID_CONTEXT_ENTRY)`, or catch the code with
+`except errors.INVALID_CONTEXT_ENTRY`. The message is the error code, as
+before, and the `code` attribute also holds it, so
+`str(errors.INVALID_CONTEXT_ENTRY)` becomes `errors.INVALID_CONTEXT_ENTRY.code`.
+
 ## Turtle serialization
 
 `format="turtle"`, and its aliases `ttl` and `text/turtle`, now select the
