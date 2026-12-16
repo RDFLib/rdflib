@@ -16,7 +16,7 @@ import re
 import uuid
 import warnings
 from collections.abc import Callable
-from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, localcontext
 from functools import reduce
 from typing import Any, NoReturn, Union, overload
 from urllib.parse import quote
@@ -199,14 +199,15 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
     http://www.w3.org/TR/sparql11-query/#func-round
     """
 
-    # This used to be just math.bound
-    # but in py3k bound was changed to
-    # "round-to-even" behaviour
-    # this is an ugly work-around
     l_ = expr.arg
     v = numeric(l_)
-    v = int(Decimal(v).quantize(1, ROUND_HALF_UP if v > 0 else ROUND_HALF_DOWN))
-    return Literal(v, datatype=l_.datatype)
+    value = Decimal(v)
+    rounding = ROUND_HALF_UP if v > 0 else ROUND_HALF_DOWN
+    with localcontext() as context:
+        # Allow all integer digits plus a possible carry when rounding up.
+        context.prec = max(context.prec, value.adjusted() + 2)
+        result = int(value.quantize(1, rounding))
+    return Literal(result, datatype=l_.datatype)
 
 
 def Builtin_REGEX(expr: Expr, ctx) -> Literal:

@@ -106,6 +106,10 @@ EG = Namespace("https://example.com/")
         (r"abs(-1.5)", Literal("1.5", datatype=XSD.decimal)),
         (r"round(2.4999)", Literal("2", datatype=XSD.decimal)),
         (r"round(2.5)", Literal("3", datatype=XSD.decimal)),
+        (
+            r"round(9999999999999999999999999999.5)",
+            Literal("10000000000000000000000000000", datatype=XSD.decimal),
+        ),
         (r"round(-2.5)", Literal("-2", datatype=XSD.decimal)),
         (r"round(0.1)", Literal("0", datatype=XSD.decimal)),
         (r"round(-0.1)", Literal("0", datatype=XSD.decimal)),
