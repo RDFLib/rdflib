@@ -25,6 +25,22 @@ except ImportError:
 
 __all__ = ["HextuplesSerializer"]
 
+if _HAS_ORJSON:
+    # Built once so concurrent serializers share the same objects; the fallback
+    # path matches them by identity.
+    _STR_LOCAL_ID: Any = orjson.Fragment(b'"localId"')
+    _STR_GLOBAL_ID: Any = orjson.Fragment(b'"globalId"')
+    _EMPTY: Any = orjson.Fragment(b'""')
+    _LANG_STR: Any = orjson.Fragment(b'"' + RDF.langString.encode("utf-8") + b'"')
+    _XSD_STRING: Any = orjson.Fragment(b'"' + XSD.string.encode("utf-8") + b'"')
+    _FRAGMENT_PLAIN: list[tuple[Any, str]] = [
+        (_STR_LOCAL_ID, "localId"),
+        (_STR_GLOBAL_ID, "globalId"),
+        (_EMPTY, ""),
+        (_LANG_STR, str(RDF.langString)),
+        (_XSD_STRING, str(XSD.string)),
+    ]
+
 
 class HextuplesSerializer(Serializer):
     """
@@ -36,24 +52,12 @@ class HextuplesSerializer(Serializer):
 
     def __new__(cls, store: Graph | Dataset | ConjunctiveGraph):
         if _HAS_ORJSON:
-            str_local_id = orjson.Fragment(b'"localId"')
-            str_global_id = orjson.Fragment(b'"globalId"')
-            empty = orjson.Fragment(b'""')
-            lang_str = orjson.Fragment(b'"' + RDF.langString.encode("utf-8") + b'"')
-            xsd_string = orjson.Fragment(b'"' + XSD.string.encode("utf-8") + b'"')
-
-            cls.str_local_id: str | Any = str_local_id
-            cls.str_global_id: str | Any = str_global_id
-            cls.empty: str | Any = empty
-            cls.lang_str: str | Any = lang_str
-            cls.xsd_string: str | Any = xsd_string
-            cls.orjson_fragment_plain: list[tuple[Any, str]] = [
-                (str_local_id, "localId"),
-                (str_global_id, "globalId"),
-                (empty, ""),
-                (lang_str, str(RDF.langString)),
-                (xsd_string, str(XSD.string)),
-            ]
+            cls.str_local_id: str | Any = _STR_LOCAL_ID
+            cls.str_global_id: str | Any = _STR_GLOBAL_ID
+            cls.empty: str | Any = _EMPTY
+            cls.lang_str: str | Any = _LANG_STR
+            cls.xsd_string: str | Any = _XSD_STRING
+            cls.orjson_fragment_plain: list[tuple[Any, str]] = _FRAGMENT_PLAIN
         else:
             cls.str_local_id = "localId"
             cls.str_global_id = "globalId"
@@ -192,7 +196,7 @@ class HextuplesSerializer(Serializer):
                                 item = text
                                 break
                         if item is context_str:
-                            item = '"' + context_str_plain + '"'
+                            item = context_str_plain
                         elif isinstance(item, bytes):
                             item = item.decode()
                         plain.append(item)
