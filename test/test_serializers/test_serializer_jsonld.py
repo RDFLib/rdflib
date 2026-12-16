@@ -82,3 +82,6 @@ def test_serialize_lone_surrogate() -> None:
     data = graph.serialize(format="json-ld")
     assert "\\ud800" in data.lower()
     assert '"@value": "?"' not in data
+    # Decoding must give back the original code point, not a double-escaped copy.
+    obj = json.loads(data)
+    assert obj[0][f"{EGDO.predicate}"][0]["@value"] == "\ud800"
