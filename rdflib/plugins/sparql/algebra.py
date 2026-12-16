@@ -790,15 +790,32 @@ def simplify(n: Any) -> CompValue | None:  # type: ignore[return]
 def analyse(n: Any, children: Any) -> bool:
     """
     Some things can be lazily joined.
-    This propegates whether they can up the tree
-    and sets lazy flags for all joins
+    This propagates whether a subtree can safely receive pre-bound variables
+    from an outer lazy join and sets lazy flags for all joins.
     """
 
     if isinstance(n, CompValue):
         if n.name == "Join":
-            n["lazy"] = all(children)
-            return False
-        elif n.name in ("Slice", "Distinct"):
+            keys = [k for k, v in n.items() if v is not None]
+            child_by_key = dict(zip(keys, children))
+            p1_lazy = child_by_key.get("p1", True)
+            p2_lazy = child_by_key.get("p2", True)
+            # evalLazyJoin evaluates p1 with the outer context and only pushes
+            # p1's bindings into p2, so this join can be lazy whenever p2 can
+            # safely accept pushed bindings. An outer join can push into this
+            # join only if both sides can accept pushed bindings.
+            n["lazy"] = p2_lazy
+            return p1_lazy and p2_lazy
+        elif n.name in (
+            "Slice",
+            "Distinct",
+            "Reduced",
+            "OrderBy",
+            "Project",
+            "Group",
+            "AggregateJoin",
+            "Minus",
+        ):
             return False
         else:
             return all(children)

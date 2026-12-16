@@ -1269,3 +1269,127 @@ def test_order_by_expression_erroring_for_every_solution(order_by: str) -> None:
     query = f"SELECT ?o WHERE {{ VALUES ?o {{ 1 2 }} }} ORDER BY {order_by}"
     rows = [row for row in Graph().query(query)]
     assert sorted(rows) == [(Literal(1),), (Literal(2),)]
+
+
+@pytest.mark.parametrize(
+    "query_str",
+    [
+        """
+        PREFIX ex: <http://example.org/>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?s ?label WHERE {
+            { ?s a ex:Wanted }
+            { ?s ex:colour ?colour }
+            { ?s rdfs:label ?label }
+        }
+        """,
+        """
+        PREFIX ex: <http://example.org/>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?s ?label WHERE {
+            ?s a ex:Wanted .
+            ?s ex:colour ?colour .
+            VALUES ?predicate { rdfs:label }
+            ?s ?predicate ?label .
+        }
+        """,
+    ],
+    ids=["three-group-patterns", "values-between-bgps"],
+)
+def test_nested_join_lazy_propagation(query_str: str) -> None:
+    """Nested joins over pushable patterns stay lazy and push bindings into the final BGP."""
+    query = translateQuery(parseQuery(query_str))
+
+    joins: list[CompValue] = []
+
+    def collect_joins(node: Any) -> None:
+        if isinstance(node, CompValue) and node.name == "Join":
+            joins.append(node)
+
+    rdflib.plugins.sparql.algebra.traverse(query.algebra, visitPost=collect_joins)
+    assert len(joins) == 2
+    assert all(join.lazy is True for join in joins)
+
+    g = Graph()
+    ex = Namespace("http://example.org/")
+    for i in range(50):
+        s = ex[f"item{i}"]
+        if i < 2:
+            g.add((s, RDF.type, ex.Wanted))
+        g.add((s, ex.colour, Literal(f"col{i % 3}")))
+        g.add((s, RDFS.label, Literal(f"label{i}")))
+
+    patterns_seen: list[tuple[Any, Any, Any]] = []
+    orig_triples = g.triples
+
+    def tracking_triples(triple: tuple[Any, Any, Any]):
+        patterns_seen.append(triple)
+        return orig_triples(triple)
+
+    g.triples = tracking_triples  # type: ignore[method-assign]
+    rows = sorted(g.query(query))
+    assert rows == [
+        (ex.item0, Literal("label0")),
+        (ex.item1, Literal("label1")),
+    ]
+    # Because the outer join is lazy, the final triple pattern receives ?s bound
+    # rather than scanning all triples or all rdfs:label triples in the graph.
+    assert (None, None, None) not in patterns_seen
+    assert (None, RDFS.label, None) not in patterns_seen
+
+
+def test_join_lazy_respects_non_pushable_rhs() -> None:
+    """Subqueries, aggregates, slices, and MINUS on the RHS must not be lazily joined."""
+    g = Graph()
+    ex = Namespace("http://example.org/")
+    g.add((ex.a, ex.p, Literal(1)))
+    g.add((ex.a, ex.q, Literal(10)))
+    g.add((ex.b, ex.p, Literal(2)))
+    g.add((ex.b, ex.q, Literal(20)))
+    g.add((ex.c, ex.p, Literal(3)))
+
+    # Subquery with COUNT sharing unprojected variable ?s: pushing outer ?s would
+    # evaluate COUNT(?s) as 1 per row instead of 3 across the graph.
+    count_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?cnt WHERE {
+        { ?s ex:p ?x }
+        { ?s ex:q ?y }
+        { SELECT (COUNT(?s) AS ?cnt) WHERE { ?s ex:p ?z } }
+    }
+    """
+    compiled_count = translateQuery(parseQuery(count_query))
+    outer_join = compiled_count.algebra.p.p
+    assert outer_join.name == "Join"
+    assert outer_join.lazy is False
+    assert sorted(g.query(compiled_count)) == [
+        (ex.a, Literal(3)),
+        (ex.b, Literal(3)),
+    ]
+
+    # Subquery with LIMIT on RHS must apply LIMIT globally, not per LHS row.
+    limit_rhs_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?y WHERE {
+        ?s ex:p ?x .
+        { SELECT ?s ?y WHERE { ?s ex:q ?y } ORDER BY ?s LIMIT 1 }
+    }
+    """
+    compiled_limit_rhs = translateQuery(parseQuery(limit_rhs_query))
+    assert compiled_limit_rhs.algebra.p.p.lazy is False
+    assert list(g.query(compiled_limit_rhs)) == [(ex.a, Literal(10))]
+
+    # Subquery with LIMIT on LHS can still lazily push its bounded results into a BGP RHS.
+    limit_lhs_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?y WHERE {
+        { SELECT ?s WHERE { ?s ex:p ?x } ORDER BY ?s LIMIT 2 }
+        ?s ex:q ?y .
+    }
+    """
+    compiled_limit_lhs = translateQuery(parseQuery(limit_lhs_query))
+    assert compiled_limit_lhs.algebra.p.p.lazy is True
+    assert sorted(g.query(compiled_limit_lhs)) == [
+        (ex.a, Literal(10)),
+        (ex.b, Literal(20)),
+    ]
