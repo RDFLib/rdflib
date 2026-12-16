@@ -221,6 +221,9 @@ def _xpath_regex(pattern: str, flags: Any) -> tuple[str, int]:
     except inside character class expressions. Python's re.VERBOSE is not used
     because it also treats ``#`` as the start of a comment.
     """
+    if isinstance(flags, SPARQLError):
+        # An argument that failed to evaluate is an error, not flag text.
+        raise flags
     flags = str(flags) if flags else ""
     if "x" in flags:
         kept = []
