@@ -1393,3 +1393,34 @@ def test_join_lazy_respects_non_pushable_rhs() -> None:
         (ex.a, Literal(10)),
         (ex.b, Literal(20)),
     ]
+
+    empty = Graph()
+
+    # Nested BIND with conflicting variable value must not be overwritten by LHS.
+    bind_conflict_query = "SELECT ?x WHERE { VALUES ?x { 1 } { VALUES ?y { 2 } VALUES ?z { 4 } BIND(3 AS ?x) } }"
+    compiled_bind = translateQuery(parseQuery(bind_conflict_query))
+    assert compiled_bind.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_bind)) == []
+
+    # Nested OPTIONAL with FILTER referencing inner variable must keep valid rows.
+    opt_filter_query = (
+        "SELECT ?x ?y ?z WHERE { VALUES ?x { 1 } "
+        "{ VALUES ?x { 1 } VALUES ?y { 2 } OPTIONAL { VALUES ?z { 3 } FILTER(?x = 1) } } }"
+    )
+    compiled_opt = translateQuery(parseQuery(opt_filter_query))
+    assert compiled_opt.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_opt)) == [(Literal(1), Literal(2), Literal(3))]
+
+    # Non-lazy join with plain subquery preserves duplicate rows (SPARQL multiset join).
+    subquery_dups_query = (
+        "SELECT ?x WHERE { VALUES ?x { 1 } { SELECT ?x WHERE { VALUES ?x { 1 1 } } } }"
+    )
+    compiled_dups = translateQuery(parseQuery(subquery_dups_query))
+    assert compiled_dups.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_dups)) == [(Literal(1),), (Literal(1),)]
+
+    # Direct nested MINUS on RHS must keep outer join non-lazy and preserve unmatched LHS rows.
+    minus_query = "SELECT ?x ?y WHERE { VALUES ?x { 1 } { VALUES ?y { 2 } MINUS { VALUES ?z { 3 } } } }"
+    compiled_minus = translateQuery(parseQuery(minus_query))
+    assert compiled_minus.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_minus)) == [(Literal(1), Literal(2))]

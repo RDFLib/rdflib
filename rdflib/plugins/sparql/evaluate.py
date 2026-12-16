@@ -161,7 +161,7 @@ def evalJoin(ctx: QueryContext, join: CompValue) -> Generator[FrozenDict, None, 
         return evalLazyJoin(ctx, join)
     else:
         a = evalPart(ctx, join.p1)
-        b = set(evalPart(ctx, join.p2))
+        b = list(evalPart(ctx, join.p2))
         return _join(a, b)
 
 

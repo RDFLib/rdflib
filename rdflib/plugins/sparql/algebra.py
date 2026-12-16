@@ -814,6 +814,8 @@ def analyse(n: Any, children: Any) -> bool:
             "Project",
             "Group",
             "AggregateJoin",
+            "Extend",
+            "LeftJoin",
             "Minus",
         ):
             return False
