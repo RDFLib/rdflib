@@ -363,3 +363,13 @@ def test_serialize_literal_with_lone_surrogate():
     result = g.serialize(format="pretty-xml")
     assert "\\uD800" in result
     assert ">?<" not in result
+
+
+def test_serialize_literal_with_lone_surrogate_in_cdata():
+    """A literal written inside a CDATA section must also have its surrogate escaped."""
+    g = Graph()
+    g.add(
+        (URIRef("http://example.org/subject"), RDFS.seeAlso, Literal("<b>\ud800</b>"))
+    )
+    result = g.serialize(format="pretty-xml")
+    assert "<![CDATA[<b>\\uD800</b>]]>" in result

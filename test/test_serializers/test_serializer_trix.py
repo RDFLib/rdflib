@@ -118,3 +118,12 @@ def test_serialize_literal_with_lone_surrogate():
     result = g.serialize(format="trix")
     assert "\\uD800" in result
     assert ">?<" not in result
+
+
+def test_serialize_literal_with_lone_surrogate_in_cdata():
+    """A literal written inside a CDATA section must also have its surrogate escaped."""
+    ex = Namespace("http://example.org/")
+    g = Graph()
+    g.add((ex.subject, ex.predicate, Literal("<b>\ud800</b>")))
+    result = g.serialize(format="trix")
+    assert "<![CDATA[<b>\\uD800</b>]]>" in result
