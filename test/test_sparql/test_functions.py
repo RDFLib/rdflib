@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 import pytest
 
@@ -106,10 +106,6 @@ EG = Namespace("https://example.com/")
         (r"abs(-1.5)", Literal("1.5", datatype=XSD.decimal)),
         (r"round(2.4999)", Literal("2", datatype=XSD.decimal)),
         (r"round(2.5)", Literal("3", datatype=XSD.decimal)),
-        (
-            r"round(9999999999999999999999999999.5)",
-            Literal("10000000000000000000000000000", datatype=XSD.decimal),
-        ),
         (r"round(-2.5)", Literal("-2", datatype=XSD.decimal)),
         (r"round(0.1)", Literal("0", datatype=XSD.decimal)),
         (r"round(-0.1)", Literal("0", datatype=XSD.decimal)),
@@ -182,6 +178,14 @@ def test_function(expression: str, expected_result: Identifier | type) -> None:
         assert isinstance(actual_result, expected_result)
     else:
         assert actual_result == expected_result
+
+
+def test_round_preserves_decimal_precision() -> None:
+    with localcontext() as context:
+        context.prec = 3
+        result = Graph().query("SELECT (ROUND(999.5) AS ?rounded) WHERE {}")
+        assert list(result) == [(Literal("1000", datatype=XSD.decimal),)]
+        assert context.prec == 3
 
 
 @pytest.mark.parametrize(
