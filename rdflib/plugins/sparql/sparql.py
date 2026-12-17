@@ -284,17 +284,27 @@ class QueryContext:
             self.graph = graph
 
         self.prologue: Prologue | None = None
-        self._now: datetime.datetime | None = None
+        self._now_cache: list[datetime.datetime | None] = [None]
 
         self.bnodes: t.MutableMapping[Identifier, BNode] = collections.defaultdict(
             BNode
         )
 
     @property
+    def _now(self) -> datetime.datetime | None:
+        return self._now_cache[0]
+
+    @_now.setter
+    def _now(self, value: datetime.datetime | None) -> None:
+        self._now_cache[0] = value
+
+    @property
     def now(self) -> datetime.datetime:
-        if self._now is None:
-            self._now = datetime.datetime.now(datetime.UTC)
-        return self._now
+        now = self._now_cache[0]
+        if now is None:
+            now = datetime.datetime.now(datetime.UTC)
+            self._now_cache[0] = now
+        return now
 
     def clone(
         self, bindings: FrozenBindings | Bindings | list[Any] | None = None
@@ -307,6 +317,7 @@ class QueryContext:
         r.prologue = self.prologue
         r.graph = self.graph
         r.bnodes = self.bnodes
+        r._now_cache = self._now_cache
         return r
 
     @property

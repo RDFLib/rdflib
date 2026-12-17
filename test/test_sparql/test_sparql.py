@@ -1613,3 +1613,76 @@ def test_join_lazy_respects_variable_graph_and_zero_length_paths() -> None:
     compiled_concrete_star = translateQuery(parseQuery(concrete_star_query))
     assert compiled_concrete_star.algebra.p.p.lazy is True
     assert list(g.query(compiled_concrete_star)) == [(ex.a,)]
+
+
+def test_now_constant_across_graph_and_cloned_contexts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SPARQL 1.1 NOW() must return one timestamp per query across GRAPH and cloned contexts."""
+    import datetime as dt
+    import types
+
+    import rdflib.plugins.sparql.sparql as sparql_mod
+
+    tick = 0
+
+    class AdvancingDateTime:
+        @classmethod
+        def now(cls, tz: dt.tzinfo | None = None) -> dt.datetime:
+            nonlocal tick
+            tick += 1
+            return dt.datetime(2026, 1, 1, 0, 0, tick, tzinfo=tz)
+
+    monkeypatch.setattr(
+        sparql_mod,
+        "datetime",
+        types.SimpleNamespace(datetime=AdvancingDateTime, UTC=dt.UTC),
+    )
+
+    ex = Namespace("http://example.org/")
+    ds = Dataset()
+    ds.graph(ex.g1).add((ex.s1, ex.p, Literal(1)))
+    ds.graph(ex.g2).add((ex.s2, ex.p, Literal(2)))
+
+    const_graph_now = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?a ?b WHERE {
+        GRAPH ex:g1 { BIND(NOW() AS ?a) }
+        BIND(NOW() AS ?b)
+        FILTER(?a = ?b)
+    }
+    """
+    rows_const: list[Any] = list(ds.query(const_graph_now))
+    assert len(rows_const) == 1
+    assert rows_const[0][0] == rows_const[0][1]
+
+    var_graph_now = """
+    SELECT ?g ?a ?b WHERE {
+        GRAPH ?g { BIND(NOW() AS ?a) }
+        BIND(NOW() AS ?b)
+        FILTER(?a = ?b)
+    }
+    """
+    rows_var: list[Any] = list(ds.query(var_graph_now))
+    assert len(rows_var) == 2
+    assert len({row[1] for row in rows_var}) == 1
+    assert all(row[1] == row[2] for row in rows_var)
+    # Distinct queries must still read a fresh timestamp.
+    assert rows_var[0][1] != rows_const[0][0]
+
+    eager_join_now = """
+    SELECT ?a ?b WHERE {
+        VALUES ?x { 1 }
+        { VALUES ?y { 2 } BIND(NOW() AS ?a) }
+        BIND(NOW() AS ?b)
+        FILTER(?a = ?b)
+    }
+    """
+    rows_eager: list[Any] = list(ds.query(eager_join_now))
+    assert len(rows_eager) == 1
+    assert rows_eager[0][0] == rows_eager[0][1]
+
+    values_rows_now = "SELECT ?x ?a WHERE { VALUES ?x { 1 2 } BIND(NOW() AS ?a) }"
+    rows_values: list[Any] = list(ds.query(values_rows_now))
+    assert len(rows_values) == 2
+    assert rows_values[0][1] == rows_values[1][1]
