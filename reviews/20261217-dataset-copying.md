@@ -88,6 +88,95 @@ The RDF 1.2 sources below are Candidate Recommendation Drafts. The SPARQL 1.2 so
 
 ## Library precedents and their limits
 
+### What changes when the input is a dataset?
+
+The following comparison uses the published sources for Jena 6.0.0,
+RDF4J 5.2.0 and N3.js 2.0.1. These are source and upstream test observations.
+No candidate RDFLib implementation or cross-library benchmark was run.
+
+#### Copying and blank-node identity
+
+All three libraries separate parsing new documents from adding existing
+terms. Two documents can both spell a node `_:x` without implying that
+they describe the same thing. Once an application has constructed two
+equal blank-node terms, ordinary bulk addition can combine their facts.
+
+- Jena's [default parser policy](https://github.com/apache/jena/blob/jena-6.0.0/jena-arq/src/main/java/org/apache/jena/riot/system/SyntaxLabels.java#L49-L52) scopes labels to the document.
+  [DatasetGraph.addAll](https://github.com/apache/jena/blob/jena-6.0.0/jena-arq/src/main/java/org/apache/jena/sparql/core/DatasetGraph.java#L102-L105) passes existing quads to the destination.
+  [cloneStructure](https://github.com/apache/jena/blob/jena-6.0.0/jena-arq/src/main/java/org/apache/jena/sparql/core/DatasetGraphFactory.java#L103-L114) enumerates names but links the existing
+  graphs. Editing a linked graph can change the source.
+- RDF4J's Rio parser [defaults to fresh identifiers](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/rio/api/src/main/java/org/eclipse/rdf4j/rio/helpers/BasicParserSettings.java#L152-L160) and
+  [prefixes supplied labels](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/rio/api/src/main/java/org/eclipse/rdf4j/rio/helpers/AbstractRDFParser.java#L393-L418). A
+  [LinkedHashModel copy](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/model/src/main/java/org/eclipse/rdf4j/model/impl/LinkedHashModel.java#L67-L75) takes namespaces and statements from
+  another Model. The collection overload takes statements alone. Insertion
+  [reuses the terms and context](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/model/src/main/java/org/eclipse/rdf4j/model/impl/AbstractModel.java#L41-L44).
+- N3.js [prefixes labels during parsing](https://github.com/rdfjs/N3.js/blob/v2.0.1/README.md#L152-L158).
+  [Constructing a Store from another Store](https://github.com/rdfjs/N3.js/blob/v2.0.1/src/N3Store.js#L159-L179) copies quads.
+  The [entity index](https://github.com/rdfjs/N3.js/blob/v2.0.1/src/N3Store.js#L126-L135) keys a blank node by its
+  [term value](https://github.com/rdfjs/N3.js/blob/v2.0.1/src/N3DataFactory.js#L273-L280). Passing two already constructed blank nodes
+  with equal values therefore identifies them, even across separate stores.
+
+**Implication for RDFLib.** Preserve terms in an independent copy and in
+ordinary addition. Reserve a fresh mapping for an explicit independent
+import. Keep one mapping per input, including graph names and nested terms.
+A copy of an in-memory dataset should remain editable after closing its
+source.
+
+#### Whole dataset versus iterable
+
+Take a source containing only `:pending {}`. It has a name and zero quads.
+
+| API | What reaches an initially empty destination? |
+|---|---|
+| Jena [DatasetGraph.addAll](https://github.com/apache/jena/blob/jena-6.0.0/jena-arq/src/main/java/org/apache/jena/sparql/core/DatasetGraph.java#L102-L105) | No quads and no declaration. Even a source that exposes `:pending` contributes nothing through `find()`. |
+| RDF4J [Model.addAll](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/model/src/main/java/org/eclipse/rdf4j/model/impl/AbstractModel.java#L125-L138) | No statements. [Model.contexts()](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/model-api/src/main/java/org/eclipse/rdf4j/model/Model.java#L257-L263) derives names from statements. |
+| N3.js [Store.addAll](https://github.com/rdfjs/N3.js/blob/v2.0.1/src/N3Store.js#L863-L880) | No quads. A shared index enables a fast path, but the [last removal deletes the graph index](https://github.com/rdfjs/N3.js/blob/v2.0.1/src/N3Store.js#L436-L445). |
+
+Jena makes the distinction observable. [DatasetGraphMap](https://github.com/apache/jena/blob/jena-6.0.0/jena-arq/src/main/java/org/apache/jena/sparql/core/DatasetGraphMap.java#L109-L132)
+hides empty graphs, while [DatasetGraphMapLink](https://github.com/apache/jena/blob/jena-6.0.0/jena-arq/src/main/java/org/apache/jena/sparql/core/DatasetGraphMapLink.java#L169-L187) lists
+registered keys. The [interface](https://github.com/apache/jena/blob/jena-6.0.0/jena-arq/src/main/java/org/apache/jena/sparql/core/DatasetGraph.java#L64-L73) leaves the choice to the
+implementation. RDF4J offers a precedent for richer inputs carrying extra
+information. [RepositoryConnection.add](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/repository/api/src/main/java/org/eclipse/rdf4j/repository/RepositoryConnection.java#L939-L953) can import missing
+namespace bindings from a namespace-aware iterable. That example concerns
+namespace metadata. It gives no guarantee about empty graph declarations.
+
+**Implication for RDFLib.** Keep `+=` consistent with `add_many` for
+statement streams. Prefer an explicit `add_dataset(source)` for full
+transfer. In this example, `dest += source` and `dest += iter(source)`
+would both leave the destination empty. Only the whole-dataset method
+would register `:pending`. It would retain the destination's configuration
+and report an unsupported transfer if an observable name cannot survive.
+
+There is a cost to this choice. If `a + b` preserves names, `a += b`
+can lose an empty declaration that `a = a + b` would keep. The alternative
+is to give `+=` whole-dataset semantics for Dataset operands and use
+`a += b.quads()` for explicit statement transfer. Compare these two
+expectations before selecting the v8 spelling.
+
+#### Set operations and graph declarations
+
+- Jena's [Model operations](https://github.com/apache/jena/blob/jena-6.0.0/jena-core/src/main/java/org/apache/jena/rdf/model/Model.java#L831-L867) return independent graphs.
+  Its [DatasetGraph union view](https://github.com/apache/jena/blob/jena-6.0.0/jena-arq/src/main/java/org/apache/jena/sparql/core/DatasetGraph.java#L57-L62) combines named graphs into one
+  graph. Neither operation specifies the names in a dataset intersection.
+- RDF4J's [removeAll](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/model/src/main/java/org/eclipse/rdf4j/model/impl/AbstractModel.java#L67-L94) and [retainAll](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/model/src/main/java/org/eclipse/rdf4j/model/impl/AbstractModel.java#L140-L156) mutate a
+  statement set. [Membership includes the context](https://github.com/eclipse-rdf4j/rdf4j/blob/5.2.0/core/model/src/main/java/org/eclipse/rdf4j/model/impl/AbstractModel.java#L179-L187). Copy the
+  Model first to isolate edits.
+- N3.js returns new stores from [union](https://github.com/rdfjs/N3.js/blob/v2.0.1/src/N3Store.js#L1068-L1078),
+  [intersection](https://github.com/rdfjs/N3.js/blob/v2.0.1/src/N3Store.js#L980-L1004) and [difference](https://github.com/rdfjs/N3.js/blob/v2.0.1/src/N3Store.js#L932-L953).
+  Its [fixtures](https://github.com/rdfjs/N3.js/blob/v2.0.1/test/N3Store-test.js#L2128-L2145) and [intersection tests](https://github.com/rdfjs/N3.js/blob/v2.0.1/test/N3Store-test.js#L2251-L2279)
+  distinguish the same triple in different graphs and check both operand
+  orders. There is no independent set of names in the result.
+
+**Implication for RDFLib.** Use exact quad membership for data and a
+separate rule for names. SPARQL Update provides precedents for union
+and difference. If intersection is retained, keeping common names even
+when their triples are disjoint preserves `a & a` for empty-only datasets.
+For symmetric difference, deriving it as `(a - b) | (b - a)` retains all
+names, even in `a ^ a`. That consequence deserves explicit review before
+committing to the operator.
+
+### Other reference points
+
 - [Jena DatasetGraph](https://jena.apache.org/documentation/javadoc/arq/org.apache.jena.arq/org/apache/jena/sparql/core/DatasetGraph.html) replaces graph contents via `addGraph`, leaves empty graph existence to the implementation and offers a read-only union of named graphs. [DatasetGraphFactory](https://jena.apache.org/documentation/javadoc/arq/org.apache.jena.arq/org/apache/jena/sparql/core/DatasetGraphFactory.html) documents model copying for `create()` and graph references for `createGeneral()`. Replacement alone says little about later aliasing.
 - [RDF4J Model](https://rdf4j.org/javadoc/latest/org/eclipse/rdf4j/model/Model.html) exposes a live, writable `filter` view and derives contexts from statements. [RepositoryConnection](https://rdf4j.org/javadoc/latest/org/eclipse/rdf4j/repository/RepositoryConnection.html) preserves a statement’s context on insertion unless overridden. Omitted read contexts match all, while an explicit null context matches only statements without a context.
 - [PyOxigraph Dataset](https://pyoxigraph.readthedocs.io/en/stable/model.html#pyoxigraph.Dataset) accepts quads. [Store.clear_graph](https://pyoxigraph.readthedocs.io/en/stable/store.html#pyoxigraph.Store.clear_graph) retains a name and [remove_graph](https://pyoxigraph.readthedocs.io/en/stable/store.html#pyoxigraph.Store.remove_graph) removes it or clears the default. [Pattern matching](https://pyoxigraph.readthedocs.io/en/stable/store.html#pyoxigraph.Store.quads_for_pattern) distinguishes `None` for all from `DefaultGraph()`. [Query](https://pyoxigraph.readthedocs.io/en/stable/store.html#pyoxigraph.Store.query) offers an opt-in union of all graphs.
