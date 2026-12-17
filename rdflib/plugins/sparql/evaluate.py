@@ -239,8 +239,7 @@ def evalGraph(
             c = c.push()
             graphSolution = [{part.term: graph.identifier}]
             for x in _join(evalPart(c, part.p), graphSolution):
-                x.ctx.graph = prev_graph
-                yield x
+                yield FrozenBindings(x.ctx.pushGraph(prev_graph), x)
 
     else:
         if TYPE_CHECKING:
@@ -248,8 +247,7 @@ def evalGraph(
         # type error: Argument 1 to "get_context" of "ConjunctiveGraph" has incompatible type "Union[str, Path]"; expected "Union[Node, str, None]"
         c = ctx.pushGraph(ctx.dataset.get_context(graph))  # type: ignore[arg-type]
         for x in evalPart(c, part.p):
-            x.ctx.graph = prev_graph
-            yield x
+            yield FrozenBindings(x.ctx.pushGraph(prev_graph), x)
 
 
 def evalValues(

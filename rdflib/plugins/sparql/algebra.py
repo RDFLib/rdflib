@@ -817,7 +817,7 @@ def analyse(n: Any, children: Any) -> bool:
             # join only if both sides can accept pushed bindings.
             n["lazy"] = p2_lazy
             return p1_lazy and p2_lazy
-        elif n.name in (
+        elif n.name in {
             "Slice",
             "Distinct",
             "Reduced",
@@ -829,18 +829,23 @@ def analyse(n: Any, children: Any) -> bool:
             "Filter",
             "LeftJoin",
             "Minus",
-        ):
+        }:
             return False
         elif n.name == "Graph" and isinstance(n.term, Variable):
             # evalGraph skips dataset.contexts() when part.term is pre-bound,
             # which would match nonexistent, literal, or default graph terms.
             return False
+        elif n.name == "ServiceGraphPattern":
+            # ServiceGraphPattern stores an untranslated parse tree in n.graph;
+            # evalServiceQuery pushes bindings via VALUES.
+            return True
         elif n.name == "BGP":
             # Zero-length property paths (* or ?) with two variable endpoints
             # only match nodes in the graph when unbound, whereas pre-binding
             # one endpoint yields (term, term) even if term is not in the graph.
             return not any(
-                isinstance(s, (Variable, BNode))
+                isinstance(p, Path)
+                and isinstance(s, (Variable, BNode))
                 and isinstance(o, (Variable, BNode))
                 and _has_zero_length_path(p)
                 for s, p, o in n.triples
@@ -848,7 +853,7 @@ def analyse(n: Any, children: Any) -> bool:
         else:
             return all(children)
     else:
-        return True
+        return all(children)
 
 
 def translatePrologue(

@@ -1434,7 +1434,6 @@ def test_join_lazy_respects_nested_filter_scope() -> None:
     g.add((ex.a, ex.p, Literal(1)))
     g.add((ex.b, ex.q, Literal(2)))
 
-    # Outer ?x is out of scope inside the nested group: !BOUND(?x) is true, BOUND(?x) is false.
     not_bound_query = "SELECT ?x ?y WHERE { VALUES ?x { 1 } { VALUES ?y { 2 } VALUES ?z { 3 } FILTER(!BOUND(?x)) } }"
     compiled_not_bound = translateQuery(parseQuery(not_bound_query))
     assert compiled_not_bound.algebra.p.p.lazy is False
@@ -1445,13 +1444,11 @@ def test_join_lazy_respects_nested_filter_scope() -> None:
     assert compiled_bound.algebra.p.p.lazy is False
     assert list(empty.query(compiled_bound)) == []
 
-    # Inner VALUES binding ?x must stay visible to the nested FILTER.
     inner_values_eq = "SELECT ?x ?y WHERE { VALUES ?x { 1 } { VALUES ?x { 1 } VALUES ?y { 2 } FILTER(?x = 1) } }"
     compiled_values_eq = translateQuery(parseQuery(inner_values_eq))
     assert compiled_values_eq.algebra.p.p.lazy is False
     assert list(empty.query(compiled_values_eq)) == [(Literal(1), Literal(2))]
 
-    # UNION branch that does not bind ?x must not inherit outer ?x during FILTER evaluation.
     union_filter_query = """
     PREFIX ex: <http://example.org/>
     SELECT ?x ?y WHERE {
@@ -1467,7 +1464,6 @@ def test_join_lazy_respects_nested_filter_scope() -> None:
     assert compiled_union.algebra.p.p.lazy is False
     assert list(g.query(compiled_union)) == [(ex.a, None)]
 
-    # Outer ?x must not leak into FILTER(EXISTS { ... }) inside a nested group.
     exists_query = """
     PREFIX ex: <http://example.org/>
     SELECT ?x ?y WHERE {
@@ -1483,7 +1479,6 @@ def test_join_lazy_respects_nested_filter_scope() -> None:
     assert compiled_exists.algebra.p.p.lazy is False
     assert list(g.query(compiled_exists)) == [(ex.other, Literal(2))]
 
-    # Positive counterpart: same-group FILTER wraps inner Joins from outside, so those Joins stay lazy.
     same_group_filter = """
     PREFIX ex: <http://example.org/>
     SELECT ?s ?y WHERE {
@@ -1498,7 +1493,6 @@ def test_join_lazy_respects_nested_filter_scope() -> None:
     assert compiled_same_group.algebra.p.p.p.lazy is True
     assert list(g.query(compiled_same_group)) == [(ex.a, Literal(1))]
 
-    # Positive counterpart: filtered group on LHS still lazily joins into pushable RHS.
     lhs_filter_query = """
     PREFIX ex: <http://example.org/>
     SELECT ?s ?y WHERE {
@@ -1517,8 +1511,9 @@ def test_join_lazy_respects_variable_graph_and_zero_length_paths() -> None:
     ds = Dataset()
     ds.default_graph.add((ex.s_def, ex.p, Literal(0)))
     ds.graph(ex.g1).add((ex.s1, ex.p, Literal(1)))
+    ds.graph(ex.g1).add((ex.s1, ex.q, Literal(1)))
+    ds.graph(ex.g1).add((ex.s1, ex.r, Literal(1)))
 
-    # Nonexistent graph IRI, literal graph term, and default graph IRI must not match GRAPH ?g.
     for graph_term, body in [
         ("<http://example.org/missing>", "VALUES ?z { 3 }"),
         ("1", "VALUES ?z { 3 }"),
@@ -1529,7 +1524,6 @@ def test_join_lazy_respects_variable_graph_and_zero_length_paths() -> None:
         assert compiled.algebra.p.p.lazy is False
         assert list(ds.query(compiled)) == []
 
-    # Positive counterpart: constant GRAPH <iri> over a pushable BGP still joins lazily.
     const_graph_query = """
     PREFIX ex: <http://example.org/>
     SELECT ?s ?v WHERE {
@@ -1544,9 +1538,31 @@ def test_join_lazy_respects_variable_graph_and_zero_length_paths() -> None:
     assert compiled_const_graph.algebra.p.p.lazy is True
     assert list(ds.query(compiled_const_graph)) == [(ex.s1, Literal(1))]
 
-    # Zero-length property paths with variable endpoints must only match nodes in the graph.
+    const_graph_multi_row_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?o WHERE {
+        VALUES (?s ?o) { (ex:s1 1) }
+        {
+            VALUES ?z { 1 }
+            GRAPH ex:g1 {
+                ?s (ex:p|ex:q) ?o .
+                ?s ex:r ?o .
+            }
+        }
+    }
+    """
+    compiled_const_graph_multi = translateQuery(parseQuery(const_graph_multi_row_query))
+    assert compiled_const_graph_multi.algebra.p.p.lazy is True
+    assert list(ds.query(compiled_const_graph_multi)) == [
+        (ex.s1, Literal(1)),
+        (ex.s1, Literal(1)),
+    ]
+
     g = Graph()
     g.add((ex.a, ex.p, ex.b))
+    g.add((ex.b, ex.q, Literal("")))
+    g.add((ex.b, ex.q, Literal("nonempty")))
+    g.add((ex.c, ex.q, Literal("other")))
     for path_expr in ["ex:p*", "ex:p?", "(ex:q|ex:p*)"]:
         q = (
             f"PREFIX ex: <http://example.org/> "
@@ -1556,7 +1572,6 @@ def test_join_lazy_respects_variable_graph_and_zero_length_paths() -> None:
         assert compiled.algebra.p.p.lazy is False
         assert list(g.query(compiled)) == []
 
-    # Positive counterparts: OneOrMore (+) and concrete-endpoint zero-length paths still join lazily.
     plus_query = """
     PREFIX ex: <http://example.org/>
     SELECT ?x ?y WHERE {
@@ -1570,6 +1585,20 @@ def test_join_lazy_respects_variable_graph_and_zero_length_paths() -> None:
     compiled_plus = translateQuery(parseQuery(plus_query))
     assert compiled_plus.algebra.p.p.lazy is True
     assert list(g.query(compiled_plus)) == [(ex.a, ex.b)]
+
+    empty_literal_path_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?o WHERE {
+        VALUES ?o { "" }
+        {
+            VALUES ?z { 1 }
+            ?x ex:q+ ?o
+        }
+    }
+    """
+    compiled_empty_lit = translateQuery(parseQuery(empty_literal_path_query))
+    assert compiled_empty_lit.algebra.p.p.lazy is True
+    assert list(g.query(compiled_empty_lit)) == [(ex.b, Literal(""))]
 
     concrete_star_query = """
     PREFIX ex: <http://example.org/>
