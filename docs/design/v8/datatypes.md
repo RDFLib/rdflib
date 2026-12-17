@@ -1,9 +1,9 @@
 # Datatype interpretation and Python conversion in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026.
 
-## Context
+## Scope
 
 Parsing two integer spellings `"02"` and `"2"` into the same subject and
 predicate can collapse two RDF triples into one. A SPARQL ASK for the
@@ -14,11 +14,11 @@ vulnerable to early Python conversion. More seriously, the current
 can turn `"maybe"^^xsd:boolean` into an ill-typed literal spelled
 `"false"`. An N-Triples round trip then produces a valid false value.
 
-## Proposed decision
+## Specification
 
-Implement the [term model](20261207-rdf-term-model.md) consistently
+Implement the [term model](rdf-terms.md) consistently
 across constructors, syntax readers, query constants, result codecs
-and [persistent readers](20261207-term-persistence.md). Preserve
+and [persistent readers](term-persistence.md). Preserve
 decoded lexical text by default, including signs, leading zeros and
 whitespace. A Python value supplied without lexical text needs a
 datatype-specific formatter.
@@ -32,7 +32,7 @@ invalid lexical form or a value the formatter cannot represent faithfully.
 
 Deprecate the process-wide `rdflib.NORMALIZE_LITERALS` setting in v8
 and remove it in v9. Keep it available throughout v8 for existing callers.
-The [v7 dump and reload procedure](20261206-store-interface.md#v7-dump-and-reload)
+The [v7 dump and reload procedure](store.md#v7-dump-and-reload)
 sets it to `False` before reading the source and before parsing the dump.
 
 ```python
@@ -56,7 +56,7 @@ is invalid for its datatype. [RDF Concepts §3.4](https://www.w3.org/TR/2026/CRD
 Keep all three interfaces. Use `ill_typed` to check lexical validity,
 `value` to check for an available Python value and `to_python()` to
 convert a term while retaining the literal as a fallback. The
-[deprecated `toPython()` alias](20261207-v8-migration.md#python-names)
+[deprecated `toPython()` alias](../../migration/v8.md#python-names)
 forwards to `to_python()` throughout v8.
 
 | Literal or interpretation | `value` | `to_python()` | `ill_typed` |
@@ -79,7 +79,7 @@ formatting and supported comparisons. Retain custom `rdflib.term.bind()`
 registrations. Capture conversion rules at the start of an operation so
 that a later registration cannot change its interpretation midstream,
 including during lazy iteration. Defer the decision about a public
-datatype registry to the [plugin architecture review](20261207-plugin-architecture.md).
+datatype registry to the [plugin architecture review](plugins.md).
 
 Conversion timing is an implementation detail. Prefer eager conversion
 for inexpensive built-in datatypes. Eager and deferred implementations
@@ -90,7 +90,7 @@ term equality, hashes and storage keys intact.
 ### SPARQL evaluation
 
 Use RDF term identity for Python equality, graph matching, exact joins
-and SPARQL `sameTerm`. Apply the [selected SPARQL version](20261207-version-support.md)
+and SPARQL `sameTerm`. Apply the [selected SPARQL version](version-support.md)
 to value operations. Check lexical validity before using a converted
 value. A fallback literal's Python truth value can make invalid text
 such as `"maybe"^^xsd:boolean` pass a filter.
@@ -107,7 +107,7 @@ for operator-specific comparisons. The `sameValue` definition used by
 `=` can propagate an error through nested triple terms. It is not a
 callable SPARQL function.
 
-## Consequences and checks
+## Compatibility and acceptance checks
 
 Counts, lookups and joins can change. Audit applications relying on
 normalization. Reimport original text to recover lost spellings.
@@ -126,3 +126,9 @@ normalization. Reimport original text to recover lost spellings.
   throughout the operation. Mutate a returned Python value, convert again
   and check that the literal still retrieves the same dictionary entry
   and store record.
+
+## Related architecture decisions
+
+- [Adopt the RDF 1.2 term model](../../decisions/20261217-rdf-term-model.md)
+- [Make concrete RDF terms immutable and final](../../decisions/20261217-immutable-terms.md)
+- [Remove string inheritance from Literal](../../decisions/20261217-literal-representation.md)

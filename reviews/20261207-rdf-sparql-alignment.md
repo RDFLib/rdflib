@@ -1,6 +1,6 @@
 # RDFLib 8 review against RDF 1.2 and SPARQL 1.2
 
-7 December 2026 · Design review of the [eleven v8 proposals](../docs/decisions.md)
+7 December 2026 · Design review of the [eleven v8 proposals](../docs/design/v8/index.md)
 at `4427a87e`. The observations below come from in-memory probes or source
 inspection of that checkout. The proposals have yet to be implemented.
 The dated W3C drafts may change before release.
@@ -14,12 +14,12 @@ The remaining questions fit existing records or conformance tests.
 
 The [implementation tracker](https://github.com/RDFLib/rdflib/issues/3524)
 reserves existing format names for RDF 1.1 and proposes `turtle12`, `trig12`,
-`nt12` and `nquads12`. The [version proposal](../docs/decisions/20261207-version-support.md)
+`nt12` and `nquads12`. The [version proposal](../docs/design/v8/version-support.md)
 selects a profile per operation and accepts supported input by default.
 Those policies give different answers to what `parse(format="turtle")` accepts.
 
 Prefer one documented spelling such as `format="turtle", rdf_version="1.2"`.
-The [plugin registry](../docs/decisions/20261207-plugin-architecture.md)
+The [plugin registry](../docs/design/v8/plugins.md)
 can still dispatch to separate implementations. If versioned names ship,
 map them to explicit profiles and reject conflicting arguments. Publish
 the default read and write behaviour for each syntax, including `1.2-basic`.
@@ -39,8 +39,8 @@ policy where the draft leaves recovery open.
 
 ## 2. Give SPARQL results a public contract
 
-The [processor](../docs/decisions/20261207-sparql-processor.md) already
-preserves empty solutions in principle. The [persistence proposal](../docs/decisions/20261207-term-persistence.md)
+The [processor](../docs/design/v8/sparql-processor.md) already
+preserves empty solutions in principle. The [persistence proposal](../docs/design/v8/term-persistence.md)
 already gives result documents separate blank node scopes. A results ADR
 would specify how callers, local execution, Store plugins and remote
 decoders observe those guarantees.
@@ -89,7 +89,7 @@ examples as shared reader, writer and graph tests, with the default prefix bound
 | `:s :p :o ~ :r {\| :source :doc \|} .` | 3 | Yes |
 
 Round-trip the second case in [TriG](https://www.w3.org/TR/2026/WD-rdf12-trig-20261126/)
-with the base triple asserted only in a sibling graph. An [RDF writer](../docs/decisions/20261207-rdf-io.md)
+with the base triple asserted only in a sibling graph. An [RDF writer](../docs/design/v8/rdf-io.md)
 that checks the dataset union could silently assert a claim in the wrong graph.
 
 Keep [Graph.all_nodes()](../rdflib/graph.py#L1879-L1882) limited to the
@@ -101,12 +101,12 @@ blank node remapping and isomorphism. This distinction follows
 
 ## 4. Use the standard vocabulary where it clarifies the Python API
 
-The [term proposal](../docs/decisions/20261207-rdf-term-model.md) already
+The [term proposal](../docs/design/v8/rdf-terms.md) already
 names all four kinds in [RDF Concepts §3](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/).
 Keep `IRI`, `BlankNode`, `Literal` and `TripleTerm`. Keep `Variable` in
 query patterns and `GraphName` for the IRI or blank node naming a graph.
 The default graph has no name. A blanket rename of `Graph.identifier` to
-`Graph.name` would obscure the [default graph marker](../docs/decisions/20261206-dataset-interface.md).
+`Graph.name` would obscure the [default graph marker](../docs/design/v8/dataset.md).
 
 - Consider a read-only `Literal.lexical_form` alongside `str(literal)`
   and `toPython()`. For `"01"^^xsd:integer` the first two expose `"01"`
@@ -174,7 +174,7 @@ to explicit query clauses. An explicit HTTP protocol dataset overrides
 conflicting `FROM` clauses. Combining protocol `using-*` parameters with
 any operation containing `WITH`, `USING` or `USING NAMED` requires a 4xx
 response. Preserve the source of the selection through the
-[Store request](../docs/decisions/20261206-store-interface.md) and
+[Store request](../docs/design/v8/store.md) and
 [HTTP connector](../rdflib/plugins/stores/sparqlconnector.py#L84-L168).
 Test repeated graph parameters and retain response media type parameters.
 See [Protocol §§2.2.4 and 2.3.3](https://www.w3.org/TR/2026/WD-sparql12-protocol-20261120/).

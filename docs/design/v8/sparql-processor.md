@@ -1,10 +1,10 @@
 # The SPARQL processor in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026. The processor contract covers local
     execution and requests delegated to stores.
 
-## Context
+## Scope
 
 A dataset contains the same statement in its default graph and a named
 graph. A user runs `CLEAR DEFAULT`. On the current Memory store, the
@@ -19,11 +19,11 @@ A prepared operation also outlives any one execution. Reusing it must
 never carry bindings, generated blank nodes, mutable expression state
 or the evaluation clock from one call to another.
 
-## Proposed decision
+## Specification
 
 Keep the Python processor, `Graph.query`, `Dataset.query`, their update
-counterparts, [`prepare_query` and `prepare_update`](20261207-v8-migration.md#python-names)
-and the [result entry points](20261207-sparql-results.md). Separate
+counterparts, [`prepare_query` and `prepare_update`](../../migration/v8.md#python-names)
+and the [result entry points](sparql-results.md). Separate
 preparation, execution and store selection behind these calls.
 
 ### Resolve prefixes at preparation
@@ -54,7 +54,7 @@ assert list(g.query(query, init_ns=g.namespace_manager)) == [(ex.item,)]
 
 Here `g.query(query)` fails because the text omits `PREFIX ex:`. Adding
 `PREFIX ex: <https://example.org/>` makes the query portable. The caller
-can also pass a manager to reuse [imported hints](20261207-namespaces.md#imported-prefixes)
+can also pass a manager to reuse [imported hints](namespaces.md#imported-prefixes)
 without copying declarations into each query.
 
 Respect SPARQL declaration scope and redeclaration rules within the
@@ -65,11 +65,11 @@ text, avoid [duplicate prefix declarations](https://github.com/RDFLib/rdflib/iss
 
 ### Resolve the read dataset and the write destinations independently
 
-Use the [Dataset](20261206-dataset-interface.md) preference and its
+Use the [Dataset](dataset.md) preference and its
 per-call override to select the initial default for matching. Keep named
 graphs available for `GRAPH`. Respect explicit query datasets and the
 different roles of `WITH` and `USING` in updates. For a single
-[Graph](20261207-graph-interface.md), supply that graph as the default
+[Graph](graph.md), supply that graph as the default
 without implicitly exposing its store's other graphs. Resolve bare writes
 to that graph. Reject named destinations and store-wide operations on
 a graph handle before any part of the request executes. A native engine
@@ -126,7 +126,7 @@ this asymmetry again at release, including on native stores.
 ### Give each execution fresh state
 
 Preparation captures source, base, resolved prefixes, the selected
-[language version](20261207-version-support.md) and a reusable plan.
+[language version](version-support.md) and a reusable plan.
 Keep the plan read-only during execution. Give each call its own
 bindings, active graph, clock, blank-node allocations, extension settings
 and resource permissions. In particular, every `NOW()` in one query
@@ -138,7 +138,7 @@ that solution. Test a two-row insertion spanning default and named graphs.
 Preserve solution multiplicity through joins and projections unless the
 algebra calls for deduplication. A solution with no bound variables is
 still one solution. Iteration, length and result writers must agree.
-Keep [RDF term identity](20261207-rdf-term-model.md) distinct from
+Keep [RDF term identity](rdf-terms.md) distinct from
 SPARQL value operations, including inside nested patterns.
 
 Use `TriplePattern` for query patterns with variable positions, including
@@ -152,11 +152,11 @@ and [Update example 8](https://www.w3.org/TR/2026/WD-sparql12-update-20261125/).
 Include escaped delimiters, surrogate rejection, duplicate VALUES
 variables, implicit grouping, correlated EXISTS, triple term ordering
 and the triple term and direction functions in profile tests. Compare
-[datatype operations](20261207-datatypes.md) across executors too.
+[datatype operations](datatypes.md) across executors too.
 
 ### Choose an executor before side effects
 
-A native [Store](20261206-store-interface.md) can execute a request
+A native [Store](store.md) can execute a request
 when it can honour the language, dataset, bindings, permissions and
 result contract. Otherwise use local evaluation over suitable store
 operations, or report the limitation. An explicit request for a particular
@@ -165,7 +165,7 @@ executor is never permission to replay a potentially completed update.
 A subsequent read must not flush an uncertain write. A local join across
 remote scans requires coherent blank-node identity across the inputs.
 
-Apply the [resource access proposal](20261207-resource-access.md),
+Apply the [resource access proposal](resource-access.md),
 including admission checks for updates containing `SERVICE SILENT`.
 For local evaluation, require explicit permission for indirect file and
 network reads through dataset resolution, `LOAD` or `SERVICE`. Looking up
@@ -174,7 +174,7 @@ contact a chosen endpoint separate from permission to retrieve arbitrary
 resources named by a query. Delegation needs a documented trust policy
 because RDFLib cannot enforce the remote service's internal actions.
 
-## Alternatives and consequences
+## Implementation and migration
 
 Fixing individual evaluator bugs is worthwhile immediately. The existing
 dispatch and global settings would still leave the meaning of calls
@@ -218,3 +218,10 @@ changes global flags. Track the [1.2 Query](https://www.w3.org/TR/2026/WD-sparql
 and [Update](https://www.w3.org/TR/2026/WD-sparql12-update-20261125/)
 drafts separately, including triple patterns, directional literals,
 graph names and graph management.
+
+## Related architecture decisions
+
+- [Select RDF and SPARQL versions per operation](../../decisions/20261217-version-selection.md)
+- [Separate application bindings from imported prefix hints](../../decisions/20261217-namespace-bindings.md)
+- [Scope plugin discovery and selection](../../decisions/20261217-plugin-selection.md)
+- [Separate explicit resource access from indirect requests](../../decisions/20261217-resource-access.md)

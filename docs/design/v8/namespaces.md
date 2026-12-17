@@ -1,9 +1,9 @@
 # Namespace bindings and prefixed names in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026.
 
-## Context
+## Scope
 
 A SPARQL query may use two labels for the same namespace. On the current
 [Memory store](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/plugins/stores/memory.py#L510-L539),
@@ -23,7 +23,7 @@ can cause the [XML writer](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib
 to use a single prefix for both IRIs. Reopening the document changes a
 predicate. Correctness fixes for both cases can proceed independently.
 
-## Proposed decision
+## Specification
 
 Treat prefixes as syntax, as in [RDF Concepts §1.4](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/).
 Separate three responsibilities.
@@ -33,7 +33,7 @@ Separate three responsibilities.
    according to [Turtle](https://www.w3.org/TR/2026/WD-rdf12-turtle-20261111/)
    or [SPARQL Query](https://www.w3.org/TR/2026/WD-sparql12-query-20261211/).
    SPARQL uses only declarations in the request and prefixes the caller
-   [supplies explicitly](20261207-sparql-processor.md#resolve-prefixes-at-preparation).
+   [supplies explicitly](sparql-processor.md#resolve-prefixes-at-preparation).
 2. Keep explicit `bind()`, namespace sets and Store persistence for
    application preferences. Preserve document namespace hints separately
    from expansion. A binding conflict must never change a parsed IRI.
@@ -66,7 +66,7 @@ effective bindings by passing `init_ns=g.namespace_manager`. An inline
 ### Combining graphs
 
 An application preference can be shared by views of the same Store.
-When a [set operator](20261207-graph-interface.md#graph-set-operators)
+When a [set operator](graph.md#graph-set-operators)
 creates an independent graph, snapshot the contributing operands' effective
 prefixes. Treat every inherited binding as a hint in the result, including
 explicit bindings and built-ins. Do not install additional defaults.
@@ -173,7 +173,7 @@ rename would conflate prefix generation, XML validation, full IRI
 fallbacks, variable rendering and prefixed names. Audit each use before
 scheduling removal. Avoid a new public `normalize_iri()` for rendering.
 
-## Consequences and checks
+## Compatibility and acceptance checks
 
 Callers relying on writer-generated labels must bind them explicitly.
 Test alias expansion in queries and updates, Turtle rebinding, empty
@@ -198,3 +198,7 @@ an explicit binding against a parsed hint and both groupings above.
 Vary operand order and the Python hash seed. Verify that rebinding
 either input leaves the result unchanged and vice versa. Round-trip
 the result through Turtle and RDF/XML without publishing writer labels.
+
+## Related architecture decisions
+
+- [Separate application bindings from imported prefix hints](../../decisions/20261217-namespace-bindings.md)

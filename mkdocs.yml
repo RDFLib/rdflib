@@ -64,6 +64,31 @@ nav:
     - Type Hints: type_hints.md
     - Persisting Notation 3 Terms: persisting_n3_terms.md
     - Code of Conduct: CODE_OF_CONDUCT.md
+    - RDFLib 8 design:
+      - Overview: design/v8/index.md
+      - Scope of v8:
+        - Public API: design/v8/public-api.md
+        - RDF and SPARQL versions: design/v8/version-support.md
+      - RDF terms and names:
+        - RDF terms: design/v8/rdf-terms.md
+        - Datatypes and Python conversion: design/v8/datatypes.md
+        - Namespace bindings and prefixed names: design/v8/namespaces.md
+      - Working with RDF:
+        - Graph: design/v8/graph.md
+        - Dataset: design/v8/dataset.md
+        - Collection: design/v8/collection.md
+        - Resource: design/v8/resource.md
+      - Implementing storage:
+        - Plugins: design/v8/plugins.md
+        - Store: design/v8/store.md
+        - Store lifecycle and transactions: design/v8/transactions.md
+        - Term persistence: design/v8/term-persistence.md
+      - I/O and queries:
+        - Resource access: design/v8/resource-access.md
+        - RDF parsing and serialization: design/v8/rdf-io.md
+        - SPARQL processor: design/v8/sparql-processor.md
+        - SPARQL results: design/v8/sparql-results.md
+      - Migration guide: migration/v8.md
     - Decision Records: decisions.md
 
 

@@ -1,10 +1,10 @@
 # The Dataset interface in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 6 December 2026 for maintainer and community review.
     Examples describe the proposed v8 interface.
 
-## Context
+## Scope
 
 A catalogue records the source of a statement by putting it in a named
 graph. It may also publish the same statement in its default graph. A reader
@@ -19,14 +19,14 @@ the whole dataset as a writable active graph.
 [7.6 graph operations](https://github.com/RDFLib/rdflib/blob/7.6.0/rdflib/graph.py#L2216-L2407)
 and [query context](https://github.com/RDFLib/rdflib/blob/7.6.0/rdflib/plugins/sparql/sparql.py#L260-L291).
 
-## Decision
+## Specification
 
 Give `Dataset` its own interface. A dataset contains one permanent unnamed
 default graph and zero or more named graphs. A graph name is an `IRI` or
 `BlankNode`. A quad records one asserted triple's membership in one graph.
 The dataset also records empty named graphs, which contribute zero quads.
 These are the semantics a caller can request from RDFLib. The
-[Store proposal](20261206-store-interface.md) describes how plugins provide
+[Store proposal](store.md) describes how plugins provide
 them and how callers learn of unsupported operations.
 
 ### A statement in two graphs
@@ -79,9 +79,9 @@ ds.add_many([
 ])
 ```
 
-Use the streaming batch rules of the [Store](20261206-store-interface.md).
+Use the streaming batch rules of the [Store](store.md).
 Return the receiving dataset. Retain the v7 quad-routing behaviour of
-`Dataset.addN()` as a [deprecated adapter](20261207-v8-migration.md#bulk-addition)
+`Dataset.addN()` as a [deprecated adapter](../../migration/v8.md#bulk-addition)
 in v8 and remove it in v9.
 
 `DEFAULT_GRAPH` is a public, pickle-stable singleton outside the RDF term
@@ -119,7 +119,7 @@ SPARQL graph management follows its own language rules.
 Views follow their graph's slot. Clearing its triples retains the slot.
 Dropping it makes an existing view read as empty. Writing a triple through
 that view establishes the name again. The default view supports
-`ds.default_graph += triples` and the other [in-place Graph operators](20261207-graph-interface.md#graph-set-operators)
+`ds.default_graph += triples` and the other [in-place Graph operators](graph.md#graph-set-operators)
 (`-=`, `|=`, `&=` and `^=`) by accepting the write-back of the view
 itself. Assigning a different graph raises `AttributeError`.
 
@@ -134,7 +134,7 @@ separately. An implementation unable to provide atomic replacement must
 decline before clearing the target. Ordinary streaming import can retain
 a successfully processed prefix on error.
 
-Use [`ds.transaction()`](20261215-store-lifecycle-and-transactions.md#pass-a-graph-from-the-transaction)
+Use [`ds.transaction()`](transactions.md#pass-a-graph-from-the-transaction)
 on a supporting Store to group operations. Work through the Dataset
 returned by the context manager. It preserves the original query settings
 and expires on exit. Existing views on the same session cannot access
@@ -193,7 +193,7 @@ snapshot.add_many((s, p, o) for s, p, o, _ in ds.quads())
 snapshot.serialize(format="turtle")
 ```
 
-Follow the [RDF I/O contract](20261207-rdf-io.md) for graph declarations
+Follow the [RDF I/O contract](rdf-io.md) for graph declarations
 and streaming failures. Preserve registered empty graphs in TriG. N-Quads encodes statements and
 cannot carry an empty graph declaration. Choosing N-Quads requests a
 statement-only export. Document that loss. A writer
@@ -275,7 +275,7 @@ and evaluation rules at release. Keep SPARQL 1.1 behaviour covered in
 its own tests. [SPARQL 1.2 Query](https://www.w3.org/TR/2026/WD-sparql12-query-20261201/)
 and [SPARQL 1.2 Update](https://www.w3.org/TR/2026/WD-sparql12-update-20261125/).
 
-## Alternatives and consequences
+## Graph views and migration
 
 Expose live graph handles only for the default graph and named graphs.
 A wildcard quad scan already covers every graph. Callers can stream
@@ -283,13 +283,6 @@ each membership or collect distinct triples when they need them. A live
 combined graph would also need rules for mutation, paths and serialization.
 SPARQL can still combine graphs for matching without exposing another
 graph handle.
-
-Keeping inheritance lets a graph algorithm receive quads unexpectedly.
-A mutable mapping hides creation behind `setdefault` and copying behind
-assignment. A read-only mapping of writable views can mutate a graph
-before augmented assignment raises. Explicit methods expose those effects
-and cost a few more names. Requiring four positions for every deletion
-would catch old calls. We prefer a single rule for matching and deletion.
 
 The largest migration risk is silent. **In 7.x, three-term removal and
 quad matching span all graphs.** Add a fourth `None` to retain that scope.
@@ -307,6 +300,8 @@ a clear error pointing to `default_graph_scope` because neither boolean
 represents that scope. Remove the legacy option and property in v9.
 The per-call interface is new and needs only the explicit scope.
 
+## Acceptance checks
+
 Before release, run the two-graph example under all three read scopes
 and verify that matching and removing each pattern touch exactly the same
 quads. Test a stored-only triple, a named-only triple and a duplicate
@@ -318,3 +313,11 @@ Exercise empty graphs, the old default IRI as a real name, a blank
 node shared across graph and term positions, and the reification example
 through parse, query, update, copy and serialization. Repeat the same
 observations on each supported execution path.
+
+## Related architecture decisions
+
+- [Separate Graph and Dataset](../../decisions/20261217-graph-and-dataset.md)
+- [Compare graphs by the handles they represent](../../decisions/20261217-graph-identity.md)
+- [Represent the default graph with a dedicated marker](../../decisions/20261217-default-graph.md)
+- [Make transaction participation explicit](../../decisions/20261217-transactions.md)
+- [Guarantee atomic replacement](../../decisions/20261217-atomic-replacement.md)

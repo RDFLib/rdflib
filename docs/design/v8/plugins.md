@@ -1,10 +1,10 @@
 # Plugin discovery and selection in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026. Registry construction and metadata
     packaging remain open for review.
 
-## Context
+## Scope
 
 Two applications in one process install different handlers for the same
 format. An RDF graph result is serialized later, after a registration
@@ -14,7 +14,7 @@ indexes classes by name and role in a process-wide dictionary. Registration
 order can silently replace a provider. The vocabulary already distinguishes
 eight roles, including stores, processors and result codecs.
 
-## Proposed decision
+## Specification
 
 Keep named selection, direct store injection, the existing entry-point
 groups and role-specific APIs. Let an application supply a registry when
@@ -59,24 +59,23 @@ feature matrix and avoid inferring support from method names.
 ### Preserve the selected operation
 
 Pass the explicit format through adapters. Match the base media type
-without losing parameters needed for [version selection](20261207-version-support.md).
-Resolve graph-result writers through the same [RDF I/O](20261207-rdf-io.md)
+without losing parameters needed for [version selection](version-support.md).
+Resolve graph-result writers through the same [RDF I/O](rdf-io.md)
 registry at use time. Keep row and boolean codecs distinct. Preserve
-`use_store_provided=False`. Native [SPARQL](20261207-sparql-processor.md)
+`use_store_provided=False`. Native [SPARQL](sparql-processor.md)
 execution must honour the active transaction, wrappers, graph scope,
-[access policy](20261207-resource-access.md) and result contract.
+[access policy](resource-access.md) and result contract.
 Choose fallback before side effects. A timeout cannot trigger a replay.
 
-## Alternatives and rollout
+## Plugin migration
 
-A global registry with duplicate checks is cheaper. It still lets
-unrelated application code change the meaning of a later lookup.
-Requiring new factories everywhere would disrupt working third-party
-class plugins. Introduce scoped lookup behind current helpers, provide
+Introduce scoped lookup behind current helpers, provide
 adapters for legacy contracts and issue diagnostics for collisions.
 Keep custom evaluators and datatype callbacks on their own contracts.
 Review eager imports and global callbacks separately before promising
 isolation across every extension.
+
+## Acceptance checks
 
 Reverse installation order and require identical resolution or identical
 ambiguity errors. List a deliberately broken plugin without importing it.
@@ -85,3 +84,9 @@ result. Register a graph codec after startup and select it explicitly for
 a graph result. Exercise an adapter, a native provider and an audit wrapper
 with a lost update reply. Verify a single submission. Compare startup
 time and a normal format lookup before and after the change.
+
+## Related architecture decisions
+
+- [Scope plugin discovery and selection](../../decisions/20261217-plugin-selection.md)
+- [Introduce a versioned Store interface](../../decisions/20261217-store-interface.md)
+- [Separate explicit resource access from indirect requests](../../decisions/20261217-resource-access.md)

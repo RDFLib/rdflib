@@ -1,10 +1,10 @@
 # The Collection interface in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 8 December 2026. Edit shared lists in place. Clearing a
     mutable head leaves one `rdf:rest rdf:nil` link so it can be refilled.
 
-## Context
+## Scope
 
 Alice and Bob share a reading list. They both refer to the same first
 cell in the same graph. When Alice adds a book, Bob should see it too.
@@ -19,9 +19,9 @@ can remove every statement about that cell, including annotations.
 [RDF Schema 1.2 §4](https://www.w3.org/TR/2026/WD-rdf12-schema-20261123/)
 allows branching and partial descriptions. RDFLib needs a narrower
 contract to offer a Python sequence. Callers can inspect any other
-shape with ordinary [Graph](20261207-graph-interface.md) operations.
+shape with ordinary [Graph](graph.md) operations.
 
-## Proposed decision
+## Specification
 
 A Collection follows the cells starting at its head. Edits change
 those cells in the graph. Every traversal through an edited link sees
@@ -50,7 +50,7 @@ assert Collection.create(g, []).head == RDF.nil
 ```
 
 Follow `rdf:rest` in order. Preserve duplicates, zero, false and empty
-strings. Return the original [RDF terms](20261207-rdf-term-model.md),
+strings. Return the original [RDF terms](rdf-terms.md),
 including nested list heads, directional literals and triple terms.
 Membership uses RDF term equality. Reading a triple term never asserts it.
 
@@ -98,7 +98,7 @@ Write two structural triples per member, following the chain in
 [Turtle 1.2 §7.3.6](https://www.w3.org/TR/2026/WD-rdf12-turtle-20261111/).
 Return the view. A failing source or invalid member leaves the graph
 unchanged. A backend failure can leave partial writes without a suitable
-transaction. The [Store](20261206-store-interface.md) determines those
+transaction. The [Store](store.md) determines those
 guarantees.
 
 ### Edit a shared list in place
@@ -125,7 +125,7 @@ For an explicit non-nil head with neither structural predicate, permit
 terminator. An invalid index, malformed list or failed input iterator leaves the
 graph unchanged. Skip writes for unchanged values. Backend failures
 have the same transaction limits as construction. When an edit uses
-[`Graph.set()`](20261207-graph-interface.md#replace-values-atomically)
+[`Graph.set()`](graph.md#replace-values-atomically)
 to change one link, its atomicity covers only that replacement.
 Check required Store capabilities before starting the edit.
 
@@ -211,7 +211,7 @@ any other reading lists Alice has and any other reader's empty list.
 All-or-nothing replacement under failure or concurrent edits depends
 on the store's transaction and isolation guarantees.
 
-## Alternatives and migration
+## Design notes and migration
 
 Keep a Collection bound to its head. A constructor reference, a
 property-based factory or a dedicated Graph append method would add
@@ -270,3 +270,7 @@ Turtle round trips. Keep [SPARQL 1.2
 collection patterns and property paths](https://www.w3.org/TR/2026/WD-sparql12-query-20261201/)
 separate. Patterns can contain variables and the path
 `rdf:rest*/rdf:first` gives no list-order guarantee.
+
+## Related architecture decisions
+
+- [Separate Graph and Dataset](../../decisions/20261217-graph-and-dataset.md)

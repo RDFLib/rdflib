@@ -1,9 +1,9 @@
 # SPARQL results in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026. The examples describe the v8 design.
 
-## Context
+## Scope
 
 `SELECT ?x WHERE {}` has one solution. On [the current result path](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/query.py#L340-L379),
 length can report one while iteration yields nothing. A second iterator
@@ -14,12 +14,12 @@ Six independent design reviews converged on three result shapes and
 replayable SELECT rows. The trade-offs concern the cost of replay,
 compatibility with mutable plugin objects and support for large exports.
 
-## Proposed decision
+## Specification
 
 Keep `Graph.query()`, `Dataset.query()` and `Result.parse()`. Return one
 of three concrete types from `rdflib.query`, with `Result` as their common
-base. Apply the same contract to the [processor](20261207-sparql-processor.md),
-[Store](20261206-store-interface.md) and built-in readers. Use
+base. Apply the same contract to the [processor](sparql-processor.md),
+[Store](store.md) and built-in readers. Use
 `isinstance` for narrowing. Keep `.type` for existing code.
 
 | Result | Public behaviour |
@@ -83,7 +83,7 @@ and SERVICE. Share blank node identities across rows and nested terms
 within one response. Allocate fresh identities across independent
 responses. A triple term occupies one cell. Preserve lexical spelling,
 language and direction, including `its:dir` in JSON. Keep link metadata
-and response [version](20261207-version-support.md) where supplied.
+and response [version](version-support.md) where supplied.
 Test [XML](https://www.w3.org/TR/2026/WD-sparql12-results-xml-20261119/)
 and [TSV](https://www.w3.org/TR/2026/WD-sparql12-results-csv-tsv-20261119/)
 independently, including an all-unbound single-column TSV row. CSV is
@@ -97,3 +97,8 @@ in v8. Deprecate `.askAnswer`, singleton ASK iteration and ASK length
 in v8 for removal in v9. Use `.answer` instead. Test interleaved readers,
 false ASK, both graph query forms, partial serialization, late errors,
 early close and type narrowing across local, delegated and parsed results.
+
+## Related architecture decisions
+
+- [Select RDF and SPARQL versions per operation](../../decisions/20261217-version-selection.md)
+- [Scope plugin discovery and selection](../../decisions/20261217-plugin-selection.md)

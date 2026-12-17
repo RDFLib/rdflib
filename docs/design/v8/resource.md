@@ -1,10 +1,10 @@
 # The Resource interface in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 8 December 2026. Keep automatic navigation for IRIs
     and blank nodes. Resource delegates single-value lookups to Graph.
 
-## Context
+## Scope
 
 A catalogue editor follows a link from a book to its author and corrects
 the author's name in one graph. The editor must be able to tell which
@@ -50,7 +50,7 @@ Both authors are valid. The caller may want all authors, any one author,
 or a check that the book has at most one author. These are different
 questions about the same graph.
 
-## Proposed decision
+## Specification
 
 ### Bind one subject to one graph
 
@@ -61,8 +61,8 @@ an IRI or blank node. The Graph factory also accepts a plain Python
 string for an IRI. Check term kinds before string conversion so a
 literal, variable or triple term cannot silently become an IRI.
 
-Require an explicit [Graph](20261207-graph-interface.md). For a
-[Dataset](20261206-dataset-interface.md), choose `ds.default_graph` or
+Require an explicit [Graph](graph.md). For a
+[Dataset](dataset.md), choose `ds.default_graph` or
 a named view. Neither SPARQL union matching nor other graph names can
 widen the handle's scope.
 
@@ -90,7 +90,7 @@ Preserve the wrapper subclass for ordinary mapper subclasses that
 accept `(graph, subject)`. This is documented [mapper behaviour](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/resource.py#L303-L348).
 Keep the wrapping mechanism internal. Return literals and triple terms
 unchanged, with their lexical form, language, direction or nested terms
-intact. A Resource is a navigation aid outside the [RDF term model](20261207-rdf-term-model.md).
+intact. A Resource is a navigation aid outside the [RDF term model](rdf-terms.md).
 Use `.identifier` in raw triples and SPARQL bindings.
 
 | Operation | Meaning |
@@ -115,7 +115,7 @@ Delegate the lookup to the bound graph. With `any=True`, return any
 matching value. With `any=False`, Graph raises `MultipleMatchesError` as
 soon as the iterator yields a second match. Both settings allow zero
 matches and use the supplied fallback. See the
-[Graph lookup contract](20261207-graph-interface.md#look-up-one-value).
+[Graph lookup contract](graph.md#look-up-one-value).
 
 Wrap a matching IRI or blank node in a Resource on the graph being
 searched, preserving the wrapper subclass. Apply the same rule to a raw
@@ -180,17 +180,17 @@ and missing or invalid replacement objects before any write. For removal
 only, retain `remove(p, None)` as the existing spelling of `remove(p)`.
 Use explicit graph patterns for broader deletion. Validate the entire
 replacement before calling Graph. Delegate `r.set(p, o)` and item
-assignment to the selected graph's [atomic replacement](20261207-graph-interface.md#replace-values-atomically).
+assignment to the selected graph's [atomic replacement](graph.md#replace-values-atomically).
 Keep the `None` return from `r.set()` and propagate the graph's errors.
 
 Compare and hash by graph handle equality and RDF subject identity.
-Apply the [Graph equality rule](20261207-graph-interface.md#distinguish-a-handle-from-its-contents)
+Apply the [Graph equality rule](graph.md#distinguish-a-handle-from-its-contents)
 so reacquiring the same slot in one store preserves equality and
 independent stores remain distinct. Never inspect graph contents.
 Drop implicit ordering. Callers should supply a sort key appropriate
 to the task.
 
-## Alternatives and migration
+## Design notes and migration
 
 All six independent reviewers chose a single graph. Three favoured
 automatic wrapping and three favoured raw terms. Raw results work
@@ -207,8 +207,8 @@ Keep existing indexed reads, slices, assignment, transitive navigation
 and pair projections as compatibility spellings. Prefer named calls in
 new examples. Reject a supplied slice step. `subject_objects()` uses
 the focus as a predicate and therefore requires an IRI. `items()` wraps
-the members from the [collection traversal](20261208-collection-interface.md).
-Keep legacy QName formatting separate from [prefixed names](20261207-namespaces.md).
+the members from the [collection traversal](collection.md).
+Keep legacy QName formatting separate from [prefixed names](namespaces.md).
 
 ## Acceptance checks
 
@@ -237,3 +237,9 @@ and across independent stores. Compare reads and each of `add`, `set`
 and `remove` with passing the same raw identifier. Check the exact graph
 contents after each write and the graph of each returned Resource. A
 wrapped blank node in predicate position still fails write validation.
+
+## Related architecture decisions
+
+- [Separate Graph and Dataset](../../decisions/20261217-graph-and-dataset.md)
+- [Compare graphs by the handles they represent](../../decisions/20261217-graph-identity.md)
+- [Guarantee atomic replacement](../../decisions/20261217-atomic-replacement.md)

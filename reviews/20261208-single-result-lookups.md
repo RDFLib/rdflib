@@ -1,7 +1,7 @@
 # Single-result lookups in RDFLib 8
 
-8 December 2026 · Evidence for the [Graph](../docs/decisions/20261207-graph-interface.md)
-and [Resource](../docs/decisions/20261208-resource-interface.md) proposals.
+8 December 2026 · Evidence for the [Graph](../docs/design/v8/graph.md)
+and [Resource](../docs/design/v8/resource.md) proposals.
 The [prototype comparison](20261209-lookup-prototypes.md) examines
 required and optional results in existing callers.
 
@@ -181,7 +181,7 @@ maintainer preferences. The following are reviewer recommendations.
 All six supported bounded diagnostics from the original iterator and
 retaining lazy plural projections with opt-in deduplication. All used
 the existing exception in their designs. The [proposed exception
-rename](../docs/decisions/20261208-resource-interface.md#how-many-matches-are-allowed)
+rename](../docs/design/v8/resource.md#how-many-matches-are-allowed)
 reflects maintainer feedback.
 
 ### Which operation earns a public name?

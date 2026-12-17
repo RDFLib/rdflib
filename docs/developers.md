@@ -17,7 +17,7 @@ If you add a new cool feature, consider also adding an example in `./examples`.
 ## Designing Python interfaces
 
 Start with the code a caller would write. Show a common operation and
-one edge case in the proposed interface. See the [public API proposal](decisions/20261207-public-api.md)
+one edge case in the proposed interface. See the [public API proposal](design/v8/public-api.md)
 for the proposed compatibility policy.
 
 * Use ordinary Python protocols where their meaning is clear. Explain
@@ -366,6 +366,12 @@ devcontainer open .
 ## Writing documentation
 
 We use Zensical for generating HTML docs, see [docs](docs.md).
+
+For proposed work, describe observable behaviour and acceptance checks in
+a [design specification](design/v8/index.md). Explain significant choices
+and their trade-offs in [decision records](decisions.md). Keep the
+[proposed migration guide](migration/v8.md) separate from upgrade
+instructions for implemented changes.
 
 ## Continuous Integration
 

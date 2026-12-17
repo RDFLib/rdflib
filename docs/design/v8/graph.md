@@ -1,9 +1,9 @@
 # The Graph interface in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026. Examples describe the proposed interface.
 
-## Context
+## Scope
 
 A caller passes a named graph to a function that takes a `Graph`.
 The function should be able to add triples, follow paths and replace a
@@ -16,12 +16,12 @@ can replace the default graph of a temporary dataset and remove the
 original from shared storage. Parsing through a named view can therefore
 erase unrelated statements.
 
-## Proposed decision
+## Specification
 
 A `Graph` is a mutable view of one set of asserted triples. Preserve
 ordinary construction, iteration, membership, tuple patterns, slicing,
 projections, property paths and fluent mutation. A
-[Dataset](20261206-dataset-interface.md) provides live views and owns
+[Dataset](dataset.md) provides live views and owns
 graph creation and removal. It has its own interface and does not inherit
 from `Graph`.
 
@@ -45,7 +45,7 @@ assert alice in ds.default_graph
 
 - `add_many(triples)` consumes a triple iterable and supplies the receiving
   graph to the bulk writer. Return the receiving graph. Use the same path
-  for `+=`. Retain the v7 `addN` quad filter as a [deprecated adapter](20261207-v8-migration.md#bulk-addition)
+  for `+=`. Retain the v7 `addN` quad filter as a [deprecated adapter](../../migration/v8.md#bulk-addition)
   in v8 and remove it in v9. Callers with mixed input must explicitly
   select their triples or send quads to a Dataset.
 - Streaming batches may retain a successful prefix. For replacement of
@@ -55,16 +55,16 @@ assert alice in ds.default_graph
   restrict the parser to a graph sink and reject named graph output.
   No plugin may redirect a graph write to a sibling. A graph serialization
   includes only its own triples.
-- An ordinary [SPARQL](20261207-sparql-processor.md) call on a graph sees
+- An ordinary [SPARQL](sparql-processor.md) call on a graph sees
   that graph as its initial default. It cannot reach sibling graphs by
   knowing their names. Use Dataset for multi-graph operations. External
-  resolution requires a separate [policy](20261207-resource-access.md).
+  resolution requires a separate [policy](resource-access.md).
   The receiving graph is also the sole write destination. For example,
   `team.update("CLEAR DEFAULT")` clears only the team. Reject requests
   requiring named targets or store-wide management before execution,
   even if a target is computed or the native engine accepts the request.
 - A graph borrows the Store supplied to it. Acquire a graph from the
-  [transaction view](20261215-store-lifecycle-and-transactions.md#pass-a-graph-from-the-transaction)
+  [transaction view](transactions.md#pass-a-graph-from-the-transaction)
   to include its edits. A borrowed graph cannot finish the transaction
   or close the shared session on the new interface.
 
@@ -89,12 +89,12 @@ assert set(g.objects(ex.alice, ex.name)) == {Literal("Alice Smith")}
 Validate the complete triple before writing, including under optimised
 Python. A confirmed failure preserves every previous value. Readers
 must never see an intermediate deletion or a mixture of old and new
-values from the replacement. If the [Store](20261206-store-interface.md#atomic-value-replacement)
+values from the replacement. If the [Store](store.md#atomic-value-replacement)
 cannot guarantee this for the selected graph and terms, raise an
 unsupported-operation error before mutation. If a remote write may
 have succeeded, report the uncertainty separately and do not retry.
 
-The same guarantee applies inside a [transaction](20261215-store-lifecycle-and-transactions.md).
+The same guarantee applies inside a [transaction](transactions.md).
 A caller who catches a confirmed replacement failure can continue with
 the previous values and earlier edits intact. If the backend can only abort
 the entire transaction, decline the replacement before writing. Success
@@ -113,7 +113,7 @@ same object. Other handles for the graph see the changes.
 - Symmetric difference uses `g ^ h`. Use `g ^= h` to remove shared
   triples and add those found only in `h`.
 
-New graphs inherit [namespace hints](20261207-namespaces.md#combining-graphs)
+New graphs inherit [namespace hints](namespaces.md#combining-graphs)
 from both operands for union, intersection and symmetric difference.
 Difference (`g - h`) inherits hints only from `g`, since only its triples
 can survive. The deprecated intersection spellings follow the same rule
@@ -154,7 +154,7 @@ and `sum(graphs, Graph())`. This also preserves the familiar pairing
 with `+=`. The in-place union
 rule addresses [#1188](https://github.com/RDFLib/rdflib/issues/1188).
 Deprecate `*` and `*=` for removal in v9. Both keep returning a separate
-intersection during v8. See the [migration guide](20261207-v8-migration.md#graph-set-operators)
+intersection during v8. See the [migration guide](../../migration/v8.md#graph-set-operators)
 before replacing `*=`.
 
 ### Look up one value
@@ -188,8 +188,8 @@ access to the old name. Using the new name alone emits no warning.
 
 ### Bind convenience views to one graph
 
-Use `g.collection(head)` to read and edit an [RDF list](20261208-collection-interface.md)
-and `g.resource(subject)` to [navigate references](20261208-resource-interface.md).
+Use `g.collection(head)` to read and edit an [RDF list](collection.md)
+and `g.resource(subject)` to [navigate references](resource.md).
 Both bind the selected graph without inserting any triples. On a Dataset,
 first select the default graph or a named graph. Neither view inherits
 the SPARQL default graph scope.
@@ -224,12 +224,12 @@ never reads triples or contacts a backend. A dictionary keyed by
 `team` still finds its entry through `ds.get_graph(ex.team)` after
 `team.remove((None, None, None))`. This also holds if the named graph
 is dropped and recreated in the same Store, because [views follow the
-graph slot](20261206-dataset-interface.md#working-with-graphs).
+graph slot](dataset.md#working-with-graphs).
 
 Use `set(g) == set(h)` for exact triple equality on small graphs. Use
 `g.isomorphic(h)` to allow blank-node renaming. Share one implementation
 with `rdflib.compare.isomorphic` and apply one mapping across ordinary
-and nested [RDF terms](20261207-rdf-term-model.md). A change of predicate
+and nested [RDF terms](rdf-terms.md). A change of predicate
 cannot be explained by renaming a blank node. This distinction follows
 the concept of [graph isomorphism](https://www.w3.org/TR/rdf11-concepts/#graph-isomorphism).
 Python handle equality remains a library design choice. See the
@@ -240,22 +240,14 @@ Remove implicit graph ordering in v8. Comparing two graphs with `<`,
 `<=`, `>` or `>=` raises `TypeError`. Sorting by name is an application
 choice. Interpreting these operators as subset tests could silently
 turn a comparison into a scan of a remote graph. See the
-[migration examples](20261207-v8-migration.md#graph-comparisons).
+[migration examples](../../migration/v8.md#graph-comparisons).
 
-## Alternatives and consequences
+## Migration
 
-Keeping inheritance preserves existing type checks but lets a well-typed
-triple consumer receive four values. A single collection of statements
-with optional graph names moves that choice into every triple loop.
-Separate interfaces make existing graph code predictable at the cost of
-migrating plugins and dataset consumers.
-
-Identifier-only equality is cheap but conflates graphs in different stores.
-Content-based equality can scan remote data and makes mutable graphs
-difficult dictionary keys. Applications that group by name should key on
+Applications that group by name should key on
 the identifier explicitly. For a graph algorithm, choose the dataset's
 default graph or a named graph. To run it over all distinct triples,
-[copy the triples into a separate graph](20261206-dataset-interface.md#rdf-12-data-and-interchange).
+[copy the triples into a separate graph](dataset.md#rdf-12-data-and-interchange).
 
 ## Acceptance checks
 
@@ -273,7 +265,7 @@ graph. Cover absent values, an existing target among several values,
 false-valued literals and the same triple in a sibling. Verify that
 `set()` returns the receiving graph. Repeat invalid inputs with
 `python -O` and verify that the Store receives no writes. Exercise the
-[Store failure checks](20261206-store-interface.md#acceptance-checks).
+[Store failure checks](store.md#acceptance-checks).
 
 Run the set operator example and repeat with a named graph. Check both
 the result and the original through a second handle. Editing a binary
@@ -296,7 +288,15 @@ Exercise all four ordering operators, including a graph compared with
 itself. Verify that an explicit sort key works and that changing a
 predicate in a blank-node graph makes isomorphism fail.
 
-For ordinary [streaming parsing](20261207-rdf-io.md), permit a valid
+For ordinary [streaming parsing](rdf-io.md), permit a valid
 prefix in the receiving graph on late failure. Test a mixed-format
 document with a final named graph. It must never write to a sibling.
 Require staging or an equivalent atomic path for SPARQL loads.
+
+## Related architecture decisions
+
+- [Adopt the RDF 1.2 term model](../../decisions/20261217-rdf-term-model.md)
+- [Separate application bindings from imported prefix hints](../../decisions/20261217-namespace-bindings.md)
+- [Separate Graph and Dataset](../../decisions/20261217-graph-and-dataset.md)
+- [Compare graphs by the handles they represent](../../decisions/20261217-graph-identity.md)
+- [Guarantee atomic replacement](../../decisions/20261217-atomic-replacement.md)

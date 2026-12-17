@@ -1,10 +1,10 @@
 # Parsing and serializing RDF in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026. The examples describe the public design.
     Callback names and the streaming writer API remain open.
 
-## Context
+## Scope
 
 A TriG document declares an empty graph and describes a claim in another.
 A parser that forwards only quads loses the empty name. A parser that gets
@@ -13,10 +13,10 @@ a writable graph and its backing store can reach unrelated graphs. The
 can even change the default graph of a shared store. A converter reading
 a large input may need neither a graph nor a store.
 
-## Proposed decision
+## Specification
 
-Keep `parse` and `serialize` on [Graph](20261207-graph-interface.md)
-and [Dataset](20261206-dataset-interface.md). Parsing appends and returns
+Keep `parse` and `serialize` on [Graph](graph.md)
+and [Dataset](dataset.md). Parsing appends and returns
 the receiver. Preserve bytes when an encoding is requested, text when it
 is omitted and existing destination forms. Keep statement-only streaming
 through `Sink`. Make the receiver's scope explicit to the plugin.
@@ -38,7 +38,7 @@ An explicit format takes precedence over a recognized media type, then a
 suffix, then the documented default for that operation. Reject an unknown
 explicit format. Keep media parameters, final retrieval IRI, base IRI,
 encoding and format-specific options available separately. A parser
-receives the opened source and [resource policy](20261207-resource-access.md).
+receives the opened source and [resource policy](resource-access.md).
 Do not reopen the location to guess a format or try a different parser
 after consuming data. Close library-owned resources on success and
 failure. Leave caller-owned streams open.
@@ -69,8 +69,8 @@ graph declaration creates an extra assertion.
   semantics. Disclose buffering and decline a streaming requirement if
   the adapter cannot meet it.
 
-Keep [prefix resolution](20261207-namespaces.md) local to the document
-and pass exact tokens to the [datatype layer](20261207-datatypes.md).
+Keep [prefix resolution](namespaces.md) local to the document
+and pass exact tokens to the [datatype layer](datatypes.md).
 Validate resolved IRIs, Unicode scalar values, well-formed language tags
 and legal tag, direction and datatype combinations at RDF construction.
 Apply the same structural checks to direct and bulk writes and result
@@ -79,7 +79,7 @@ decoders. Keep structurally valid ill-typed literals.
 ### Write from the appropriate view
 
 Use list shorthand only if reading it back preserves the graph. A
-[Collection](20261208-collection-interface.md) can be a valid sequence
+[Collection](collection.md) can be a valid sequence
 even when shared cells, named heads or metadata require explicit
 `rdf:first` and `rdf:rest` triples. Use those triples for structures
 that cannot be abbreviated safely. A malformed sequence can still be
@@ -108,7 +108,7 @@ from events alone. Pretty printers can require repeated traversal. Do
 not make every parser build a graph or every serializer buffer its input.
 A statement-only export cannot promise to preserve empty graphs.
 
-Check the requested shape and known [version constraints](20261207-version-support.md)
+Check the requested shape and known [version constraints](version-support.md)
 before opening a destination. Dataset output defaults to TriG. TriG must
 preserve empty declarations. Selecting N-Quads explicitly requests
 memberships only. Document the loss of empty names at that call. Reject
@@ -117,14 +117,14 @@ term discovered late in a stream raises an error and can leave partial
 output. Never replace it with a string. Route graph-valued SPARQL results
 through the graph writers and keep rows and booleans with result codecs.
 
-## Alternatives and checks
+## Implementation and acceptance checks
 
 A quad iterator is smaller but cannot describe an empty graph. A shared
 mutable graph gives legacy plugins familiar operations at the cost of
 isolation. Requiring atomic parsing everywhere would impose staging on
 unbounded streams. The proposal makes atomicity a consumer requirement.
 
-In the [integrated exercise](20261207-v8-migration.md#integrated-exercise),
+In the [integrated exercise](../../migration/v8.md#integrated-exercise),
 an unmodified PyOxigraph 0.5.13 load omitted the empty graph. The
 declaration-aware path retained it. Test a late named graph in JSON-LD,
 a failing sink, non-seekable input, a redirect with a changed base, two
@@ -132,3 +132,9 @@ imports with identical blank labels and a late incompatible term. Compare
 peak memory and time to first statement on direct and adapted paths.
 Check the [TriG draft](https://www.w3.org/TR/rdf12-trig/) and
 [N-Quads draft](https://www.w3.org/TR/rdf12-n-quads/) separately.
+
+## Related architecture decisions
+
+- [Select RDF and SPARQL versions per operation](../../decisions/20261217-version-selection.md)
+- [Scope plugin discovery and selection](../../decisions/20261217-plugin-selection.md)
+- [Separate explicit resource access from indirect requests](../../decisions/20261217-resource-access.md)

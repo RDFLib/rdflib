@@ -74,7 +74,8 @@ Given a version number `MAJOR.MINOR.PATCH`, increment the:
 * [Code of Conduct](CODE_OF_CONDUCT.md)
 * [Persisting N3 Terms](persisting_n3_terms.md)
 * [Type Hints](type_hints.md)
-* [Decisions](decisions.md)
+* [RDFLib 8 design](design/v8/index.md)
+* [Decision records](decisions.md)
 
 ## Source Code
 

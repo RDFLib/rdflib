@@ -1,10 +1,10 @@
 # RDF term persistence and reconstruction in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026. The contract and migration policy are
     open for review. The experiments do not select a binary format.
 
-## Context
+## Scope
 
 A graph written with RDFLib 7.6.0 on Python 3.13.8 contained seven
 triples. Opening a copy with the **same RDFLib release** on Python
@@ -26,14 +26,14 @@ Conversely, `"chat"@FR` and `"chat"@fr` compare equal but produce distinct
 keys. An upgrade must preserve both the data and the ability to find it.
 
 The dependency on the selected Python protocol is a property of this
-store implementation. See the [compatibility guidance](../persistence.md#pickle-compatibility-across-python-versions)
+store implementation. See the [compatibility guidance](../../persistence.md#pickle-compatibility-across-python-versions)
 for existing stores. This proposal concerns future formats and migration.
 It does not change a released backend.
 
-## Proposed decision
+## Specification
 
-Specify exact construction in the [term model](20261207-rdf-term-model.md)
-and observable behaviour in the [Store contract](20261206-store-interface.md).
+Specify exact construction in the [term model](rdf-terms.md)
+and observable behaviour in the [Store contract](store.md).
 Give each backend ownership of its physical encoding and version history.
 An interface adapter alone cannot migrate an on-disk representation.
 
@@ -90,7 +90,7 @@ stable, versioned reconstruction function with primitive fields and no
 post-construction mutation. Test ordinary Python archives separately from
 registered Store records.
 
-During the [v8 alias window](20261207-rdf-term-model.md#iri-and-blank-node-naming),
+During the [v8 alias window](rdf-terms.md#iri-and-blank-node-naming),
 provide a trusted archive reader that handles both old class references
 without consulting deprecated exports. Keep that reader available after
 the public names disappear in v9.
@@ -126,7 +126,7 @@ The v7 migration path is an RDF dump and reload into a fresh v8 store.
    parsing. Load into a fresh store and restore any separately recorded
    graph names. Reopen the destination and reconcile graph names, graph
    memberships and exact lexical forms with the source before cutover.
-   The [Store acceptance check](20261206-store-interface.md#v7-dump-and-reload)
+   The [Store acceptance check](store.md#v7-dump-and-reload)
    exercises two distinct spellings of the same integer.
 
 A source with mixed pickle protocols can hide rows from its own v7
@@ -188,3 +188,10 @@ test cold reads, nested terms, real migrations, interrupted cutover,
 malformed records and multiple supported Python versions. A backend-specific
 recovery tool for mixed stores must reconcile physical IDs or report
 which data it cannot recover.
+
+## Related architecture decisions
+
+- [Make concrete RDF terms immutable and final](../../decisions/20261217-immutable-terms.md)
+- [Represent the default graph with a dedicated marker](../../decisions/20261217-default-graph.md)
+- [Introduce a versioned Store interface](../../decisions/20261217-store-interface.md)
+- [Preserve RDF term identity across storage and migration](../../decisions/20261217-term-persistence.md)

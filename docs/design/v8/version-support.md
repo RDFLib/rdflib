@@ -1,10 +1,10 @@
 # RDF and SPARQL version support in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026. The 1.2 references below are dated
     drafts. Recheck them before release.
 
-## Context
+## Scope
 
 A catalogue has used this query for years.
 
@@ -32,11 +32,11 @@ A document or operation may carry a version announcement. A directive
 announcing 1.1 can itself prevent a legacy 1.1 parser from reading the
 document. Avoid adding one to ordinary 1.1 output.
 
-## Proposed decision
+## Specification
 
-Use one [RDF term model](20261207-rdf-term-model.md) capable of
-representing 1.2 data. Keep [Graph](20261207-graph-interface.md) and
-[Dataset](20261206-dataset-interface.md) independent of any single
+Use one [RDF term model](rdf-terms.md) capable of
+representing 1.2 data. Keep [Graph](graph.md) and
+[Dataset](dataset.md) independent of any single
 interchange version. Choose compatibility per operation.
 
 | Operation | Behaviour without a caller constraint | Explicit constraint |
@@ -94,7 +94,7 @@ Reject a conflicting version requested at execution.
 Distinguish faithful result transport from presentation. An explicit
 [CSV export](https://www.w3.org/TR/sparql12-results-csv-tsv/) requests
 a lossy table. Never choose CSV for a faithful result exchange or a
-fallback requiring RDF identity. Keep the [RDF writer](20261207-rdf-io.md)
+fallback requiring RDF identity. Keep the [RDF writer](rdf-io.md)
 choice independent of result transport.
 
 ### Announcements and capability checks
@@ -124,21 +124,18 @@ before release. The Query draft consults the media type in the absence of
 a directive, while the Protocol draft gives a conflicting request parameter
 precedence. Test protocol handling separately from parsing a local string.
 
-The [processor](20261207-sparql-processor.md) checks the requested
-operation against available [Store](20261206-store-interface.md)
+The [processor](sparql-processor.md) checks the requested
+operation against available [Store](store.md)
 capabilities. Storing a triple term, matching its components in SPARQL
 and encoding it in a response are separate capabilities. For each release,
 publish tested support by operation and format against dated drafts.
 Claim a complete profile only once the applicable paths pass conformance
 tests.
 
-## Alternatives and consequences
+## Streaming output
 
-A process-wide switch couples unrelated applications. A version fixed
-on each graph forces callers to copy data to export for different peers.
-Automatic conversion can lose direction, alter identity or introduce
-assertions. Require callers to choose an explicit transformation when
-a faithful export is impossible.
+Require callers to choose an explicit transformation when a faithful
+export is impossible.
 
 A streaming writer may encounter a 1.2 term after writing a long prefix.
 A writer can stage output, preflight a repeatable source or announce a
@@ -164,3 +161,7 @@ partial output. Never silently discard the incompatible value.
   [JSON results draft](https://www.w3.org/TR/2026/WD-sparql12-results-json-20261119/)
   encoding. Check `its:dir` and a nested triple term separately. Repeat
   against a service that supports only 1.1 operations.
+
+## Related architecture decisions
+
+- [Select RDF and SPARQL versions per operation](../../decisions/20261217-version-selection.md)

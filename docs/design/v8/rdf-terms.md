@@ -1,10 +1,10 @@
 # The RDF term model in RDFLib 8
 
-!!! note "Status"
-    Proposed on 7 December 2026. The v8 design decisions below have
+!!! note "Proposed design specification"
+    Proposed on 7 December 2026. The proposed term model has
     prototype evidence and release checks for the integrated implementation.
 
-## Context
+## Scope
 
 A catalogue imports two integer literals, `"01"^^xsd:integer` and
 `"1"^^xsd:integer`, for the same subject and predicate. A numeric filter
@@ -34,14 +34,14 @@ intercept these terms because the encoder already accepts them as strings.
 This is a generic [Python JSON](https://docs.python.org/3/library/json.html)
 example. RDF-aware encoders can preserve both language tags.
 
-## Proposed decision
+## Specification
 
 Use RDF term identity for Python equality and hashing, graph membership,
 persistent lookup, compatible bindings and SPARQL `sameTerm`. Keep
 datatype interpretation and SPARQL value comparison separate. Follow
 [RDF 1.1 Concepts](https://www.w3.org/TR/rdf11-concepts/#section-Graph-Literal),
 the [RDF 1.2 Concepts draft](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/)
-and the selected [SPARQL language version](20261207-version-support.md).
+and the selected [SPARQL language version](version-support.md).
 
 - Make all four term kinds immutable. Equality and hashing must remain
   stable after construction, including through every nested triple term.
@@ -250,7 +250,7 @@ applied both renames to RDFLib `3b32b155`. All 136 library modules passed
 type checking. The unmodified offline suite passed 9,167 tests and failed
 three that expected old display strings. Updating four expected strings
 in those three tests in a temporary checkout yielded 9,170 passes. The
-[persistence proposal](20261207-term-persistence.md#class-name-compatibility)
+[persistence proposal](term-persistence.md#class-name-compatibility)
 covers trusted archives, warnings and registered Store keys.
 
 Expose `RDF.reifies`, `RDFS.Proposition` and `RDF.dirLangString` in the
@@ -270,7 +270,7 @@ classes with a deprecation warning throughout v8 and remove it in v9.
 |---|---|
 | `IRI` | The IRI string, without angle brackets |
 | `BlankNode` | The identifier string, without a syntax prefix |
-| `Literal` | The [interpreted value](20261207-datatypes.md) where available, otherwise the literal |
+| `Literal` | The [interpreted value](datatypes.md) where available, otherwise the literal |
 | `TripleTerm` | The immutable term itself, preserving nested RDF kinds and identity |
 
 For a triple term, `term.to_python() is term`.
@@ -292,7 +292,7 @@ calling the constructor. [RDF 1.2 Concepts §3.4](https://www.w3.org/TR/rdf12-co
 
 Expose the decoded lexical form as a read-only `lexical_form` and
 preserve `str(literal)`. Use `to_python()` for interpretation. See
-[Python names](20261207-v8-migration.md#python-names) for the migration.
+[Python names](../../migration/v8.md#python-names) for the migration.
 
 ```python
 from rdflib import Literal, XSD
@@ -467,8 +467,8 @@ from migrating an RDF store.
 
 ### Exact construction at the input boundary
 
-Use the same exact construction path for [RDF parsers](20261207-rdf-io.md),
-result codecs and [persistent readers](20261207-term-persistence.md).
+Use the same exact construction path for [RDF parsers](rdf-io.md),
+result codecs and [persistent readers](term-persistence.md).
 A normalization switch alone may still permit datatype-specific lexical
 rewrites. Test whitespace in `xsd:token`, long doubles, signed numeric
 tokens and unknown datatypes. A writer may quote a typed lexical form
@@ -485,16 +485,16 @@ import can collapse the same pair even when the dump contains both
 spellings. The explicit setting makes the migration reproducible while
 v8 moves to exact construction by default.
 
-Use the [Store migration check](20261206-store-interface.md#v7-dump-and-reload)
+Use the [Store migration check](store.md#v7-dump-and-reload)
 to verify that both terms survive. They have the same Python integer
 value and different RDF identities. Persisting and retrieving either
 literal in v8 must preserve its lexical form.
 
-## Consequences and acceptance checks
+## Acceptance checks
 
 Preserving lexical forms can increase graph counts and change exact joins.
 Test both spellings above through parsing, graph lookup, SPARQL, output,
-pickle and an actual reopened [Store](20261206-store-interface.md).
+pickle and an actual reopened [Store](store.md).
 Verify that equal terms have the same persistent key even when the language
 tag casing differs. Test older Python archives separately from RDF dumps.
 
@@ -517,6 +517,13 @@ on `edmond/prototype-term-interning`.
   text. Verify that `TripleTerm.to_python()` returns the same object,
   including when it contains another triple term.
 - Exercise nested triple terms containing directional literals through
-  parsers and SPARQL. Run the [store migration checks](20261206-store-interface.md#v7-dump-and-reload).
+  parsers and SPARQL. Run the [store migration checks](store.md#v7-dump-and-reload).
 - Compare peak memory, construction and lookup on the same large graph.
   Publish the source changes required of users and plugin authors.
+
+## Related architecture decisions
+
+- [Adopt the RDF 1.2 term model](../../decisions/20261217-rdf-term-model.md)
+- [Make concrete RDF terms immutable and final](../../decisions/20261217-immutable-terms.md)
+- [Remove string inheritance from Literal](../../decisions/20261217-literal-representation.md)
+- [Preserve RDF term identity across storage and migration](../../decisions/20261217-term-persistence.md)

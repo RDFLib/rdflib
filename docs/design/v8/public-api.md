@@ -1,20 +1,20 @@
 # The public interface of RDFLib
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026 for RDFLib 8 and later releases.
-    The [v8 migration record](20261207-v8-migration.md) covers individual changes.
+    The [v8 migration guide](../../migration/v8.md) covers individual changes.
 
-## Context
+## Scope
 
 Can an application import a name it sees in the reference manual? Can a
 Store plugin override a method that RDFLib happens to call? The
-[typing guide](../type_hints.md#versioning-compatibility-and-stability)
+[typing guide](../../type_hints.md#versioning-compatibility-and-stability)
 describes an implicit public API. Discovery alone gives conflicting
 answers. For example, [graph exports](https://github.com/RDFLib/rdflib/blob/3b32b155/rdflib/graph.py#L390-L430)
 include underscore-prefixed typing helpers. A generated page can show
 implementation details alongside supported calls.
 
-## Proposed decision
+## Specification
 
 Publish a versioned public API reference with each release. A user should
 be able to find the supported import path, call signature, behaviour and
@@ -35,7 +35,7 @@ and [semantic versioning](https://semver.org/spec/v2.0.0.html).
   at the advertised path. Importing a dependency into a module does not
   make it a supported re-export.
 - Include public constructors, methods, properties, constants, exceptions,
-  keyword names, defaults and [type aliases](../type_hints.md#public-type-aliases).
+  keyword names, defaults and [type aliases](../../type_hints.md#public-type-aliases).
   Include supported Python operations such as iteration, membership,
   equality, hashing and context management. Describe the syntax people
   use, such as `len(ds)`. A protocol can be public even when its special
@@ -45,7 +45,7 @@ and [semantic versioning](https://semver.org/spec/v2.0.0.html).
   Changing the deletion scope while preserving a signature is a
   breaking change. Exact error text, cache layout and incidental iteration order
   remain implementation details unless explicitly guaranteed.
-- Give [plugin authors](20261207-plugin-architecture.md) a separate section
+- Give [plugin authors](plugins.md) a separate section
   of the same public reference. Cover registration, stable format names,
   entry points, supported inheritance, override hooks and the calls RDFLib
   makes into plugins. Public construction or invocation alone grants no
@@ -54,7 +54,7 @@ and [semantic versioning](https://semver.org/spec/v2.0.0.html).
   public exports. Exclude incidental imports, private modules and
   implementation helpers from the public reference. Clearly label any
   generated internals pages. Keep compatibility for stored data and wire
-  formats explicit in their [own records](20261207-term-persistence.md).
+  formats explicit in the [persistence specification](term-persistence.md).
 
 ### Resolve ambiguity before shipping
 
@@ -80,7 +80,7 @@ omits a supported name.
 
 Prefer idiomatic Python and one clear way to express each operation.
 Keep distinct operations when callers need a guarantee such as atomicity,
-streaming or exact graph membership. The [developer guide](../developers.md#designing-python-interfaces)
+streaming or exact graph membership. The [developer guide](../../developers.md#designing-python-interfaces)
 gives practical review criteria.
 
 Introduce compatible additions and deprecations in minor or major
@@ -102,7 +102,7 @@ break and give users a way to audit it. A warning cannot recover their
 intent. Do not promise that an entire application from the previous
 major release will run unchanged.
 
-## Consequences and checks
+## Compatibility and acceptance checks
 
 Review the public API diff against the last release, including removals,
 changed defaults, keyword names, aliases and extension contracts. Check
@@ -111,6 +111,6 @@ signature diff cannot detect. Run a third-party Store and result plugin
 against the documented hooks. Require examples of a safe rename and a
 semantic break in each applicable migration guide.
 
-This adds release work. Using `__all__` alone misses methods, protocols
-and behaviour. Treating every importable object as stable would make
-ordinary refactoring a breaking change.
+## Related architecture decisions
+
+- [Establish a public API compatibility policy](../../decisions/20261217-public-api.md)

@@ -1,79 +1,79 @@
-# Decision Records
+# Decision records
 
-To ensure that significant changes to RDFLib are made with sufficient consultation, consideration and planning they should be preceded by a decision record that captures the particulars of the decision that lead to the change.
+A decision record explains why RDFLib chose a particular direction and
+which trade-offs maintainers and users should expect. Use one record per
+significant choice. Decisions about project practices can also merit a record.
 
-Decision records present the users and maintainers of RDFLib with an opportunity to review decisions before effort is expended to implement the decision in code, and it also makes it possible to review decisions without having to reconstruct them from the code changes that implement them.
+## Choosing a document
 
-Whether a change is significant is hard to measure objectively, but some characteristics that may indicate that a change is significant include:
-
-* It will require changes to code that use RDFLib.
-* It cannot be reversed without requiring changes to code that use RDFLib.
-* It is onerous to reverse later.
-* It increases the maintenance burden of RDFLib.
-* It is very large.
-
-Some of these characteristics are not binary but measured in degrees, so some discretion is required when determining if an architectural decision record is appropriate.
-
-Decision records may also be used for changes that do not have any of the listed characteristics if a decision record would be otherwise helpful, for example to capture a decision to change the maintenance process of RDFLib.
-
-Changes not preceded by decision records won't be rejected solely on this basis even if they are deemed significant, and decision records may also be created retrospectively for changes.
-
-Decision records as described here are similar to the concept of [Architectural Decision Records](https://adr.github.io/), though it is slightly broader as it could include decisions which are not classified as architectural.
+- **Decision record** — Capture a choice that affects callers, crosses
+  components, adds substantial maintenance work or would be expensive to
+  reverse. For example, explain [why Dataset has its own interface](decisions/20261217-graph-and-dataset.md).
+- **Design specification** — Define the proposed behaviour, examples,
+  constraints, open questions and acceptance checks for an area of work.
+  The [Dataset specification](design/v8/dataset.md) defines the effect of
+  each quad pattern. Revise it as review and implementation progress.
+- **Migration guide** — Show how to audit existing code and stored data.
+  Keep [proposed migrations](migration/v8.md) distinct from the
+  [upgrade guide for implemented changes](upgrade7to8.md).
+- **Reference and guides** — Document the supported API and teach callers
+  how to use it. Keep these in step with the implementation.
 
 ## Creating a decision record
 
-Decision records should be added to the RDFLib repository in the `./docs/decisions/` directory with a name `{YYYYmmdd}-{title}.md`.
+Propose a record for community and maintainer review before committing
+substantial implementation effort where practical. Use judgement. A
+missing record alone is never grounds to reject a change. Retrospective
+records are welcome.
 
-The content of the decision record should succinctly describe the context of the decision, the decision itself, and the status of the decision.
+Create `docs/decisions/{YYYYmmdd}-{title}.md` and link it from this index.
+State the status and date, context, decision, alternatives and consequences.
+Link to the relevant specifications for detailed behaviour. See
+[Michael Nygard’s article](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions.html)
+and the [decision record template](https://github.com/joelparkerhenderson/architecture-decision-record/blob/main/templates/decision-record-template-by-michael-nygard/index.md).
 
-Decision records should preferably follow [Michael Nygard decision record template](https://github.com/joelparkerhenderson/architecture-decision-record/blob/main/templates/decision-record-template-by-michael-nygard/index.md) that he described in a [2011 article](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions.html) on documenting architecture decisions.
+Mark a proposal accepted when agreed. Preserve the rationale of accepted
+records. If the choice changes, write a new record and link both records,
+marking the earlier one superseded. For questions, see
+[Further help and contact](index.md#further-help-contact).
 
-For questions about decision records please reach out to the RDFLib maintainers and community using the options given in [further_help_and_contact].
+## Proposed decisions for RDFLib 8 {#decisions-list}
 
-## RDFLib 8 reading order {#decisions-list}
+For the architectural overview and reading order, start with the
+[RDFLib 8 design specifications](design/v8/index.md). These records were
+extracted on 17 December 2026 from proposals originally made earlier in
+December. Each remains open for review.
 
-**Short architectural overview**
+### Compatibility and standards
 
-[Public interface](decisions/20261207-public-api.md) → [RDF term model](decisions/20261207-rdf-term-model.md) → [Graph](decisions/20261207-graph-interface.md) → [Dataset](decisions/20261206-dataset-interface.md) → [Store](decisions/20261206-store-interface.md)
+- [Establish a public API compatibility policy](decisions/20261217-public-api.md)
+- [Select RDF and SPARQL versions per operation](decisions/20261217-version-selection.md)
 
-Read Dataset before Store to see which graph memberships callers can observe and change before considering how a backend implements those operations.
+### RDF terms and names
 
-### 1. Scope of v8
+- [Adopt the RDF 1.2 term model](decisions/20261217-rdf-term-model.md)
+- [Make concrete RDF terms immutable and final](decisions/20261217-immutable-terms.md)
+- [Remove string inheritance from Literal](decisions/20261217-literal-representation.md)
+- [Separate application bindings from imported prefix hints](decisions/20261217-namespace-bindings.md)
 
-- [The public interface of RDFLib](decisions/20261207-public-api.md) (proposed)
-- [RDF and SPARQL version support in RDFLib 8](decisions/20261207-version-support.md) (proposed)
+### Graphs and datasets
 
-### 2. RDF terms and names
+- [Separate Graph and Dataset](decisions/20261217-graph-and-dataset.md)
+- [Compare graphs by the handles they represent](decisions/20261217-graph-identity.md)
+- [Represent the default graph with a dedicated marker](decisions/20261217-default-graph.md)
 
-- [The RDF term model in RDFLib 8](decisions/20261207-rdf-term-model.md) (proposed)
-- [Datatype interpretation and Python conversion in RDFLib 8](decisions/20261207-datatypes.md) (proposed)
-- [Namespace bindings and prefixed names in RDFLib 8](decisions/20261207-namespaces.md) (proposed)
+### Plugins, storage and transactions
 
-### 3. Working with RDF
+- [Scope plugin discovery and selection](decisions/20261217-plugin-selection.md)
+- [Introduce a versioned Store interface](decisions/20261217-store-interface.md)
+- [Make transaction participation explicit](decisions/20261217-transactions.md)
+- [Guarantee atomic replacement](decisions/20261217-atomic-replacement.md)
+- [Preserve RDF term identity across storage and migration](decisions/20261217-term-persistence.md)
 
-- [The Graph interface in RDFLib 8](decisions/20261207-graph-interface.md) (proposed)
-- [The Dataset interface in RDFLib 8](decisions/20261206-dataset-interface.md) (proposed)
-- [The Collection interface in RDFLib 8](decisions/20261208-collection-interface.md) (proposed)
-- [The Resource interface in RDFLib 8](decisions/20261208-resource-interface.md) (proposed)
+### External access
 
-### 4. Implementing storage
-
-- [Plugin discovery and selection in RDFLib 8](decisions/20261207-plugin-architecture.md) (proposed)
-- [A dataset-aware Store interface for RDFLib 8](decisions/20261206-store-interface.md) (proposed)
-- [Store lifecycle and transactions in RDFLib 8](decisions/20261215-store-lifecycle-and-transactions.md) (proposed)
-- [RDF term persistence and reconstruction in RDFLib 8](decisions/20261207-term-persistence.md) (proposed)
-
-### 5. I/O and queries
-
-- [Resource access in RDFLib 8](decisions/20261207-resource-access.md) (proposed)
-- [Parsing and serializing RDF in RDFLib 8](decisions/20261207-rdf-io.md) (proposed)
-- [The SPARQL processor in RDFLib 8](decisions/20261207-sparql-processor.md) (proposed)
-- [SPARQL results in RDFLib 8](decisions/20261207-sparql-results.md) (proposed)
-
-### 6. Upgrading
-
-- [Compatibility and migration for RDFLib 8](decisions/20261207-v8-migration.md) (proposed)
+- [Separate explicit resource access from indirect requests](decisions/20261217-resource-access.md)
 
 ## Historical decisions
 
-- [Default branch](decisions/20220826-default_branch.md)
+- [Default branch](decisions/20220826-default_branch.md) (accepted)

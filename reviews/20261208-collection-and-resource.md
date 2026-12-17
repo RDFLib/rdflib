@@ -1,7 +1,7 @@
 # Collection and Resource design review
 
-8 December 2026 · Evidence for the [Collection](../docs/decisions/20261208-collection-interface.md)
-and [Resource](../docs/decisions/20261208-resource-interface.md) proposals.
+8 December 2026 · Evidence for the [Collection](../docs/design/v8/collection.md)
+and [Resource](../docs/design/v8/resource.md) proposals.
 
 ## Method
 
@@ -44,7 +44,7 @@ measurements of user preferences.
   navigation and kept Graph as the route to raw terms.
 - **What does equality mean?** Four reviewers used exact Python graph
   identity to avoid collisions between stores. The v8 [graph handle
-  proposal](../docs/decisions/20261207-graph-interface.md#distinguish-a-handle-from-its-contents)
+  proposal](../docs/design/v8/graph.md#distinguish-a-handle-from-its-contents)
   already fixes those collisions, so the synthesis uses it to preserve
   equality across repeated handles for one graph.
 - **What if a property has two values?** The Astra designs retained

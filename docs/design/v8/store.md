@@ -1,12 +1,12 @@
 # A dataset-aware Store interface for RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 6 December 2026. The transition through v8 and retirement
     of the legacy interface in v9 require maintainer and plugin review.
 
-## Context
+## Scope
 
-The [Dataset decision](20261206-dataset-interface.md) defines which
+The [Dataset specification](dataset.md) defines which
 statements a caller can see or change. A store must be able to answer two
 different questions about a triple shared by two graphs. Which graphs
 assert it? How many matches does a single SPARQL triple pattern produce
@@ -23,7 +23,7 @@ different answers depending on the plugin.
 [SPARQLStore](https://github.com/RDFLib/rdflib/blob/7.6.0/rdflib/plugins/stores/sparqlstore.py)
 and [Oxrdflib 0.5.0](https://github.com/oxigraph/oxrdflib/blob/v0.5.0/src/oxrdflib/store.py#L102-L187).
 
-## Decision
+## Specification
 
 Introduce a versioned dataset storage interface in v8. New plugins can
 implement it directly. RDFLib selects the interface once when binding a
@@ -38,7 +38,7 @@ cannot implement faithfully raises an explicit unsupported-operation error.
 Report known capability gaps before starting a write. In a streaming
 batch, check each item before admitting it. An unsupported late item can
 leave a prefix unless atomicity was requested. Check atomic operations as
-a whole. See [plugin binding](20261207-plugin-architecture.md).
+a whole. See [plugin binding](plugins.md).
 
 ### The minimum vocabulary
 
@@ -67,8 +67,8 @@ class DatasetStore(Protocol):
     def drop_graph(self, name: GraphName) -> None: ...
 ```
 
-The sketch covers dataset access. See [Store lifecycle and transactions](20261215-store-lifecycle-and-transactions.md)
-for session ownership and [namespace bindings](20261207-namespaces.md)
+The sketch covers dataset access. See [Store lifecycle and transactions](transactions.md)
+for session ownership and [namespace bindings](namespaces.md)
 for prefix management. Put transaction control, native query execution
 and atomic replacement behind explicit optional interfaces.
 Register support by interface version and capabilities, since an existing third-party plugin
@@ -139,7 +139,7 @@ Explicit SPARQL clauses control their respective scopes. The evaluator
 resolves variable graph targets for each solution. It must keep an
 unbound variable distinct from a wildcard deletion.
 
-- Carry the [requested read scope](20261206-dataset-interface.md#sparql-12-query-and-update)
+- Carry the [requested read scope](dataset.md#sparql-12-query-and-update)
   explicitly. Distinguish the stored default, the named union and the
   inclusive union. To derive the named union, exclude the default key
   before deduplicating triples. Subtracting default triples afterwards
@@ -208,7 +208,7 @@ transaction guarantees for a whole request separately from each operation.
 
 ### Atomic value replacement
 
-Treat [`Graph.set()`](20261207-graph-interface.md#replace-values-atomically)
+Treat [`Graph.set()`](graph.md#replace-values-atomically)
 as one operation on an exact graph, subject and predicate. The default
 Memory implementation must support it. Other plugins can opt in for
 the graph keys and RDF terms they can handle exactly. Support for
@@ -250,7 +250,7 @@ that already merged two graphs needs the original source or an operator's
 decision to recover provenance. Opening a store must never trigger an
 implicit destructive migration.
 
-Follow the [term persistence proposal](20261207-term-persistence.md)
+Follow the [term persistence proposal](term-persistence.md)
 for exact reconstruction and version checks. A lookup miss must leave
 the dictionary unchanged. Verify the storage format before using any
 legacy operation that can allocate IDs, including reads. Reconcile
@@ -273,7 +273,7 @@ For one graph, use N-Triples. For a dataset, preserve the default graph,
 named graph memberships and blank nodes shared across graphs in one
 dataset export. Verify empty named graphs explicitly. A quad-only dump
 needs a separate record of those names. See the
-[legacy store migration procedure](20261207-term-persistence.md#upgrading-a-legacy-store).
+[legacy store migration procedure](term-persistence.md#upgrading-a-legacy-store).
 
 **Migration acceptance check.** With released v7 BerkeleyDB, add
 `Literal("01", datatype=XSD.integer, normalize=False)` and
@@ -289,13 +289,7 @@ graph in a fresh process. Check the following observations.
   for `"001"^^xsd:integer` misses.
 - On separate copies, deleting either term leaves the other retrievable.
 
-## Alternatives and rollout
-
-| Option | Tradeoff |
-|---|---|
-| Keep the existing Store contract indefinitely | Lowest immediate plugin cost. Context objects, implicit query scope and unreliable membership recovery remain part of every future integration. |
-| Require every plugin to switch in v8 | A single implementation path at release. Applications must coordinate upgrades across all stores and wrappers at once. |
-| Introduce the new interface and adapt old plugins in v8 | Recommended. RDFLib carries one compatibility adapter and two plugin contracts during migration. Plugin authors can test against observable behaviour before switching. |
+## Plugin migration
 
 In v8 publish a plugin migration guide and reusable conformance tests.
 Deprecate legacy dataset dispatch at plugin registration or initialisation,
@@ -329,3 +323,11 @@ exported and reloaded. Version each backend's on-disk format independently.
    values and the earlier edit survive. Test a successful replacement
    followed by outer rollback, an unsupported target with zero writes and
    a lost reply with no replay.
+
+## Related architecture decisions
+
+- [Represent the default graph with a dedicated marker](../../decisions/20261217-default-graph.md)
+- [Introduce a versioned Store interface](../../decisions/20261217-store-interface.md)
+- [Make transaction participation explicit](../../decisions/20261217-transactions.md)
+- [Guarantee atomic replacement](../../decisions/20261217-atomic-replacement.md)
+- [Preserve RDF term identity across storage and migration](../../decisions/20261217-term-persistence.md)

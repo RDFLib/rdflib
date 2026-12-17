@@ -49,7 +49,7 @@ RDFLib will provide public type aliases under the `rdflib.typing` package, for e
 
 ## Versioning, Compatibility and Stability
 
-The [public API proposal](decisions/20261207-public-api.md) would make
+The [public API proposal](design/v8/public-api.md) would make
 the supported interface explicit from v8. The description below explains
 the existing policy. Runtime type aliases and annotation corrections
 have different compatibility rules.

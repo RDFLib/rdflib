@@ -1,6 +1,6 @@
 # Review of the Python API carried into RDFLib 8
 
-7 December 2026 · Design review, separate from the [public API proposal](../docs/decisions/20261207-public-api.md).
+7 December 2026 · Design review, separate from the [public API proposal](../docs/design/v8/public-api.md).
 Recommendations below do not schedule removals.
 
 ## What was reviewed
@@ -35,7 +35,7 @@ not a complete inventory of RDFLib's public API.
 - [Graph.qname and compute_qname](../rdflib/graph.py#L1333),
   [Graph.absolutize](../rdflib/graph.py#L1384) and
   [Resource.qname](../rdflib/resource.py#L463) delegate formatting or
-  resolution. Direct new code to the [namespace manager](../docs/decisions/20261207-namespaces.md).
+  resolution. Direct new code to the [namespace manager](../docs/design/v8/namespaces.md).
   Keep the frequent `g.bind()` and `g.namespaces()` workflows visible.
 - [Literal.neq](../rdflib/term.py#L1542) is exactly `not literal.eq(other)`.
   If deprecated, teach that expression. Replacing it with `!=` would
@@ -96,7 +96,7 @@ A source scan of OWL-RL 7.6.2 found two literal conversions in
 pySHACL 0.40.2 had 13 in its JavaScript integration, where the receiver
 can be a JavaScript proxy. These observations do not establish how often
 applications convert arbitrary IRIs and blank nodes. Retain a consistent
-[term conversion operation](../docs/decisions/20261207-rdf-term-model.md#one-conversion-operation-for-rdf-terms)
+[term conversion operation](../docs/design/v8/rdf-terms.md#one-conversion-operation-for-rdf-terms)
 and exercise heterogeneous result columns before removing existing paths.
 
 ## Before making removal decisions

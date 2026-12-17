@@ -1,19 +1,19 @@
 # Resource access in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 7 December 2026. Default permissions, their Python spelling
     and the treatment of policy refusals in updates need maintainer review.
 
-## Context
+## Scope
 
 An application passes a JSON-LD string to a parser. An embedded context
 names a remote document. A SPARQL query can similarly select a remote
 endpoint at evaluation time. The application may trust a specific source
 without allowing that source to select arbitrary files or hosts. Current
-[security guidance](../security_considerations.md) describes process
+[security guidance](../../security_considerations.md) describes process
 isolation, audit hooks and URL openers. Those measures remain relevant.
 
-## Proposed decision
+## Specification
 
 Preserve explicit caller-selected input and output. Require a separate
 grant for access triggered by content or by a query. Capture an immutable
@@ -78,19 +78,23 @@ restriction on admitted requests. Once admitted, ordinary service failures
 still follow SPARQL semantics. An application requiring proof of approval
 must require a bound approval result explicitly.
 
-## Alternatives, migration and checks
+## Migration
 
-A global switch is easy to enable but can leak between concurrent callers.
-Allowing indirect requests by default preserves common JSON-LD workflows
-while leaving authority implicit. Publish migration examples for pinned
+Publish migration examples for pinned
 contexts, trusted federation and explicit destinations. Keep a compatibility
 mode explicit and scoped. Never grant unrestricted access to make a retry
 succeed.
+
+## Acceptance checks
 
 Instrument file, DNS and HTTP boundaries. Require zero denied attempts
 across relative imports, redirects, empty graph lookups and delegated
 updates. Interleave lazy results with opposite grants. Test a denied
 service in a deleting update, an allowed service outage, malformed
 `LOAD` input, credential redaction and unchanged sibling graphs. See the
-[processor proposal](20261207-sparql-processor.md) and
-[plugin proposal](20261207-plugin-architecture.md).
+[processor proposal](sparql-processor.md) and
+[plugin proposal](plugins.md).
+
+## Related architecture decisions
+
+- [Separate explicit resource access from indirect requests](../../decisions/20261217-resource-access.md)

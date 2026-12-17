@@ -1,10 +1,10 @@
 # Store lifecycle and transactions in RDFLib 8
 
-!!! note "Status"
+!!! note "Proposed design specification"
     Proposed on 15 December 2026 for maintainer and plugin review.
     Examples describe the proposed v8 interface.
 
-## Context
+## Scope
 
 A catalogue update adds a team member to a named graph and records the
 publication status in the default graph. If validation fails, both changes
@@ -21,11 +21,11 @@ applies only to requests sent through its transaction object. Ordinary
 continue to use the repository directly. That low-level client contract
 remains unchanged.
 
-## Proposed decision
+## Specification
 
 ### Let the Store own the session
 
-An open [Store](20261206-store-interface.md) owns its backend session.
+An open [Store](store.md) owns its backend session.
 A Graph or Dataset constructed with that Store borrows it. Use a
 backend's typed connection factory to acquire a usable session or
 raise an exception. Opening existing storage is the default. Creation
@@ -114,7 +114,7 @@ Using `team.add(second)` inside the block would fail before writing.
 If the error escapes, the scope aborts. Within the scope, acquire
 Resources and Collections from the transaction's graphs as well.
 A graph on the transaction view and one on the parent select distinct
-[handles](20261207-graph-interface.md#distinguish-a-handle-from-its-contents).
+[handles](graph.md#distinguish-a-handle-from-its-contents).
 After exit, any graph, deferred result or cursor that still needs the
 transaction fails on further data access. Materialized terms, triples
 and rows remain usable.
@@ -136,7 +136,7 @@ a managed block. Use separate sessions for concurrent transactions.
   enumeration, bulk edits, parsers, native SPARQL and local evaluation.
   Decline any operation that would bypass the transaction. Preserve the
   guarantees of atomic operations such as
-  [`Graph.set()`](20261206-store-interface.md#atomic-value-replacement)
+  [`Graph.set()`](store.md#atomic-value-replacement)
   even if the caller catches their errors and continues. An implementation
   may need a savepoint or staging to protect earlier edits.
 - Keep automatic and imported prefix bindings local to the transaction
@@ -167,13 +167,7 @@ observe an edit before undo. Neither provides the proposed isolation.
 Ordinary streaming operations outside the block retain their existing
 partial-write rules.
 
-## Alternatives and consequences
-
-Automatic participation lets callers reuse a pre-existing Resource or
-Collection. It can also enlist an unrelated callback, and a graph saved
-inside the block can write immediately after exit. A Store-only interface
-avoids adding a Dataset method. Callers then need to reconstruct all the
-settings that affect query answers.
+## Transaction experiment
 
 In the design experiment, creating a fresh Dataset with default settings
 changed an unqualified ASK about a named graph from true to false.
@@ -197,3 +191,10 @@ participation still makes the lifetime of a saved graph observable.
    the block must preserve earlier edits. Inject rollback failure and
    loss of the commit response. Verify both reported errors and the
    absence of automatic retries.
+
+## Related architecture decisions
+
+- [Compare graphs by the handles they represent](../../decisions/20261217-graph-identity.md)
+- [Introduce a versioned Store interface](../../decisions/20261217-store-interface.md)
+- [Make transaction participation explicit](../../decisions/20261217-transactions.md)
+- [Guarantee atomic replacement](../../decisions/20261217-atomic-replacement.md)

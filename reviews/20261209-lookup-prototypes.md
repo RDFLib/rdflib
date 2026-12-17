@@ -1,8 +1,8 @@
 # Should a single-result lookup live on Graph?
 
 9 December 2026 · Follow-up to the [historical and downstream review](20261208-single-result-lookups.md).
-This experiment informs the [Graph](../docs/decisions/20261207-graph-interface.md)
-and [Resource](../docs/decisions/20261208-resource-interface.md) proposals.
+This experiment informs the [Graph](../docs/design/v8/graph.md)
+and [Resource](../docs/design/v8/resource.md) proposals.
 The public interface remains open.
 
 **Recommendation.** Keep the existing default for `value()` in v8.
