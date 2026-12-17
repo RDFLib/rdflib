@@ -1600,6 +1600,20 @@ def test_join_lazy_respects_variable_graph_and_zero_length_paths() -> None:
     assert compiled_empty_lit.algebra.p.p.lazy is True
     assert list(g.query(compiled_empty_lit)) == [(ex.b, Literal(""))]
 
+    empty_literal_seq_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?o WHERE {
+        VALUES ?o { "" }
+        {
+            VALUES ?z { 1 }
+            ?x (ex:p/ex:q) ?o
+        }
+    }
+    """
+    compiled_empty_seq = translateQuery(parseQuery(empty_literal_seq_query))
+    assert compiled_empty_seq.algebra.p.p.lazy is True
+    assert list(g.query(compiled_empty_seq)) == [(ex.a, Literal(""))]
+
     concrete_star_query = """
     PREFIX ex: <http://example.org/>
     SELECT ?y WHERE {
@@ -1686,3 +1700,75 @@ def test_now_constant_across_graph_and_cloned_contexts(
     rows_values: list[Any] = list(ds.query(values_rows_now))
     assert len(rows_values) == 2
     assert rows_values[0][1] == rows_values[1][1]
+
+
+def test_lazy_join_preserves_outer_bindings_and_service_clauses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """evalLazyJoin must keep outer bindings when p1 projects/omits them, and SERVICE with LIMIT/VALUES stays eager."""
+    import rdflib.plugins.sparql.evaluate as evaluate_mod
+    from rdflib.plugins.sparql.sparql import FrozenBindings
+
+    ex = Namespace("http://example.org/")
+    g = Graph()
+    g.add((ex.z1, ex.r, Literal(1)))
+    g.add((ex.a, ex.p, Literal(2)))
+
+    opt_subselect_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?y ?s WHERE {
+        ?z ex:r ?x .
+        OPTIONAL {
+            { SELECT ?y WHERE { VALUES ?y { 2 } } LIMIT 1 }
+            ?s ex:p ?x .
+        }
+    }
+    """
+    assert list(g.query(opt_subselect_query)) == [(Literal(1), None, None)]
+
+    opt_conflict_subselect_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?s WHERE {
+        ?z ex:r ?x .
+        OPTIONAL {
+            { SELECT ?x WHERE { VALUES ?x { 2 } } LIMIT 1 }
+            ?s ex:p ?x .
+        }
+    }
+    """
+    assert list(g.query(opt_conflict_subselect_query)) == [(Literal(1), None)]
+
+    def fake_call_service(
+        ctx: QueryContext, service_url: str, service_query: str
+    ) -> Any:
+        yield FrozenBindings(ctx, {Variable("s"): ex.a})
+
+    monkeypatch.setattr(evaluate_mod, "_callService", fake_call_service)
+
+    service_p1_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?s WHERE {
+        VALUES ?x { 1 }
+        {
+            SERVICE <http://example.org/ep> { SELECT ?s WHERE { ?s ex:q 1 } }
+            ?s ex:p ?x .
+        }
+    }
+    """
+    assert list(g.query(service_p1_query)) == []
+
+    for clause in ["LIMIT 1", "OFFSET 1", "VALUES ?w { 2 }"]:
+        service_subselect_query = f"""
+        PREFIX ex: <http://example.org/>
+        SELECT ?y WHERE {{
+            VALUES ?y {{ 2 }}
+            {{
+                VALUES ?z {{ 1 }}
+                SERVICE <http://example.org/ep> {{
+                    SELECT ?y WHERE {{ VALUES ?y {{ 1 2 }} }} {clause}
+                }}
+            }}
+        }}
+        """
+        compiled = translateQuery(parseQuery(service_subselect_query))
+        assert compiled.algebra.p.p.lazy is False

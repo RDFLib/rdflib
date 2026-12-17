@@ -147,10 +147,16 @@ def evalLazyJoin(
     essentially doing the join implicitly
     hopefully evaluating much fewer triples
     """
+    outer = ctx.solution()
     for a in evalPart(ctx, join.p1):
+        if outer:
+            if not outer.compatible(a):
+                continue
+            a = a.merge(outer)
         c = ctx.thaw(a)
         for b in evalPart(c, join.p2):
-            yield b.merge(a)  # merge, as some bindings may have been forgotten
+            if b.compatible(a):
+                yield b.merge(a)  # merge, as some bindings may have been forgotten
 
 
 def evalJoin(ctx: QueryContext, join: CompValue) -> Generator[FrozenDict, None, None]:

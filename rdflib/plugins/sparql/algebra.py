@@ -837,7 +837,11 @@ def analyse(n: Any, children: Any) -> bool:
             return False
         elif n.name == "ServiceGraphPattern":
             # ServiceGraphPattern stores an untranslated parse tree in n.graph;
-            # evalServiceQuery pushes bindings via VALUES.
+            # evalServiceQuery pushes bindings via trailing VALUES, which alters
+            # LIMIT/OFFSET semantics and conflicts with an existing VALUES clause.
+            if isinstance(n.graph, CompValue) and n.graph.name == "SubSelect":
+                if n.graph.limitoffset is not None or n.graph.valuesClause is not None:
+                    return False
             return True
         elif n.name == "BGP":
             # Zero-length property paths (* or ?) with two variable endpoints
