@@ -275,7 +275,11 @@ def evalMultiset(ctx: QueryContext, part: CompValue):
     if part.p.name == "values":
         return evalValues(ctx, part)
 
-    return evalPart(ctx, part.p)
+    outer = ctx.solution()
+    res = evalPart(ctx.clean(), part.p)
+    if outer:
+        return (row for row in res if outer.compatible(row))
+    return res
 
 
 def evalPart(ctx: QueryContext, part: CompValue) -> Any:

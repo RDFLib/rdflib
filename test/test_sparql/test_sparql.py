@@ -1738,6 +1738,40 @@ def test_lazy_join_preserves_outer_bindings_and_service_clauses(
     """
     assert list(g.query(opt_conflict_subselect_query)) == [(Literal(1), None)]
 
+    # Subquery private variables must not be compared against outer bindings.
+    empty = Graph()
+    opt_private_bind_subselect = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { SELECT ?y WHERE { BIND(2 AS ?x) VALUES ?y { 3 } } } }"
+    )
+    assert list(empty.query(opt_private_bind_subselect)) == [
+        (Literal(1), Literal(3)),
+    ]
+
+    # Conflicting projected variable in an OPTIONAL subquery leaves ?y unbound.
+    opt_projected_conflict_subselect = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?y WHERE {
+        ?z ex:r ?x .
+        OPTIONAL { SELECT ?x ?y WHERE { VALUES ?x { 2 } VALUES ?y { 3 } } }
+    }
+    """
+    assert list(g.query(opt_projected_conflict_subselect)) == [
+        (Literal(1), None),
+    ]
+
+    # Conflicting direct BIND inside OPTIONAL (not a subquery) leaves ?y unbound.
+    opt_direct_bind_conflict = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?y WHERE {
+        ?z ex:r ?x .
+        OPTIONAL { BIND(2 AS ?x) VALUES ?y { 3 } }
+    }
+    """
+    assert list(g.query(opt_direct_bind_conflict)) == [
+        (Literal(1), None),
+    ]
+
     def fake_call_service(
         ctx: QueryContext, service_url: str, service_query: str
     ) -> Any:
