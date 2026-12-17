@@ -90,6 +90,21 @@ occupies the fourth position of its quads. Every legal graph name remains availa
 `IRI("urn:x-rdflib:default")`. An interchange format represents the
 default graph using its own syntax. The marker never appears as RDF data.
 
+### Namespace management
+
+Provide `ds.namespace_manager`, `ds.namespaces()`, `ds.bind()` and
+`ds.unbind()` directly on Dataset. Follow the [namespace rules](namespaces.md)
+for aliases, imported hints, binding conflicts and removal. Accept the
+same `bind_namespaces` constructor option as Graph. For example,
+`Dataset(bind_namespaces="none")` starts without built-in bindings.
+
+The dataset, its default graph and its named views share effective
+bindings. A change through one view is visible through the others.
+Apply the initial binding strategy once. Creating, retrieving or listing
+graphs must never install additional prefixes. SPARQL still requires
+declarations or [explicitly supplied prefixes](sparql-processor.md#resolve-prefixes-at-preparation).
+A [transaction](transactions.md) keeps its own changes isolated.
+
 ### Working with graphs
 
 | Operation | Contract |
@@ -104,6 +119,12 @@ default graph using its own syntax. The marker never appears as RDF data.
 | `ds.replace_graph(name, source)` | Copy the source triples into the named graph, replacing its contents or creating it. Return its view. |
 | `ds.remove_graph(name)` | Drop the named graph and its triples. Raise `KeyError` if absent. |
 
+Use `ds.graph_names()` when only names are needed. A Store can supply
+them without constructing graph views. Both iterators cover each named
+graph once and exclude the default. Use `ds.has_graph(name)` to test
+existence or check `ds.get_graph(name) is not None`. An empty graph is
+false in a truth test. None of these reads registers a graph.
+
 Named operations take names. Pass `g.identifier` to select a named graph
 and pass `g` as a source to copy its contents. A graph object in a name
 position raises `TypeError`. The default marker is only a selector in quad
@@ -116,9 +137,14 @@ before writing. This includes wildcard removal across multiple graphs.
 When the caller intends to drop the graph, use `remove_graph` explicitly.
 SPARQL graph management follows its own language rules.
 
-Views follow their graph's slot. Clearing its triples retains the slot.
-Dropping it makes an existing view read as empty. Writing a triple through
-that view establishes the name again. The default view supports
+Views follow their graph's slot in the [same Store session](graph.md#distinguish-a-handle-from-its-contents).
+Clearing a graph retains its name. Dropping it leaves an existing view
+empty. Reading the view leaves the name absent. Writing a triple through
+the view creates the graph again. If another caller recreates the graph
+first, the old view sees its new contents. Transaction views still expire
+when their scope ends.
+
+The default view supports
 `ds.default_graph += triples` and the other [in-place Graph operators](graph.md#graph-set-operators)
 (`-=`, `|=`, `&=` and `^=`) by accepting the write-back of the view
 itself. Assigning a different graph raises `AttributeError`.
@@ -286,11 +312,40 @@ graph handle.
 
 The largest migration risk is silent. **In 7.x, three-term removal and
 quad matching span all graphs.** Add a fourth `None` to retain that scope.
-Replace `graph(name)` with `get_or_create_graph(name)`, `graph()` with
-`create_graph()`, and `graphs()` with `named_graphs()` plus the default
-view when needed. A library accepting a graph must choose a view or support
-datasets explicitly. Move callers off `ConjunctiveGraph` and the global
-union switch before removing them in v8.
+
+### Legacy graph access
+
+Deprecate `graph()`, `add_graph()` and `graphs()` in v8 for removal in v9.
+Emit `DeprecationWarning` at the call site. Retain the v7 calling conventions,
+return values and effects in these adapters wherever compatible with the
+new graph model.
+
+| Legacy call | Migration |
+|---|---|
+| `ds.graph()` or `ds.add_graph(None)` | Use `ds.create_graph()` for a fresh name. |
+| `ds.graph(name)` or `ds.add_graph(name)` | Use `ds.get_or_create_graph(name)` to allow creation or `ds.get_graph(name)` for lookup alone. |
+| `ds.graph(source)` or `ds.add_graph(source)` with a Graph | Select the target by `source.identifier` and append the source triples. Preserve existing target triples. |
+| `ds.graphs()` | Use `ds.named_graphs()` and include `ds.default_graph` separately when needed. |
+
+Keep the legacy `graphs(triple)` filter and default-view behaviour during
+migration. Use `ds.quads((*triple, None))` to find actual memberships.
+An import through a legacy Graph argument must never call `replace_graph`.
+The [default marker](../../decisions/20261217-default-graph.md) rule applies
+throughout v8. An IRI spelling alone cannot select the default graph.
+
+Remove the already deprecated `contexts()`, `default_context` and
+`identifier` in v8. Use explicit graph enumeration and `default_graph`.
+A Dataset has no graph identifier. Remove `ConjunctiveGraph` and the global
+union switch in v8. For triple operations such as `triples()`, `value()`
+or `cbd()`, select a graph first. Libraries that accept datasets must
+handle their quad interface explicitly.
+
+**Compatibility review pending.** Investigate `get_context()` callers
+before deciding its fate. The inherited method can return a writable
+handle for an absent name without registering it. Neither an optional
+lookup nor an eager creation preserves that behaviour.
+
+### Legacy union configuration
 
 Preserve the old Dataset constructor option in v8 with a deprecation
 warning. Map `default_union=True` to `"all_union"` and `False` to
@@ -301,6 +356,20 @@ represents that scope. Remove the legacy option and property in v9.
 The per-call interface is new and needs only the explicit scope.
 
 ## Acceptance checks
+
+- Start with `bind_namespaces="none"`. Bind through the Dataset, rebind
+  through a named view and unbind through the default. Check all views
+  after each change and after creating, looking up and enumerating graphs.
+  Verify that these operations never introduce built-in prefixes.
+- Compare the names from both iterators with an empty graph present.
+  Verify existence and lookup before and after clearing, dropping and
+  recreating the graph. Try recreation through both a saved view and a
+  second handle. A saved transaction view must fail after exit.
+- Exercise each legacy adapter and its warning. Import a Graph into a
+  nonempty target with the same name and retain both sets of triples.
+  Compare filtered `graphs(triple)` results with v7, including the default
+  view. Check that removed members are absent and triple operations work
+  on explicitly selected views.
 
 Before release, run the two-graph example under all three read scopes
 and verify that matching and removing each pattern touch exactly the same
