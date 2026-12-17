@@ -108,6 +108,24 @@ the available store cannot meet the requirement. Resolve graph variables
 according to the selected profile and operation. A value disallowed in a
 graph position must never redirect a write to the default graph.
 
+### Describe resources locally
+
+For local `DESCRIBE`, collect the resources named explicitly or selected
+by the query and combine their [concise bounded descriptions](graph.md#describe-a-resource)
+in one result graph. Use the same traversal as `Graph.cbd()` with
+reification traversal enabled. Shared triples occur once.
+
+On a Graph, describe resources in that graph alone. On a Dataset, use
+the query's effective default graph, respecting explicit dataset selection
+and the [default graph scope](dataset.md#sparql-12-query-and-update).
+A `GRAPH` pattern can bind a resource without adding the named graph's
+triples to the description source.
+
+[SPARQL 1.2 Query §16.4](https://www.w3.org/TR/sparql12-query/#describe)
+leaves the description algorithm to the query service. A remote endpoint
+may return a different description. Delegation still has to respect the
+selected dataset and access policy.
+
 ### Resolve graph selection before delegation
 
 Keep the source of the selection. Never turn an implicit local preference
@@ -205,6 +223,14 @@ with shipped defaults, run `INSERT DATA { <https://a.example/s>
 <https://a.example/p> <https://a.example/o> }`. Repeat on a fresh
 Dataset with the same terms supplied via `init_ns` and prefixed names.
 Both must insert exactly one triple in the stored default graph.
+
+Compare local `DESCRIBE <https://example.org/alice>` with `Graph.cbd()`
+on the [certificate example](graph.md#describe-a-resource). Expect the
+same four triples. Request Alice and the certificate together and verify
+that the result still contains four triples. Move the certificate's three
+triples to a named graph, leaving the birthplace in the stored default.
+Expect one triple under `stored`, none under `named_union` and four under
+`all_union`. Verify that an explicit query dataset takes precedence.
 
 Include missing and empty graphs, a two-row duplicate join, one empty
 solution, overlapping delete and insert sets, repeated prepared updates

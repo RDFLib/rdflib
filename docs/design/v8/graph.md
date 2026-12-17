@@ -209,8 +209,51 @@ reifiers and `g.objects(reifier, RDF.reifies)` to inspect their objects.
 Both directions may have multiple answers. Check assertion in the
 specific graph. Avoid a single reifier or assertion flag on a term.
 Retain the legacy `rdf:Statement` vocabulary. Test that descriptions
-using it survive independently of `rdf:reifies`. Keep `cbd()`'s legacy
-reification traversal separate until a 1.2 expansion policy is specified.
+using it survive independently of `rdf:reifies`.
+
+### Describe a resource
+
+Keep `g.cbd(resource, *, target_graph=None, include_reifications=True)`.
+Build a [concise bounded description](https://www.w3.org/submissions/CBD/)
+from `g` alone. Add it to the supplied target and return that graph, or
+return a new graph if the caller omitted the target.
+
+1. Include every triple in `g` whose subject is the resource.
+2. Recursively describe blank nodes in object position.
+3. By default, for each triple included from `g`, recursively describe
+   every matching legacy reification and every RDF 1.2 reifier linked by
+   `rdf:reifies` to that exact triple term. Include all outgoing triples
+   of each reifier, even when it reifies several propositions.
+
+Stop revisiting resources on cycles. Setting `include_reifications=False`
+skips step 3 for both vocabularies. Steps 1 and 2 still apply, so describing
+a reifier directly includes its outgoing `rdf:reifies` statements.
+
+For example, this [RDF 1.2 Turtle](https://www.w3.org/TR/rdf12-turtle/)
+graph asserts Alice's birthplace. The certificate also describes a claim
+about Bob.
+
+```turtle
+@prefix : <https://example.org/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+:alice :birthPlace :Brisbane .
+:certificate rdf:reifies <<( :alice :birthPlace :Brisbane )>> ,
+                         <<( :bob :fatherOf :alice )>> ;
+             :issuedBy :registry .
+```
+
+Alice's description contains all four triples. Bob's is empty. Mentioning
+Bob inside a triple term neither asserts the fatherhood claim nor makes
+the certificate discoverable from Bob. These distinctions follow
+[RDF 1.2 Concepts §1.5](https://www.w3.org/TR/rdf12-concepts/).
+[Local SPARQL `DESCRIBE`](sparql-processor.md#describe-resources-locally)
+uses the same traversal.
+
+**Open question.** Should step 2 also follow a blank node that occurs
+only inside a triple term already in the description?
+[PR #3447](https://github.com/RDFLib/rdflib/pull/3447) proposes this
+extension. It is independent of how step 3 finds reifiers.
 
 ### Distinguish a handle from its contents
 
@@ -278,6 +321,15 @@ Give the two operands distinct prefixes. Verify that each new graph
 inherits the expected hints, even for an empty intersection. Run every
 in-place operator on a named graph and check that the namespace listings
 of the receiver, source and a sibling view remain unchanged.
+
+For the [certificate example](#describe-a-resource), compare exact triples.
+With reification traversal disabled, Alice's description contains only
+her birthplace and the certificate's own description still contains all
+three outgoing triples. Remove the birthplace assertion and verify that
+Alice's description is empty even if a sibling graph asserts it. Repeat
+with legacy reification, multiple reifiers for one triple and a cycle
+through a blank node. Verify termination and preservation of existing
+target triples. Never add an assertion by unpacking a triple term.
 
 Use two handles for the same graph as interchangeable dictionary keys.
 Check equal hashes and stable lookup after mutation and recreation.
