@@ -219,7 +219,10 @@ from `g` alone. Add it to the supplied target and return that graph, or
 return a new graph if the caller omitted the target.
 
 1. Include every triple in `g` whose subject is the resource.
-2. Recursively describe blank nodes in object position.
+2. Recursively describe blank nodes in object position. When an object
+   is a triple term, follow blank nodes in its subject and object,
+   descending through nested triple terms at any depth. Apply this rule
+   for every predicate, including `rdf:reifies`.
 3. By default, for each triple included from `g`, recursively describe
    every matching legacy reification and every RDF 1.2 reifier linked by
    `rdf:reifies` to that exact triple term. Include all outgoing triples
@@ -250,10 +253,22 @@ the certificate discoverable from Bob. These distinctions follow
 [Local SPARQL `DESCRIBE`](sparql-processor.md#describe-resources-locally)
 uses the same traversal.
 
-**Open question.** Should step 2 also follow a blank node that occurs
-only inside a triple term already in the description?
-[PR #3447](https://github.com/RDFLib/rdflib/pull/3447) proposes this
-extension. It is independent of how step 3 finds reifiers.
+A blank node inside a triple term can have a description of its own.
+Consider this separate graph.
+
+```turtle
+@prefix : <https://example.org/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+:claim rdf:reifies <<( :alice :address _:address )>> .
+_:address :city "Brisbane" ;
+          :country "Australia" .
+```
+
+Describing `:claim` returns all three triples, even with
+`include_reifications=False`. Step 2 follows `_:address` so the reader
+can identify the place. The result leaves `:alice :address _:address`
+unasserted. Describing `:alice` still returns an empty graph.
 
 ### Distinguish a handle from its contents
 
@@ -330,6 +345,12 @@ Alice's description is empty even if a sibling graph asserts it. Repeat
 with legacy reification, multiple reifiers for one triple and a cycle
 through a blank node. Verify termination and preservation of existing
 target triples. Never add an assertion by unpacking a triple term.
+
+For the address example, verify the same three triples under both
+settings of `include_reifications`. Repeat with the blank node in the
+subject of a nested triple term under an ordinary predicate. Reach the
+same node through two terms and a cycle. Preserve its identity, include
+each triple once and exclude statements found only in a sibling graph.
 
 Use two handles for the same graph as interchangeable dictionary keys.
 Check equal hashes and stable lookup after mutation and recreation.
