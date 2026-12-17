@@ -787,6 +787,17 @@ def simplify(n: Any) -> CompValue | None:  # type: ignore[return]
             return n
 
 
+def _has_zero_length_path(term: Any) -> bool:
+    """Return True if term is a property path that can match zero-length paths (* or ?)."""
+    if isinstance(term, MulPath):
+        return term.zero or _has_zero_length_path(term.path)
+    if isinstance(term, InvPath):
+        return _has_zero_length_path(term.arg)
+    if isinstance(term, (SequencePath, AlternativePath)):
+        return any(_has_zero_length_path(arg) for arg in term.args)
+    return False
+
+
 def analyse(n: Any, children: Any) -> bool:
     """
     Some things can be lazily joined.
@@ -815,10 +826,25 @@ def analyse(n: Any, children: Any) -> bool:
             "Group",
             "AggregateJoin",
             "Extend",
+            "Filter",
             "LeftJoin",
             "Minus",
         ):
             return False
+        elif n.name == "Graph" and isinstance(n.term, Variable):
+            # evalGraph skips dataset.contexts() when part.term is pre-bound,
+            # which would match nonexistent, literal, or default graph terms.
+            return False
+        elif n.name == "BGP":
+            # Zero-length property paths (* or ?) with two variable endpoints
+            # only match nodes in the graph when unbound, whereas pre-binding
+            # one endpoint yields (term, term) even if term is not in the graph.
+            return not any(
+                isinstance(s, (Variable, BNode))
+                and isinstance(o, (Variable, BNode))
+                and _has_zero_length_path(p)
+                for s, p, o in n.triples
+            )
         else:
             return all(children)
     else:
