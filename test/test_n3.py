@@ -10,6 +10,19 @@ from rdflib.plugins.parsers.notation3 import BadSyntax, exponent_syntax, join
 from rdflib.term import Literal, URIRef
 from test import TEST_DIR
 
+
+def test_bad_syntax_exposes_error_message() -> None:
+    with pytest.raises(BadSyntax) as raised:
+        Graph().parse(
+            data="<urn:subject> missing:predicate <urn:object> .", format="turtle"
+        )
+
+    error = raised.value
+    assert error.msg is not None
+    assert 'Prefix "missing:" not bound' in error.msg
+    assert error.msg == str(error)
+
+
 test_data = """
 #  Definitions of terms describing the n3 model
 #
@@ -214,6 +227,7 @@ foo-bar:Ex foo-bar:name "Test" . """
         g.parse(data=test_data, format="n3")
         g.serialize(format="n3")
 
+    @pytest.mark.webtest
     def test_parse(self):
         g = Dataset()
         try:
@@ -221,7 +235,7 @@ foo-bar:Ex foo-bar:name "Test" . """
                 "http://groups.csail.mit.edu/dig/2005/09/rein/examples/troop42-policy.n3",
                 format="n3",
             )
-        except URLError:
+        except (URLError, TimeoutError):
             pytest.skip("No network to retrieve the information, skipping test")
 
     def test_single_quoted_literals(self):
