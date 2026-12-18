@@ -267,3 +267,25 @@ def test_cast_normalized_invalid_boolean() -> None:
         initNs={"xsd": XSD},
     )
     assert list(result) == [(Literal(42), Literal(0))]
+
+
+@pytest.mark.parametrize(
+    "lexical, datatype, expected",
+    [
+        ("256", XSD.unsignedByte, Literal(42)),
+        ("255", XSD.unsignedByte, Literal(True)),
+        ("000", XSD.unsignedByte, Literal(False)),
+        ("0", XSD.positiveInteger, Literal(42)),
+        ("1", XSD.positiveInteger, Literal(True)),
+    ],
+)
+def test_cast_inline_derived_integer(
+    lexical: str, datatype: URIRef, expected: Literal
+) -> None:
+    term = f'"{lexical}"^^{datatype.n3()}'
+    result = Graph().query(
+        f"SELECT (COALESCE(xsd:boolean({term}), 42) AS ?b) "
+        f"(STR({term}) AS ?text) WHERE {{}}",
+        initNs={"xsd": XSD},
+    )
+    assert list(result) == [(expected, Literal(lexical))]

@@ -185,10 +185,13 @@ def translatePName(  # type: ignore[return]
             return prologue.absolutize(p)  # type: ignore[return-value]
         if p.name == "literal":
             # type error: Argument "datatype" to "Literal" has incompatible type "Union[CompValue, str, None]"; expected "Optional[str]"
+            # Validate the lexical form against the resolved datatype while
+            # preserving the spelling used by STR and sameTerm.
             return Literal(
-                p.string,
+                str(p.string),
                 lang=p.lang,
                 datatype=prologue.absolutize(p.datatype),  # type: ignore[arg-type]
+                normalize=False,
             )
     elif isinstance(p, URIRef):
         # type error: Incompatible return value type (got "Union[CompValue, str, None]", expected "Optional[Identifier]")
