@@ -696,7 +696,8 @@ def default_cast(e: Expr, ctx: FrozenBindings) -> Literal:  # type: ignore[retur
     if x.datatype == XSD.dateTime:
         raise SPARQLError("Cannot cast XSD.dateTime to %r" % e.iri)
 
-    if x.ill_typed:
+    # Decimal accepts exponent notation in Python, but xsd:decimal does not.
+    if x.ill_typed or (x.datatype == XSD.decimal and ("e" in x or "E" in x)):
         raise SPARQLError("Cannot cast ill-typed literal %r to %r" % (x, e.iri))
 
     # SPARQL 1.1 section 17.5: a numeric or boolean literal is cast by its

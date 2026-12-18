@@ -289,3 +289,19 @@ def test_cast_inline_derived_integer(
         initNs={"xsd": XSD},
     )
     assert list(result) == [(expected, Literal(lexical))]
+
+
+@pytest.mark.parametrize("target", [XSD.integer, XSD.decimal])
+def test_cast_decimal_with_exponent(target: URIRef) -> None:
+    result = Graph().query(
+        f"""
+        SELECT (COALESCE({target.n3()}("1e3"^^xsd:decimal), 42) AS ?inline)
+               (COALESCE({target.n3()}(?value), 42) AS ?bound)
+               ({target.n3()}("1e3"^^xsd:double) AS ?valid)
+        WHERE {{}}
+        """,
+        initBindings={"value": Literal("1E3", datatype=XSD.decimal, normalize=False)},
+        initNs={"xsd": XSD},
+    )
+    valid = Literal(1000) if target == XSD.integer else Literal(Decimal("1000.0"))
+    assert list(result) == [(Literal(42), Literal(42), valid)]
