@@ -1,5 +1,5 @@
 import rdflib.plugin
-from rdflib import ConjunctiveGraph, URIRef
+from rdflib import Dataset, URIRef
 
 
 def test_finalnewline():
@@ -7,7 +7,7 @@ def test_finalnewline():
     http://code.google.com/p/rdflib/issues/detail?id=5
     """
 
-    graph = ConjunctiveGraph()
+    graph = Dataset()
     graph.add(
         (
             URIRef("http://ex.org/a"),
@@ -18,6 +18,9 @@ def test_finalnewline():
 
     failed = set()
     for p in rdflib.plugin.plugins(None, rdflib.plugin.Serializer):
+        # Jelly is binary, so it has no lines
+        if p.name in ("jelly", "application/x-jelly-rdf"):
+            continue
         v = graph.serialize(format=p.name, encoding="utf-8")
         lines = v.split(b"\n")
         if b"\n" not in v or (lines[-1] != b""):
