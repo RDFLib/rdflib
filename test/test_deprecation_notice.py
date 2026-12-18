@@ -1,8 +1,8 @@
 import pytest
 
 from rdflib import Dataset, Graph, Namespace, URIRef
-from rdflib.plugins.serializers.longturtle import LongTurtleSerializer
 from rdflib.plugins.serializers.n3 import N3Serializer
+from rdflib.plugins.serializers.origturtle import OrigTurtleSerializer
 from rdflib.plugins.serializers.turtle import TurtleSerializer
 
 
@@ -48,8 +48,8 @@ def test_dataset_identifier_property():
             "TurtleSerializer.getQName is deprecated, use TurtleSerializer.get_pname instead.",
         ),
         (
-            LongTurtleSerializer,
-            "LongTurtleSerializer.getQName is deprecated, use LongTurtleSerializer.get_pname instead.",
+            OrigTurtleSerializer,
+            "OrigTurtleSerializer.getQName is deprecated, use OrigTurtleSerializer.get_pname instead.",
         ),
         (
             N3Serializer,
@@ -61,6 +61,7 @@ def test_serializer_getqname_method(
     serializer_cls,
     warning_message: str,
 ):
+    """The deprecated name still works, so code written for RDFLib 7 gets a warning."""
     graph = Graph()
     ex = Namespace("http://example.org/")
     graph.bind("ex", ex)

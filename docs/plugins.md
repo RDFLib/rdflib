@@ -32,6 +32,7 @@ The following Stores are defined externally to rdflib's core package, so look to
 
 | Name | Repository | Notes |
 | --- | --- | --- |
+| Tentris | [repo](https://github.com/tentris/tentris) &#124; [PyPI](https://pypi.org/project/tentris/) &#124; [docs](https://docs.tentris.io/running_with_python.html) | Use the fast, in-memory [Tentris](https://tentris.io/) [WCOJ](https://en.wikipedia.org/wiki/Worst-case_optimal_join_algorithm) SPARQL engine as [native backend for rdflib's Graph](https://docs.tentris.io/running_with_python.html#native) or use rdflib's Graph to [connect to a running persistent Tentris instances via HTTP](https://docs.tentris.io/running_with_python.html#http). |
 | SQLAlchemy | [github.com/RDFLib/rdflib-sqlalchemy](https://github.com/RDFLib/rdflib-sqlalchemy) | An SQLAlchemy-backed, formula-aware RDFLib Store. Tested dialects are: SQLite, MySQL & PostgreSQL |
 | leveldb | [github.com/RDFLib/rdflib-leveldb](https://github.com/RDFLib/rdflib-leveldb) | An adaptation of RDFLib BerkeleyDB Store's key-value approach, using LevelDB as a back-end |
 | Kyoto Cabinet | [github.com/RDFLib/rdflib-kyotocabinet](https://github.com/RDFLib/rdflib-kyotocabinet) | An adaptation of RDFLib BerkeleyDB Store's key-value approach, using Kyoto Cabinet as a back-end |
@@ -89,6 +90,7 @@ If you are not sure what format your file will be, you can use [`guess_format()`
 |---------|---------------------------------------------------------------|
 | json-ld | [`JsonLDParser`][rdflib.plugins.parsers.jsonld.JsonLDParser]  |
 | hext    | [`HextuplesParser`][rdflib.plugins.parsers.hext.HextuplesParser] |
+| jelly   | [`RDFLibJellyParser`](https://w3id.org/jelly/pyjelly/dev/api/#pyjelly.integrations.rdflib.parse.RDFLibJellyParser) |
 | n3      | [`N3Parser`][rdflib.plugins.parsers.notation3.N3Parser]       |
 | nquads  | [`NQuadsParser`][rdflib.plugins.parsers.nquads.NQuadsParser]  |
 | patch   | [`RDFPatchParser`][rdflib.plugins.parsers.patch.RDFPatchParser] |
@@ -127,20 +129,22 @@ It is also possible to pass a mime-type for the `format` parameter:
 graph.serialize(my_url, format='application/rdf+xml')
 ```
 
-| Name | Class |
-|------|-------|
-| json-ld | [`JsonLDSerializer`][rdflib.plugins.serializers.jsonld.JsonLDSerializer] |
-| n3 | [`N3Serializer`][rdflib.plugins.serializers.n3.N3Serializer] |
-| nquads | [`NQuadsSerializer`][rdflib.plugins.serializers.nquads.NQuadsSerializer] |
-| nt | [`NTSerializer`][rdflib.plugins.serializers.nt.NTSerializer] |
-| hext | [`HextuplesSerializer`][rdflib.plugins.serializers.hext.HextuplesSerializer] |
-| patch | [`PatchSerializer`][rdflib.plugins.serializers.patch.PatchSerializer] |
-| pretty-xml | [`PrettyXMLSerializer`][rdflib.plugins.serializers.rdfxml.PrettyXMLSerializer] |
-| trig | [`TrigSerializer`][rdflib.plugins.serializers.trig.TrigSerializer] |
-| trix | [`TriXSerializer`][rdflib.plugins.serializers.trix.TriXSerializer] |
-| turtle | [`TurtleSerializer`][rdflib.plugins.serializers.turtle.TurtleSerializer] |
-| longturtle | [`LongTurtleSerializer`][rdflib.plugins.serializers.longturtle.LongTurtleSerializer] |
-| xml | [`XMLSerializer`][rdflib.plugins.serializers.rdfxml.XMLSerializer] |
+| Name       | Class                                                                                |
+|------------|--------------------------------------------------------------------------------------|
+| json-ld    | [`JsonLDSerializer`][rdflib.plugins.serializers.jsonld.JsonLDSerializer]             |
+| n3         | [`N3Serializer`][rdflib.plugins.serializers.n3.N3Serializer]                         |
+| nquads     | [`NQuadsSerializer`][rdflib.plugins.serializers.nquads.NQuadsSerializer]             |
+| nt         | [`NTSerializer`][rdflib.plugins.serializers.nt.NTSerializer]                         |
+| hext       | [`HextuplesSerializer`][rdflib.plugins.serializers.hext.HextuplesSerializer]         |
+| jelly      | [`RDFLibJellySerializer`](https://w3id.org/jelly/pyjelly/dev/api/#pyjelly.integrations.rdflib.serialize.RDFLibJellySerializer) |
+| patch      | [`PatchSerializer`][rdflib.plugins.serializers.patch.PatchSerializer]                |
+| pretty-xml | [`PrettyXMLSerializer`][rdflib.plugins.serializers.rdfxml.PrettyXMLSerializer]       |
+| trig       | [`TrigSerializer`][rdflib.plugins.serializers.trig.TrigSerializer]                   |
+| trix       | [`TriXSerializer`][rdflib.plugins.serializers.trix.TriXSerializer]                   |
+| turtle     | [`TurtleSerializer`][rdflib.plugins.serializers.turtle.TurtleSerializer]             |
+| longturtle | [`TurtleSerializer`][rdflib.plugins.serializers.turtle.TurtleSerializer]             |
+| origturtle | [`OrigTurtleSerializer`][rdflib.plugins.serializers.origturtle.OrigTurtleSerializer] |
+| xml        | [`XMLSerializer`][rdflib.plugins.serializers.rdfxml.XMLSerializer]                   |
 
 ### JSON-LD
 
@@ -158,7 +162,27 @@ For serialization of non-context-aware data sources, e.g. a single `Graph`, the 
 
 For context-aware (multi-graph) serialization, the 'graph' field of the default graph will be an empty string and the values for other graphs will be Blank Node IDs or IRIs.
 
+### Jelly
+
+[Jelly](https://w3id.org/jelly) is a fast and compact binary format for streams of RDF triples
+or quads, based on Protocol Buffers. RDFLib reads and writes it with [pyjelly](https://w3id.org/jelly/pyjelly),
+which is installed with the optional `jelly` extra:
+
+```bash
+pip install rdflib[jelly]
+```
+
+The format name is `jelly`, the media type is `application/x-jelly-rdf`, and files end in `.jelly`.
+
+To process a Jelly file statement by statement, without building a graph, use [`Sink`][rdflib.sink.Sink], see
+[Processing RDF without storing a graph](intro_to_parsing.md#processing-rdf-without-storing-a-graph).
+
+See the [pyjelly documentation](https://w3id.org/jelly/pyjelly) for more, such as writing and reading streams of many graphs.
+
 ### Longturtle
+
+The `longturtle` format name remains available as an alias of the default `turtle`
+serializer. Use `origturtle` for the previous compact formatting.
 
 Longturtle is just the turtle format with newlines preferred over compactness - multiple nodes on the same line to enhance the format's text file version control (think Git) friendliness - and more modern forms of prefix markers - PREFIX instead of @prefix - to make it as similar to SPARQL as possible.
 
@@ -173,6 +197,7 @@ Plugins for reading and writing of (SPARQL) [`Result`][rdflib.query.Result] - pa
 | Name | Class |
 | ---- | ----- |
 | csv  | [`CSVResultParser`][rdflib.plugins.sparql.results.csvresults.CSVResultParser] |
+| jelly | `RDFLibJellySparqlParser`, from [pyjelly](https://w3id.org/jelly/pyjelly) |
 | json | [`JSONResultParser`][rdflib.plugins.sparql.results.jsonresults.JSONResultParser] |
 | tsv  | [`TSVResultParser`][rdflib.plugins.sparql.results.tsvresults.TSVResultParser] |
 | xml  | [`XMLResultParser`][rdflib.plugins.sparql.results.xmlresults.XMLResultParser] |
@@ -182,6 +207,15 @@ Plugins for reading and writing of (SPARQL) [`Result`][rdflib.query.Result] - pa
 | Name | Class |
 | ---- | ----- |
 | csv  | [`CSVResultSerializer`][rdflib.plugins.sparql.results.csvresults.CSVResultSerializer] |
+| jelly | `RDFLibJellySparqlSerializer`, from [pyjelly](https://w3id.org/jelly/pyjelly) |
 | json | [`JSONResultSerializer`][rdflib.plugins.sparql.results.jsonresults.JSONResultSerializer] |
+| tsv  | [`TSVResultSerializer`][rdflib.plugins.sparql.results.tsvresults.TSVResultSerializer] |
 | txt  | [`TXTResultSerializer`][rdflib.plugins.sparql.results.txtresults.TXTResultSerializer] |
 | xml  | [`XMLResultSerializer`][rdflib.plugins.sparql.results.xmlresults.XMLResultSerializer] |
+
+### Jelly-SPARQL
+
+[Jelly-SPARQL](https://w3id.org/jelly) is the binary Jelly format for the
+results of SELECT and ASK queries. Its format name is `jelly` (or `jellys`),
+its media type is `application/x-jelly-sparql`, and files end in `.jellys`.
+It also needs the `jelly` extra.

@@ -7,19 +7,13 @@ from __future__ import annotations
 
 import collections
 import re
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
-    Dict,
-    Generator,
-    Iterable,
-    Iterator,
-    List,
-    Mapping,
     Optional,
-    Tuple,
     Union,
+    cast,
     overload,
 )
 
@@ -33,6 +27,7 @@ if TYPE_CHECKING:
     from rdflib.graph import (
         _TripleType,
         _ContextType,
+        _OptionalQuadType,
         _QuadType,
         _TripleChoiceType,
         _TriplePatternType,
@@ -66,23 +61,53 @@ def _node_to_sparql(node: Node) -> str:
 
 
 class SPARQLStore(SPARQLConnector, Store):
-    """An RDFLib store around a SPARQL endpoint
+    """An RDFLib store around a SPARQL endpoint.
 
     This is context-aware and should work as expected
     when a context is specified.
 
-    For ConjunctiveGraphs, reading is done from the "default graph". Exactly
+    ### Usage example
+
+    ```python
+    >>> from rdflib import Dataset
+    >>> from rdflib.plugins.stores.sparqlstore import SPARQLStore
+    >>>
+    >>> g = Dataset( # doctest: +SKIP
+    ...    SPARQLStore("https://query.wikidata.org/sparql", returnFormat="xml"),
+    ...    default_union=True
+    ... )
+    >>>
+    >>> res = g.query("SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 5") # doctest: +SKIP
+    >>>
+    >>> # Iterate the results
+    >>> for row in res: # doctest: +SKIP
+    ...     pass  # but really you'd do something like: print(row)
+    >>>
+    >>> # Or serialize the results
+    >>> # something like: print(res.serialize(format="json").decode())
+    ```
+
+    !!! warning "Not all SPARQL endpoints support the same features"
+
+        Check out the [test suite on public endpoints](https://github.com/RDFLib/rdflib/blob/main/test/test_store/test_store_sparqlstore_public.py)
+        for more details on how to successfully query different types of endpoints.
+
+    For ConjunctiveGraphs, triple iteration reads the "default graph". Exactly
     what this means depends on your endpoint, because SPARQL does not offer a
     simple way to query the union of all graphs as it would be expected for a
     ConjuntiveGraph. This is why we recommend using Dataset instead, which is
     motivated by the SPARQL 1.1.
 
+    Quad iteration reads memberships in both the endpoint's default graph and
+    its named graphs. The endpoint determines whether its default graph is a
+    separate graph or a union of named graphs.
+
     Fuseki/TDB has a flag for specifying that the default graph
     is the union of all graphs (`tdb:unionDefaultGraph` in the Fuseki config).
 
-    !!! warning "Blank nodes
+    !!! warning "Blank nodes"
 
-        By default the SPARQL Store does not support blank-nodes!
+        By default, the SPARQL Store does not support blank-nodes!
 
         As blank-nodes act as variables in SPARQL queries,
         there is no way to query for a particular blank node without
@@ -96,32 +121,34 @@ class SPARQLStore(SPARQLConnector, Store):
 
     ```python
     >>> def my_bnode_ext(node):
-    ...    if isinstance(node, BNode):
-    ...        return '<bnode:b%s>' % node
-    ...    return _node_to_sparql(node)
-    >>> store = SPARQLStore('http://dbpedia.org/sparql',
-    ...                     node_to_sparql=my_bnode_ext)
+    ...     if isinstance(node, BNode):
+    ...         return f"<bnode:b{node}>"
+    ...     return _node_to_sparql(node)
+    ...
+    >>> store = SPARQLStore(
+    ...     "http://dbpedia.org/sparql",
+    ...     node_to_sparql=my_bnode_ext
+    ... )
 
     ```
 
     You can request a particular result serialization with the
     `returnFormat` parameter. This is a string that must have a
     matching plugin registered. Built in is support for `xml`,
-    `json`, `csv`, `tsv` and `application/rdf+xml`.
+    `json`, `csv`, `tsv`, `application/rdf+xml` and `jelly`
+    (Jelly-SPARQL and Jelly-RDF, with the `jelly` extra).
 
     The underlying SPARQLConnector uses the urllib library.
     Any extra kwargs passed to the SPARQLStore connector are passed to
     urllib when doing HTTP calls. I.e. you have full control of
     cookies/auth/headers.
 
-    Form example:
+    HTTP basic auth is available with:
 
     ```python
     >>> store = SPARQLStore('...my endpoint ...', auth=('user','pass'))
 
     ```
-
-    will use HTTP basic auth.
     """
 
     formula_aware = False
@@ -131,12 +158,12 @@ class SPARQLStore(SPARQLConnector, Store):
 
     def __init__(
         self,
-        query_endpoint: Optional[str] = None,
+        query_endpoint: str | None = None,
         sparql11: bool = True,
         context_aware: bool = True,
         node_to_sparql: _NodeToSparql = _node_to_sparql,
         returnFormat: Optional[str] = "xml",  # noqa: N803
-        auth: Optional[Tuple[str, str]] = None,
+        auth: tuple[str, str] | None = None,
         **sparqlconnector_kwargs,
     ):
         super(SPARQLStore, self).__init__(
@@ -147,14 +174,16 @@ class SPARQLStore(SPARQLConnector, Store):
         )
 
         self.node_to_sparql = node_to_sparql
-        self.nsBindings: Dict[str, Any] = {}
+        self.nsBindings: dict[str, Any] = {}
         self.sparql11 = sparql11
         self.context_aware = context_aware
         self.graph_aware = context_aware
         self._queries = 0
 
     # type error: Missing return statement
-    def open(self, configuration: Union[str, tuple[str, str]], create: bool = False) -> Optional[int]:  # type: ignore[return]
+    def open(  # type: ignore[return]
+        self, configuration: Union[str, tuple[str, str]], create: bool = False
+    ) -> int | None:
         """This method is included so that calls to this Store via Graph, e.g. Graph("SPARQLStore"),
         can set the required parameters
         """
@@ -191,7 +220,7 @@ class SPARQLStore(SPARQLConnector, Store):
 
     # type error: Signature of "remove" incompatible with supertype "Store"
     def remove(  # type: ignore[override]
-        self, _: _TriplePatternType, context: Optional[_ContextType]
+        self, _: _TriplePatternType, context: _ContextType | None
     ) -> None:
         raise TypeError("The SPARQL store is read only")
 
@@ -199,8 +228,8 @@ class SPARQLStore(SPARQLConnector, Store):
     def update(  # type: ignore[override]
         self,
         query: Union[Update, str],
-        initNs: Dict[str, Any] = {},  # noqa: N803
-        initBindings: Dict[str, Identifier] = {},  # noqa: N803
+        initNs: dict[str, Any] = {},  # noqa: N803
+        initBindings: dict[str, Identifier] = {},  # noqa: N803
         queryGraph: Identifier = None,  # noqa: N803
         DEBUG: bool = False,  # noqa: N803
     ) -> None:
@@ -228,9 +257,9 @@ class SPARQLStore(SPARQLConnector, Store):
     def query(  # type: ignore[override]
         self,
         query: Union[Query, str],
-        initNs: Optional[Mapping[str, Any]] = None,  # noqa: N803
-        initBindings: Optional[Mapping[str, Identifier]] = None,  # noqa: N803
-        queryGraph: Optional[str] = None,  # noqa: N803
+        initNs: Mapping[str, Any] | None = None,  # noqa: N803
+        initBindings: Mapping[str, Identifier] | None = None,  # noqa: N803
+        queryGraph: str | None = None,  # noqa: N803
         DEBUG: bool = False,  # noqa: N803
     ) -> Result:
         self.debug = DEBUG
@@ -254,10 +283,10 @@ class SPARQLStore(SPARQLConnector, Store):
             query, default_graph=queryGraph if self._is_contextual(queryGraph) else None
         )
 
-    # type error: Return type "Iterator[Tuple[Tuple[Node, Node, Node], None]]" of "triples" incompatible with return type "Iterator[Tuple[Tuple[Node, Node, Node], Iterator[Optional[Graph]]]]"
+    # type error: Return type "Iterator[tuple[tuple[Node, Node, Node], None]]" of "triples" incompatible with return type "Iterator[tuple[tuple[Node, Node, Node], Iterator[Optional[Graph]]]]"
     def triples(  # type: ignore[override]
-        self, spo: _TriplePatternType, context: Optional[_ContextType] = None
-    ) -> Iterator[Tuple[_TripleType, None]]:
+        self, spo: _TriplePatternType, context: _ContextType | None = None
+    ) -> Iterator[tuple[_TripleType, None]]:
         """
         - tuple **(s, o, p)**
           the triple used as filter for the SPARQL select.
@@ -296,14 +325,14 @@ class SPARQLStore(SPARQLConnector, Store):
         s, p, o = spo
 
         vars = []
-        if not s:
+        if s is None:
             s = Variable("s")
             vars.append(s)
 
-        if not p:
+        if p is None:
             p = Variable("p")
             vars.append(p)
-        if not o:
+        if o is None:
             o = Variable("o")
             vars.append(o)
 
@@ -316,34 +345,46 @@ class SPARQLStore(SPARQLConnector, Store):
         nts = self.node_to_sparql
         query = "%s { %s %s %s }" % (verb, nts(s), nts(p), nts(o))
 
-        # The ORDER BY is necessary
-        if (
-            hasattr(context, LIMIT)
-            or hasattr(context, OFFSET)
-            or hasattr(context, ORDERBY)
-        ):
-            var = None
-            if isinstance(s, Variable):
-                var = s
-            elif isinstance(p, Variable):
-                var = p
-            elif isinstance(o, Variable):
-                var = o
-            elif hasattr(context, ORDERBY) and isinstance(
-                getattr(context, ORDERBY), Variable
+        if vars:
+            # The ORDER BY is necessary
+            if (
+                hasattr(context, LIMIT)
+                or hasattr(context, OFFSET)
+                or hasattr(context, ORDERBY)
             ):
-                var = getattr(context, ORDERBY)
-            # type error: Item "None" of "Optional[Variable]" has no attribute "n3"
-            query = query + " %s %s" % (ORDERBY, var.n3())  # type: ignore[union-attr]
+                var = None
+                if isinstance(s, Variable):
+                    var = s
+                elif isinstance(p, Variable):
+                    var = p
+                elif isinstance(o, Variable):
+                    var = o
+                elif hasattr(context, ORDERBY) and isinstance(
+                    getattr(context, ORDERBY), Variable
+                ):
+                    var = getattr(context, ORDERBY)
+                if var is not None:
+                    query = query + " %s %s" % (ORDERBY, var.n3())
 
-        try:
-            query = query + " LIMIT %s" % int(getattr(context, LIMIT))
-        except (ValueError, TypeError, AttributeError):
-            pass
-        try:
-            query = query + " OFFSET %s" % int(getattr(context, OFFSET))
-        except (ValueError, TypeError, AttributeError):
-            pass
+            try:
+                query = query + " LIMIT %s" % int(getattr(context, LIMIT))
+            except (ValueError, TypeError, AttributeError):
+                pass
+            try:
+                query = query + " OFFSET %s" % int(getattr(context, OFFSET))
+            except (ValueError, TypeError, AttributeError):
+                pass
+        else:
+            try:
+                if int(getattr(context, LIMIT)) <= 0:
+                    return
+            except (ValueError, TypeError, AttributeError):
+                pass
+            try:
+                if int(getattr(context, OFFSET)) > 0:
+                    return
+            except (ValueError, TypeError, AttributeError):
+                pass
 
         result = self._query(
             query,
@@ -353,7 +394,7 @@ class SPARQLStore(SPARQLConnector, Store):
 
         if vars:
             if type(result) is tuple:
-                if result[0] == 401:
+                if result[0] == 401:  # type: ignore[unreachable]
                     raise ValueError(
                         "It looks like you need to authenticate with this SPARQL Store. HTTP unauthorized"
                     )
@@ -363,22 +404,109 @@ class SPARQLStore(SPARQLConnector, Store):
                     # the query will be a SELECT query.
                     assert isinstance(row, ResultRow)
                 yield (
-                    # type error: No overload variant of "get" of "ResultRow" matches argument types "Node", "Node"
-                    row.get(s, s),  # type: ignore[call-overload]
-                    row.get(p, p),  # type: ignore[call-overload]
-                    row.get(o, o),  # type: ignore[call-overload]
-                ), None  # why is the context here not the passed in graph 'context'?
+                    (
+                        # type error: No overload variant of "get" of "ResultRow" matches argument types "Node", "Node"
+                        row.get(s, s),  # type: ignore[call-overload]
+                        row.get(p, p),  # type: ignore[call-overload]
+                        row.get(o, o),  # type: ignore[call-overload]
+                    ),
+                    None,
+                )  # why is the context here not the passed in graph 'context'?
         else:
             if result.askAnswer:
                 yield (s, p, o), None
 
+    def quads(
+        self, triple_pattern: _TriplePatternType, context: _ContextType | None = None
+    ) -> Iterator[_OptionalQuadType]:
+        """Read default and named graph memberships in one result set.
+
+        The default graph is the endpoint's configured default graph, which
+        may itself be a union. Explicit contexts and custom `triples()`
+        implementations retain their existing behavior.
+
+        Native quad reads require a lossless result format. If CSV is the
+        only configured format, quad reads request XML or JSON instead.
+        """
+        if (
+            context is not None
+            or getattr(self.triples, "__func__", None) is not SPARQLStore.triples
+        ):
+            yield from Store.quads(self, triple_pattern, context)
+        else:
+            yield from self._query_quads(triple_pattern)
+
+    def _query_quads(self, triple_pattern: _TriplePatternType) -> Iterator[_QuadType]:
+        # Keep generated variables distinct from variables supplied in the pattern.
+        used = {term for term in triple_pattern if isinstance(term, Variable)}
+
+        def variable(name: str) -> Variable:
+            result = Variable(name)
+            while result in used:
+                result = Variable(str(result) + "_")
+            used.add(result)
+            return result
+
+        terms = [
+            variable(name) if term is None else term
+            for name, term in zip(("s", "p", "o"), triple_pattern)
+        ]
+        graph_variable = variable("g")
+        projected = list(dict.fromkeys(t for t in terms if isinstance(t, Variable)))
+        select = "SELECT"
+        if not projected:
+            select = "SELECT DISTINCT"
+            # A default-graph match leaves both columns unbound. TSV then
+            # represents it as a tab, so the parser keeps the row.
+            projected.append(variable("match"))
+        pattern = " ".join(self.node_to_sparql(term) for term in terms)
+        projection = " ".join(term.n3() for term in (*projected, graph_variable))
+        query = (
+            f"{select} {projection} WHERE {{ {{ {pattern} }} UNION "
+            f"{{ GRAPH {graph_variable.n3()} {{ {pattern} }} }} }}"
+        )
+        # Use the public query path so update stores flush pending writes
+        # without changing the format configured for ordinary queries.
+        token = self._lossless_query.set((self, query))
+        try:
+            # The connector can also return an HTTP error tuple for POST requests.
+            result = cast(
+                "Result | tuple[int, str, None]", self.query(query, {}, {}, None)
+            )
+        finally:
+            self._lossless_query.reset(token)
+        if isinstance(result, tuple):
+            status, message, _ = result
+            if status == 401:
+                raise ValueError(
+                    "It looks like you need to authenticate with this SPARQL Store. HTTP unauthorized"
+                )
+            raise ValueError(message)
+        if result._source_format in ("csv", "text/csv"):
+            raise ValueError(
+                "SPARQL quad queries received CSV and require a lossless result format such as XML or JSON."
+            )
+        # A fully bound default-graph match has no bindings. The Result
+        # iterator skips empty rows, so read the solution mappings directly.
+        for row in result.bindings:
+            values = [
+                row[term] if isinstance(term, Variable) else term for term in terms
+            ]
+            context = row.get(graph_variable)
+            yield (
+                values[0],
+                values[1],
+                values[2],
+                Graph(self, DATASET_DEFAULT_GRAPH_ID if context is None else context),
+            )
+
     def triples_choices(
         self,
         _: _TripleChoiceType,
-        context: Optional[_ContextType] = None,
+        context: _ContextType | None = None,
     ) -> Generator[
-        Tuple[
-            Tuple[_SubjectType, _PredicateType, _ObjectType],
+        tuple[
+            tuple[_SubjectType, _PredicateType, _ObjectType],
             Iterator[Optional[_ContextType]],
         ],
         None,
@@ -393,7 +521,7 @@ class SPARQLStore(SPARQLConnector, Store):
         """
         raise NotImplementedError("Triples choices currently not supported")
 
-    def __len__(self, context: Optional[_ContextType] = None) -> int:
+    def __len__(self, context: _ContextType | None = None) -> int:
         if not self.sparql11:
             raise NotImplementedError(
                 "For performance reasons, this is not"
@@ -411,12 +539,12 @@ class SPARQLStore(SPARQLConnector, Store):
                     else None
                 ),
             )
-            # type error: Item "Tuple[Node, ...]" of "Union[Tuple[Node, Node, Node], bool, ResultRow]" has no attribute "c"
+            # type error: Item "tuple[Node, ...]" of "Union[tuple[Node, Node, Node], bool, ResultRow]" has no attribute "c"
             return int(next(iter(result)).c)  # type: ignore[union-attr]
 
     # type error: Return type "Generator[Identifier, None, None]" of "contexts" incompatible with return type "Generator[Graph, None, None]" in supertype "Store"
     def contexts(  # type: ignore[override]
-        self, triple: Optional[_TripleType] = None
+        self, triple: _TripleType | None = None
     ) -> Generator[_ContextIdentifierType, None, None]:
         """
         Iterates over results to `SELECT ?NAME { GRAPH ?NAME { ?s ?p ?o } }`
@@ -432,20 +560,20 @@ class SPARQLStore(SPARQLConnector, Store):
         graphs.
         """
 
-        if triple:
+        if triple is not None:
             nts = self.node_to_sparql
             s, p, o = triple
             params = (
-                nts(s if s else Variable("s")),
-                nts(p if p else Variable("p")),
-                nts(o if o else Variable("o")),
+                nts(s if s is not None else Variable("s")),
+                nts(p if p is not None else Variable("p")),
+                nts(o if o is not None else Variable("o")),
             )
             q = "SELECT ?name WHERE { GRAPH ?name { %s %s %s }}" % params
         else:
             q = "SELECT ?name WHERE { GRAPH ?name {} }"
 
         result = self._query(q)
-        # type error: Item "bool" of "Union[Tuple[Node, Node, Node], bool, ResultRow]" has no attribute "name"
+        # type error: Item "bool" of "Union[tuple[Node, Node, Node], bool, ResultRow]" has no attribute "name"
         # error: Generator has incompatible item type "Union[Any, Identifier]"; expected "IdentifiedNode"
         return (row.name for row in result)  # type: ignore[union-attr,misc]
 
@@ -456,14 +584,14 @@ class SPARQLStore(SPARQLConnector, Store):
             del self.nsBindings[bound_prefix]
         self.nsBindings[prefix] = namespace
 
-    def prefix(self, namespace: URIRef) -> Optional[str]:
+    def prefix(self, namespace: URIRef) -> str | None:
         """ """
         return dict([(v, k) for k, v in self.nsBindings.items()]).get(namespace)
 
-    def namespace(self, prefix: str) -> Optional[URIRef]:
+    def namespace(self, prefix: str) -> URIRef | None:
         return self.nsBindings.get(prefix)
 
-    def namespaces(self) -> Iterator[Tuple[str, URIRef]]:
+    def namespaces(self) -> Iterator[tuple[str, URIRef]]:
         for prefix, ns in self.nsBindings.items():
             yield prefix, ns
 
@@ -477,9 +605,9 @@ class SPARQLStore(SPARQLConnector, Store):
     def _is_contextual(self, graph: None) -> te.Literal[False]: ...
 
     @overload
-    def _is_contextual(self, graph: Optional[Union[Graph, str]]) -> bool: ...
+    def _is_contextual(self, graph: Graph | str | None) -> bool: ...
 
-    def _is_contextual(self, graph: Optional[Union[Graph, str]]) -> bool:
+    def _is_contextual(self, graph: Graph | str | None) -> bool:
         """Returns `True` if the "GRAPH" keyword must appear
         in the final SPARQL query sent to the endpoint.
         """
@@ -492,8 +620,8 @@ class SPARQLStore(SPARQLConnector, Store):
 
     def subjects(
         self,
-        predicate: Optional[_PredicateType] = None,
-        object: Optional[_ObjectType] = None,
+        predicate: _PredicateType | None = None,
+        object: _ObjectType | None = None,
     ) -> Generator[_SubjectType, None, None]:
         """A generator of subjects with the given predicate and object"""
         for t, c in self.triples((None, predicate, object)):
@@ -501,8 +629,8 @@ class SPARQLStore(SPARQLConnector, Store):
 
     def predicates(
         self,
-        subject: Optional[_SubjectType] = None,
-        object: Optional[_ObjectType] = None,
+        subject: _SubjectType | None = None,
+        object: _ObjectType | None = None,
     ) -> Generator[_PredicateType, None, None]:
         """A generator of predicates with the given subject and object"""
         for t, c in self.triples((subject, None, object)):
@@ -510,30 +638,30 @@ class SPARQLStore(SPARQLConnector, Store):
 
     def objects(
         self,
-        subject: Optional[_SubjectType] = None,
-        predicate: Optional[_PredicateType] = None,
+        subject: _SubjectType | None = None,
+        predicate: _PredicateType | None = None,
     ) -> Generator[_ObjectType, None, None]:
         """A generator of objects with the given subject and predicate"""
         for t, c in self.triples((subject, predicate, None)):
             yield t[2]
 
     def subject_predicates(
-        self, object: Optional[_ObjectType] = None
-    ) -> Generator[Tuple[_SubjectType, _PredicateType], None, None]:
+        self, object: _ObjectType | None = None
+    ) -> Generator[tuple[_SubjectType, _PredicateType], None, None]:
         """A generator of (subject, predicate) tuples for the given object"""
         for t, c in self.triples((None, None, object)):
             yield t[0], t[1]
 
     def subject_objects(
-        self, predicate: Optional[_PredicateType] = None
-    ) -> Generator[Tuple[_SubjectType, _ObjectType], None, None]:
+        self, predicate: _PredicateType | None = None
+    ) -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
         """A generator of (subject, object) tuples for the given predicate"""
         for t, c in self.triples((None, predicate, None)):
             yield t[0], t[2]
 
     def predicate_objects(
-        self, subject: Optional[_SubjectType] = None
-    ) -> Generator[Tuple[_PredicateType, _ObjectType], None, None]:
+        self, subject: _SubjectType | None = None
+    ) -> Generator[tuple[_PredicateType, _ObjectType], None, None]:
         """A generator of (predicate, object) tuples for the given subject"""
         for t, c in self.triples((subject, None, None)):
             yield t[1], t[2]
@@ -546,7 +674,7 @@ class SPARQLUpdateStore(SPARQLStore):
     graph only.
 
     In favor of the SPARQL 1.1 motivated Dataset, we advise against using this
-    with ConjunctiveGraphs, as it reads and writes from and to the
+    with ConjunctiveGraphs, as triple reads and writes use the
     "default graph". Exactly what this means depends on the endpoint and can
     result in confusion.
 
@@ -613,8 +741,8 @@ class SPARQLUpdateStore(SPARQLStore):
 
     def __init__(
         self,
-        query_endpoint: Optional[str] = None,
-        update_endpoint: Optional[str] = None,
+        query_endpoint: str | None = None,
+        update_endpoint: str | None = None,
         sparql11: bool = True,
         context_aware: bool = True,
         postAsEncoded: bool = True,  # noqa: N803
@@ -643,7 +771,7 @@ class SPARQLUpdateStore(SPARQLStore):
         self.postAsEncoded = postAsEncoded
         self.autocommit = autocommit
         self.dirty_reads = dirty_reads
-        self._edits: Optional[List[str]] = None
+        self._edits: list[str] | None = None
         self._updates = 0
 
     def query(self, *args: Any, **kwargs: Any) -> Result:
@@ -654,10 +782,21 @@ class SPARQLUpdateStore(SPARQLStore):
     # type error: Signature of "triples" incompatible with supertype "Store"
     def triples(  # type: ignore[override]
         self, *args: Any, **kwargs: Any
-    ) -> Iterator[Tuple[_TripleType, None]]:
+    ) -> Iterator[tuple[_TripleType, None]]:
         if not self.autocommit and not self.dirty_reads:
             self.commit()
         return SPARQLStore.triples(self, *args, **kwargs)
+
+    def quads(
+        self, triple_pattern: _TriplePatternType, context: _ContextType | None = None
+    ) -> Iterator[_OptionalQuadType]:
+        if (
+            context is not None
+            or getattr(self.triples, "__func__", None) is not SPARQLUpdateStore.triples
+        ):
+            yield from Store.quads(self, triple_pattern, context)
+        else:
+            yield from self._query_quads(triple_pattern)
 
     # type error: Signature of "contexts" incompatible with supertype "Store"
     def contexts(  # type: ignore[override]
@@ -673,7 +812,7 @@ class SPARQLUpdateStore(SPARQLStore):
         return SPARQLStore.__len__(self, *args, **kwargs)
 
     def open(
-        self, configuration: Union[str, Tuple[str, str]], create: bool = False
+        self, configuration: Union[str, tuple[str, str]], create: bool = False
     ) -> None:
         """Sets the endpoint URLs for this `SPARQLStore`
 
@@ -694,7 +833,7 @@ class SPARQLUpdateStore(SPARQLStore):
             self.query_endpoint = configuration
             self.update_endpoint = configuration
 
-    def _transaction(self) -> List[str]:
+    def _transaction(self) -> list[str]:
         if self._edits is None:
             self._edits = []
         return self._edits
@@ -716,7 +855,7 @@ class SPARQLUpdateStore(SPARQLStore):
     def add(
         self,
         spo: _TripleType,
-        context: Optional[_ContextType] = None,
+        context: _ContextType | None = None,
         quoted: bool = False,
     ) -> None:
         """Add a triple to the store of triples."""
@@ -725,7 +864,7 @@ class SPARQLUpdateStore(SPARQLStore):
             raise Exception("UpdateEndpoint is not set")
 
         assert not quoted
-        (subject, predicate, obj) = spo
+        subject, predicate, obj = spo
 
         nts = self.node_to_sparql
         triple = "%s %s %s ." % (nts(subject), nts(predicate), nts(obj))
@@ -748,7 +887,7 @@ class SPARQLUpdateStore(SPARQLStore):
         contexts = collections.defaultdict(list)
         for subject, predicate, obj, context in quads:
             contexts[context].append((subject, predicate, obj))
-        data: List[str] = []
+        data: list[str] = []
         nts = self.node_to_sparql
         for context in contexts:
             triples = [
@@ -765,18 +904,18 @@ class SPARQLUpdateStore(SPARQLStore):
 
     # type error: Signature of "remove" incompatible with supertype "Store"
     def remove(  # type: ignore[override]
-        self, spo: _TriplePatternType, context: Optional[_ContextType]
+        self, spo: _TriplePatternType, context: _ContextType | None
     ) -> None:
         """Remove a triple from the store"""
         if not self.update_endpoint:
             raise Exception("UpdateEndpoint is not set - call 'open'")
 
-        (subject, predicate, obj) = spo
-        if not subject:
+        subject, predicate, obj = spo
+        if subject is None:
             subject = Variable("S")
-        if not predicate:
+        if predicate is None:
             predicate = Variable("P")
-        if not obj:
+        if obj is None:
             obj = Variable("O")
 
         nts = self.node_to_sparql
@@ -808,10 +947,10 @@ class SPARQLUpdateStore(SPARQLStore):
     # type error: Signature of "update" incompatible with supertype "Store"
     def update(  # type: ignore[override]
         self,
-        query: Union[Update, str],
-        initNs: Dict[str, Any] = {},  # noqa: N803
-        initBindings: Dict[str, Identifier] = {},  # noqa: N803
-        queryGraph: Optional[str] = None,  # noqa: N803
+        query: Update | str,
+        initNs: dict[str, Any] = {},  # noqa: N803
+        initBindings: dict[str, Identifier] = {},  # noqa: N803
+        queryGraph: str | None = None,  # noqa: N803
         DEBUG: bool = False,  # noqa: N803
     ):
         """Perform a SPARQL Update Query against the endpoint, INSERT, LOAD, DELETE etc.
@@ -947,8 +1086,8 @@ class SPARQLUpdateStore(SPARQLStore):
 
     def subjects(
         self,
-        predicate: Optional[_PredicateType] = None,
-        object: Optional[_ObjectType] = None,
+        predicate: _PredicateType | None = None,
+        object: _ObjectType | None = None,
     ) -> Generator[_SubjectType, None, None]:
         """A generator of subjects with the given predicate and object"""
         for t, c in self.triples((None, predicate, object)):
@@ -956,8 +1095,8 @@ class SPARQLUpdateStore(SPARQLStore):
 
     def predicates(
         self,
-        subject: Optional[_SubjectType] = None,
-        object: Optional[_ObjectType] = None,
+        subject: _SubjectType | None = None,
+        object: _ObjectType | None = None,
     ) -> Generator[_PredicateType, None, None]:
         """A generator of predicates with the given subject and object"""
         for t, c in self.triples((subject, None, object)):
@@ -965,30 +1104,30 @@ class SPARQLUpdateStore(SPARQLStore):
 
     def objects(
         self,
-        subject: Optional[_SubjectType] = None,
-        predicate: Optional[_PredicateType] = None,
+        subject: _SubjectType | None = None,
+        predicate: _PredicateType | None = None,
     ) -> Generator[_ObjectType, None, None]:
         """A generator of objects with the given subject and predicate"""
         for t, c in self.triples((subject, predicate, None)):
             yield t[2]
 
     def subject_predicates(
-        self, object: Optional[_ObjectType] = None
-    ) -> Generator[Tuple[_SubjectType, _PredicateType], None, None]:
+        self, object: _ObjectType | None = None
+    ) -> Generator[tuple[_SubjectType, _PredicateType], None, None]:
         """A generator of (subject, predicate) tuples for the given object"""
         for t, c in self.triples((None, None, object)):
             yield t[0], t[1]
 
     def subject_objects(
-        self, predicate: Optional[_PredicateType] = None
-    ) -> Generator[Tuple[_SubjectType, _ObjectType], None, None]:
+        self, predicate: _PredicateType | None = None
+    ) -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
         """A generator of (subject, object) tuples for the given predicate"""
         for t, c in self.triples((None, predicate, None)):
             yield t[0], t[2]
 
     def predicate_objects(
-        self, subject: Optional[_SubjectType] = None
-    ) -> Generator[Tuple[_PredicateType, _ObjectType], None, None]:
+        self, subject: _SubjectType | None = None
+    ) -> Generator[tuple[_PredicateType, _ObjectType], None, None]:
         """A generator of (predicate, object) tuples for the given subject"""
         for t, c in self.triples((subject, None, None)):
             yield t[1], t[2]
