@@ -126,12 +126,43 @@ def test_list_hanging_off_blank_node_cycle_round_trips(format: str):
     g.add((l2, RDF.rest, RDF.nil))
 
     output = g.serialize(format=format)
-    # Writing the tail first would nest one blank node per preceding cell.
-    assert "rdf:first" not in output
     g2 = Graph()
     g2.parse(data=output, format="n3" if format == "n3" else "turtle")
     assert len(g2) == len(g)
     assert isomorphic(g, g2)
+
+
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "n3"])
+@pytest.mark.parametrize("shared_tail", [False, True])
+def test_long_list_on_cycle_round_trips(format: str, shared_tail: bool):
+    p, s = URIRef("urn:p"), URIRef("urn:s")
+    x, y = BNode("x"), BNode("y")
+    if shared_tail:
+        cells = [BNode(f"a{i:03d}") for i in range(300, 0, -1)]
+    else:
+        # Only the tail sorts before the cycle, so it is already written
+        # when the serializer reaches the head.
+        cells = [BNode(f"z{i}") for i in range(299)] + [BNode("a")]
+    g = Graph()
+    g.add((x, p, y))
+    g.add((y, p, x))
+    g.add((x, p, cells[0]))
+    if shared_tail:
+        g.add((s, p, cells[-1]))
+    for i, cell in enumerate(cells):
+        g.add((cell, RDF.first, Literal(i)))
+        g.add((cell, RDF.rest, cells[i + 1] if i + 1 < len(cells) else RDF.nil))
+
+    output = g.serialize(format=format)
+    parsed = Graph().parse(data=output, format="n3" if format == "n3" else "turtle")
+    assert len(parsed) == len(g)
+    head = parsed.value(None, RDF.first, Literal(0))
+    assert head is not None
+    assert list(parsed.items(head)) == [Literal(i) for i in range(len(cells))]
+    if shared_tail:
+        assert parsed.value(s, p) == parsed.value(
+            None, RDF.first, Literal(len(cells) - 1)
+        )
 
 
 @pytest.mark.parametrize("format", ["turtle", "longturtle", "n3"])
@@ -167,6 +198,7 @@ def test_turtle_private_list_still_uses_collection_syntax():
     )
     output = g.serialize(format="turtle")
     assert "(" in output
+    assert "rdf:first" not in output
     g2 = Graph()
     g2.parse(data=output, format="turtle")
     assert isomorphic(g, g2)

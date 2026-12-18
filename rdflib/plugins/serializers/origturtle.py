@@ -91,21 +91,14 @@ class RecursiveSerializer(Serializer):
                 self._topLevels[member] = True
                 seen[member] = True
 
-        # Visit list heads before their tails. Otherwise a tail that sorts
-        # first forces the entire prefix into nested blank node syntax.
         recursable = [
-            (
-                isinstance(subject, BNode),
-                subject in self._list_tails,
-                self._references[subject],
-                subject,
-            )
+            (isinstance(subject, BNode), self._references[subject], subject)
             for subject in self._subjects
             if subject not in seen
         ]
 
         recursable.sort()
-        subjects.extend(subject for _, _, _, subject in recursable)
+        subjects.extend([subject for (isbnode, refs, subject) in recursable])
 
         return subjects
 
@@ -117,6 +110,8 @@ class RecursiveSerializer(Serializer):
         s, p, o = spo
         self._references[o] += 1
         self._subjects[s] = True
+        # Collection syntax consumes the whole chain. If we instead emit
+        # rdf:rest explicitly, use a label to avoid nesting every tail.
         if isinstance(o, BNode) and p == RDF.rest:
             self._list_tails.add(o)
 
@@ -453,6 +448,7 @@ class OrigTurtleSerializer(RecursiveSerializer):
         if (
             not isinstance(node, BNode)
             or node in self._serialized
+            or node in self._list_tails
             or self._references[node] > 1
             or position == SUBJECT
         ):

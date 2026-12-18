@@ -272,6 +272,7 @@ class TurtleSerializer(RecursiveSerializer):
         if (
             not isinstance(node, BNode)
             or node in self._serialized
+            or node in self._list_tails
             or self._references[node] > 1
             or position == SUBJECT
         ):
