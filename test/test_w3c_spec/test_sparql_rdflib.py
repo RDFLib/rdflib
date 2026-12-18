@@ -28,17 +28,8 @@ MAPPER = URIMapper.from_mappings(
 )
 
 MARK_DICT: MarksDictType = {
-    f"{REMOTE_BASE_IRI}manifest.ttl#test-codepoint-escape-02": pytest.mark.xfail(
-        reason="known codepoint escape issue"
-    ),
-    f"{REMOTE_BASE_IRI}manifest.ttl#test-codepoint-escape-03": pytest.mark.xfail(
-        reason="known codepoint escape issue"
-    ),
     f"{REMOTE_BASE_IRI}manifest.ttl#test-codepoint-escape-04": pytest.mark.xfail(
         reason="known codepoint escape issue"
-    ),
-    f"{REMOTE_BASE_IRI}manifest.ttl#test-codepoint-escape-bad": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
     ),
 }
 
