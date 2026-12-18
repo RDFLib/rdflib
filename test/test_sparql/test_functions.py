@@ -254,3 +254,16 @@ def test_lang_range_check(
 ) -> None:
     actual_result = _lang_range_check(range, literal)
     assert expected_result == actual_result
+
+
+def test_cast_normalized_invalid_boolean() -> None:
+    with pytest.warns(UserWarning, match="Parsing weird boolean"):
+        invalid = Literal("yes", datatype=XSD.boolean, normalize=True)
+    assert invalid.ill_typed
+    result = Graph().query(
+        "SELECT (COALESCE(xsd:integer(?value), 42) AS ?fallback) "
+        "(xsd:integer(false) AS ?zero) WHERE {}",
+        initBindings={"value": invalid},
+        initNs={"xsd": XSD},
+    )
+    assert list(result) == [(Literal(42), Literal(0))]

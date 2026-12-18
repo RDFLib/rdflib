@@ -696,6 +696,9 @@ def default_cast(e: Expr, ctx: FrozenBindings) -> Literal:  # type: ignore[retur
     if x.datatype == XSD.dateTime:
         raise SPARQLError("Cannot cast XSD.dateTime to %r" % e.iri)
 
+    if x.ill_typed:
+        raise SPARQLError("Cannot cast ill-typed literal %r to %r" % (x, e.iri))
+
     # SPARQL 1.1 section 17.5: a numeric or boolean literal is cast by its
     # value, so xsd:integer(1.9) is 1 and xsd:boolean(0.0) is false.
     value: Any = None
