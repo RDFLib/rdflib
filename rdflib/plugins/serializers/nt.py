@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import codecs
 import warnings
-from typing import IO, TYPE_CHECKING, Any, Optional, Union
+from typing import IO, TYPE_CHECKING, Any
 
 from rdflib.compare import to_canonical_graph
 from rdflib.graph import Graph
@@ -30,8 +30,8 @@ class NTSerializer(Serializer):
     def serialize(
         self,
         stream: IO[bytes],
-        base: Optional[str] = None,
-        encoding: Optional[str] = "utf-8",
+        base: str | None = None,
+        encoding: str | None = "utf-8",
         **kwargs: Any,
     ) -> None:
         """Write the graph as N-Triples.
@@ -98,12 +98,12 @@ def _quoteLiteral(l_: Literal) -> str:  # noqa: N802
     encoded = _quote_encode(l_)
 
     if l_.language:
-        if l_.datatype:
-            raise Exception("Literal has datatype AND language!")
         return "%s@%s" % (encoded, l_.language)
-    elif l_.datatype:
-        return "%s^^<%s>" % (encoded, l_.datatype)
+    elif l_._written_datatype:
+        return "%s^^<%s>" % (encoded, l_._written_datatype)
     else:
+        # An xsd:string literal is written as a simple literal (N-Triples
+        # 1.1, section 4, canonical N-Triples).
         return "%s" % encoded
 
 
@@ -140,7 +140,7 @@ def _quote_encode(l_: str) -> str:
 
 def _nt_unicode_error_resolver(
     err: UnicodeError,
-) -> tuple[Union[str, bytes], int]:
+) -> tuple[str | bytes, int]:
     """
     Do unicode char replaces as defined in https://www.w3.org/TR/2004/REC-rdf-testcases-20040210/#ntrip_strings
     """

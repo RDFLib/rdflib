@@ -18,8 +18,13 @@ from rdflib.plugins.sparql.algebra import translateQuery
 from rdflib.plugins.sparql.evaluate import evalPart
 from rdflib.plugins.sparql.evalutils import _eval
 from rdflib.plugins.sparql.parser import expandUnicodeEscapes, parseQuery
-from rdflib.plugins.sparql.parserutils import prettify_parsetree
-from rdflib.plugins.sparql.sparql import SPARQLError
+from rdflib.plugins.sparql.parserutils import CompValue, prettify_parsetree, value
+from rdflib.plugins.sparql.sparql import (
+    FrozenBindings,
+    NotBoundError,
+    QueryContext,
+    SPARQLError,
+)
 from rdflib.query import Result, ResultRow
 from rdflib.term import Identifier, Variable
 from test.utils import eq_
@@ -254,16 +259,14 @@ def test_txtresult():
     """
     graph = Graph()
     graph.parse(data=data, format="turtle")
-    result = graph.query(
-        """\
+    result = graph.query("""\
     SELECT ?class ?superClass ?label ?comment WHERE {
         ?class rdf:type rdfs:Class.
         ?class rdfs:label ?label.
         ?class rdfs:comment ?comment.
         ?class rdfs:subClassOf ?superClass.
     }
-    """
-    )
+    """)
     vars = [
         Variable("class"),
         Variable("superClass"),
@@ -284,14 +287,12 @@ def test_property_bindings(rdfs_graph: Graph) -> None:
     """
     The `bindings` property of a `rdflib.query.Result` result works as expected.
     """
-    result = rdfs_graph.query(
-        """
+    result = rdfs_graph.query("""
             SELECT ?class ?label WHERE {
                 ?class rdf:type rdfs:Class.
                 ?class rdfs:label ?label.
             } ORDER BY ?class
-        """
-    )
+        """)
     expected_bindings = [
         {
             Variable("class"): RDFS.Class,
@@ -498,8 +499,7 @@ def test_operator_exception(
     )
 
     graph = Graph()
-    result: Result = graph.query(
-        """
+    result: Result = graph.query("""
     PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
     SELECT (?d + ?duration AS ?next_year)
     WHERE {
@@ -508,8 +508,7 @@ def test_operator_exception(
             ("P1Y"^^xsd:yearMonthDuration"2019-05-28"^^xsd:date)
         }
     }
-    """
-    )
+    """)
 
     with pytest.raises(exception_type) as excinfo:
         result_consumer(result)
@@ -986,9 +985,16 @@ def test_sparql_describe(
         (r"1234\u0050", "1234P", True),
         (r"1234\u00e3", "1234\u00e3", True),
         (r"1234\u00e3\u00e5", "1234ãå", True),
-        (r"1234\u900000e5", "", False),
-        (r"1234\u010000e5", "", False),
-        (r"1234\u001000e5", "1234\U001000e5", True),
+        # \u takes exactly four hex digits, the rest is ordinary text
+        (r"1234\u900000e5", "1234\u900000e5", True),
+        (r"1234\u010000e5", "1234\u010000e5", True),
+        (r"\u00a71234", "\u00a71234", True),
+        (r"\u00A7", "\u00a7", True),
+        # \U takes exactly eight
+        (r"1234\U001000e5", "1234\U001000e5", True),
+        (r"\U0001F600!", "\U0001f600!", True),
+        (r"\U00a7", r"\U00a7", True),
+        (r"\U00110000", "", False),
     ],
 )
 def test_expand_unicode_escapes(arg: str, expected_result: str, expected_valid: bool):
@@ -998,6 +1004,22 @@ def test_expand_unicode_escapes(arg: str, expected_result: str, expected_valid: 
     else:
         with pytest.raises(ValueError, match="Invalid unicode code point"):
             _ = expandUnicodeEscapes(arg)
+
+
+def test_unicode_escape_followed_by_hex_digits_in_query() -> None:
+    # https://github.com/RDFLib/rdflib/issues/1884
+    graph = Graph()
+    graph.add((URIRef("urn:s"), URIRef("urn:p"), Literal("\u00a71234")))
+    query = r'SELECT ?s WHERE { ?s ?p "\u00a71234" }'
+    result = graph.query(query)
+    assert result.type == "SELECT"
+    assert list(result) == [(URIRef("urn:s"),)]
+
+
+def test_unicode_escape_followed_by_hex_digits_in_update() -> None:
+    graph = Graph()
+    graph.update(r'INSERT DATA { <urn:s> <urn:p> "\u00a71234" }')
+    assert set(graph) == {(URIRef("urn:s"), URIRef("urn:p"), Literal("\u00a71234"))}
 
 
 # `IN` / `NOT IN` membership. SPARQL 1.1 17.4.1.9 defines `IN` as exactly
@@ -1090,6 +1112,9 @@ def test_in_operator_uses_value_equality(
         # Spec: `2 IN (1/0, 2)` and `2 IN (2, 1/0)` are both true.
         (Literal(2), "1/0, 2", 1),
         (Literal(2), "2, 1/0", 1),
+        # An unbound variable is also only an error for that list entry (#3572).
+        (Literal(2), "?unbound, 2", 1),
+        (Literal(2), "2, ?unbound", 1),
         # Two literals of the same unknown datatype, different lexical forms: rdflib
         # raises TypeError here, which must be recorded as an error and NOT abort the
         # scan, so the later genuine match still wins.
@@ -1101,9 +1126,14 @@ def test_in_operator_uses_value_equality(
         # a TypeError on Python 3.14), which would make `IN` match everything.
         (Literal(2), "1/0", 0),
         (Literal(2), "3, 1/0", 0),
+        (Literal(2), "?unbound", 0),
+        (Literal(2), "3, ?unbound", 0),
+        (Literal(2), "?unbound, 3", 0),
         # An erroring entry is an error for an IRI on the left as well.
         (URIRef("urn:ex:x"), "1/0", 0),
         (URIRef("urn:ex:x"), "1/0, <urn:ex:x>", 1),
+        (URIRef("urn:ex:x"), "?unbound, <urn:ex:x>", 1),
+        (URIRef("urn:ex:x"), "?unbound", 0),
         # Empty list (the `RDF.nil` branch).
         (Literal(2), "", 0),
     ],
@@ -1153,3 +1183,89 @@ def test_in_operator_follows_strict_literal_comparison(
     monkeypatch.setattr(rdflib, "DAWG_LITERAL_COLLATION", True)
     assert _in_count(Literal("x"), f"?o IN ({listed})") == in_rows
     assert _in_count(Literal("x"), f"?o NOT IN ({listed})") == not_in_rows
+
+
+@pytest.mark.parametrize("operator", ["IN", "NOT IN"])
+@pytest.mark.parametrize(
+    "listed, in_result, not_in_result",
+    [
+        ("?unbound, 2", True, False),
+        ("2, ?unbound", True, False),
+        ("?unbound, 2.0, ?also_unbound", True, False),
+        # No match: the error is the result, so `?result` is left unbound.
+        ("?unbound, 3", None, None),
+        ("3, ?unbound", None, None),
+        ("?unbound", None, None),
+    ],
+)
+def test_in_operator_unbound_entry_result(
+    operator: str, listed: str, in_result: bool | None, not_in_result: bool | None
+) -> None:
+    """Distinguish a false NOT IN result from an error hidden by FILTER."""
+    # Keep `?o` bound and selected: `Result.__iter__` skips solutions with no
+    # bindings, so with only `?result` selected an error would return no rows
+    # instead of one row with `?result` unbound.
+    query = f"SELECT ?o ?result WHERE {{ VALUES ?o {{ 2 }} BIND(?o {operator} ({listed}) AS ?result) }}"
+    rows = [row for row in Graph().query(query)]
+    expected = in_result if operator == "IN" else not_in_result
+    assert rows == [(Literal(2), None if expected is None else Literal(expected))]
+
+
+@pytest.mark.parametrize("node", [Variable("missing"), BNode("missing")])
+def test_value_unbound_error_flags(node: Variable | BNode) -> None:
+    """Returning errors is opt-in; variable-preserving callers keep their behavior."""
+    ctx = FrozenBindings(QueryContext(initBindings={}), {})
+    with pytest.raises(NotBoundError):
+        value(ctx, node)
+    assert isinstance(value(ctx, node, errors=True), NotBoundError)
+    assert value(ctx, node, variables=True) is node
+    assert value(ctx, node, variables=True, errors=True) is node
+
+
+def test_compvalue_preserves_list_errors() -> None:
+    """CompValue forwards error handling without changing ordinary item access."""
+    node = Variable("missing")
+    comp = CompValue("test", arg=[node, Literal(2)])
+    comp.ctx = FrozenBindings(QueryContext(initBindings={}), {})
+    result = comp.get("arg", errors=True)
+    assert isinstance(result[0], NotBoundError)
+    assert result[1] == Literal(2)
+    with pytest.raises(NotBoundError):
+        comp["arg"]
+    assert comp.get("arg", variables=True) == [node, Literal(2)]
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "?o = ?u",
+        "?o + ?u",
+        "1 / (?o - 2)",
+        "?o IN (1, 1/0)",
+        # A bare unbound variable already sorted as no value before #3602.
+        "?u",
+    ],
+)
+@pytest.mark.parametrize("direction, expected", [("ASC", [2, 1]), ("DESC", [1, 2])])
+def test_order_by_erroring_expression(
+    expression: str, direction: str, expected: list[int]
+) -> None:
+    """An ORDER BY expression that errors sorts as no value instead of raising.
+
+    SPARQL 1.1 section 15.1 orders "no value" below every RDF term. The key errors
+    for `?o = 2` only, so that solution comes first ascending and last descending.
+    """
+    query = (
+        "SELECT ?o WHERE { VALUES (?o ?u) { (1 1) (2 UNDEF) } } "
+        f"ORDER BY {direction}({expression})"
+    )
+    rows = [row for row in Graph().query(query)]
+    assert rows == [(Literal(o),) for o in expected]
+
+
+@pytest.mark.parametrize("order_by", ["(1/0)", "DESC(1/0)"])
+def test_order_by_expression_erroring_for_every_solution(order_by: str) -> None:
+    """When the key errors for every solution, all solutions are still returned."""
+    query = f"SELECT ?o WHERE {{ VALUES ?o {{ 1 2 }} }} ORDER BY {order_by}"
+    rows = [row for row in Graph().query(query)]
+    assert sorted(rows) == [(Literal(1),), (Literal(2),)]

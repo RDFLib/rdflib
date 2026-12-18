@@ -9,12 +9,7 @@ import pytest
 # readibility.
 pytest.register_assert_rewrite("test.utils")
 
-from collections.abc import Collection, Generator, Iterable
-from pathlib import Path
-from typing import (
-    Optional,
-    Union,
-)
+from collections.abc import Generator, Iterable
 
 from rdflib import Graph
 from test.utils.audit import AuditHookDispatcher
@@ -64,7 +59,7 @@ def function_httpmock(
     """
     HTTP server mock that is reset for each test function.
     """
-    (mock, _) = _session_function_httpmocks
+    mock, _ = _session_function_httpmocks
     mock.reset()
     yield mock
 
@@ -78,7 +73,7 @@ def function_httpmocks(
 
     This exists in case a tests needs to work with two different HTTP servers.
     """
-    (mock_a, mock_b) = _session_function_httpmocks
+    mock_a, mock_b = _session_function_httpmocks
     mock_a.reset()
     mock_b.reset()
     yield mock_a, mock_b
@@ -97,29 +92,29 @@ def exit_stack() -> Generator[ExitStack, None, None]:
         yield stack
 
 
-EXTRA_MARKERS: dict[
-    tuple[Optional[str], str], Collection[Union[pytest.MarkDecorator, str]]
-] = {
-    ("rdflib/__init__.py", "rdflib"): [pytest.mark.webtest],
-    ("rdflib/term.py", "rdflib.term.Literal.normalize"): [pytest.mark.webtest],
-    ("rdflib/extras/infixowl.py", "rdflib.extras.infixowl"): [pytest.mark.webtest],
-}
-
-
-PROJECT_ROOT = Path(__file__).parent.parent
-
-
 @pytest.hookimpl(tryfirst=True)
-def pytest_collection_modifyitems(items: Iterable[pytest.Item]):
+def pytest_collection_modifyitems(config: pytest.Config, items: Iterable[pytest.Item]):
     for item in items:
-        parent_name = (
-            str(Path(item.parent.module.__file__).relative_to(PROJECT_ROOT))
-            if item.parent is not None
-            and isinstance(item.parent, pytest.Module)
-            and item.parent.module is not None
-            else None
-        )
-        if (parent_name, item.name) in EXTRA_MARKERS:
-            extra_markers = EXTRA_MARKERS[(parent_name, item.name)]
-            for extra_marker in extra_markers:
-                item.add_marker(extra_marker)
+        if (
+            not config.getoption("--public-endpoints")
+            and "public_endpoints" in item.keywords
+        ):
+            item.add_marker(
+                pytest.mark.skip(reason="need --public-endpoints option to run")
+            )
+
+
+def pytest_addoption(parser):
+    """Add optional pytest markers to run tests on public endpoints."""
+    parser.addoption(
+        "--public-endpoints",
+        action="store_true",
+        default=False,
+        help="run tests that require public SPARQL endpoints",
+    )
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers", "public_endpoints: mark tests that require public SPARQL endpoints"
+    )

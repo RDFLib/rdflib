@@ -6,8 +6,8 @@ This document describes the process and conventions to follow when
 developing RDFLib code.
 
 * Please be as Pythonic as possible ([PEP 8](https://www.python.org/dev/peps/pep-0008/)).
-* Code should be formatted using [black](https://github.com/psf/black), and we use Black v23.1.0, with the black config in `pyproject.toml`.
-* Code should also pass [flake8](https://flake8.pycqa.org/en/latest/) linting
+* Code should be formatted using [Ruff](https://docs.astral.sh/ruff/formatter/), using the version and config pinned in `pyproject.toml`.
+* Code should also pass [Ruff](https://docs.astral.sh/ruff/) linting and import sorting
   and [mypy](http://mypy-lang.org/) type checking.
 * You must supply tests for new code.
 * RDFLib uses [uv](https://docs.astral.sh/uv/) for dependency management and packaging.
@@ -134,6 +134,19 @@ uv sync --group tests
 uv run pytest
 ```
 
+By default, tests of `SPARQLStore` against remote public endpoints are skipped.
+To enable them, add the flag:
+
+```bash
+uv run pytest --public-endpoints
+```
+
+To run only the public endpoint tests:
+
+```bash
+uv run pytest test/test_store/test_store_sparqlstore_public.py --public-endpoints
+```
+
 Specific tests can be run by file name. For example:
 
 ```bash
@@ -159,14 +172,20 @@ Test should go into the `test/` directory, either into an existing test file wit
 
 ## Running static checks
 
-Check formatting with [black](https://github.com/psf/black), making sure you use
-our black.toml config file:
+Check formatting with [Ruff](https://docs.astral.sh/ruff/formatter/), which reads its
+config from `pyproject.toml`:
 
 ```bash
-uv run black .
+uv run ruff format --check .
 ```
 
-Check style and conventions with [ruff](https://docs.astral.sh/ruff/linter/):
+Apply formatting with:
+
+```bash
+uv run ruff format .
+```
+
+Check style, conventions and import order with [Ruff](https://docs.astral.sh/ruff/linter/):
 
 ```bash
 uv run ruff check
@@ -186,7 +205,7 @@ uv run mypy --show-error-context --show-error-codes
 
 ## pre-commit and pre-commit ci
 
-We have [pre-commit](https://pre-commit.com/) configured with [black](https://github.com/psf/black) for formatting code.
+We have [pre-commit](https://pre-commit.com/) configured with [Ruff](https://docs.astral.sh/ruff/) for linting, import sorting and formatting code. Lint fixes run before formatting.
 
 Some useful commands for using pre-commit:
 
@@ -228,7 +247,7 @@ RDFLib has a [tox](https://tox.wiki/en/latest/index.html) config file that makes
 pip install tox
 
 # List the tox environments that run by default.
-tox -e
+tox list -d
 
 # Run the default environments.
 tox
@@ -237,13 +256,13 @@ tox
 tox -a
 
 # Run a specific environment.
-tox -e py310 # default environment with py310
+tox -e py311 # default environment with py311
 tox -e py311-extra # extra tests with py311
 
 # Override the test command.
 # the below command will run `pytest test/test_translate_algebra.py`
 # instead of the default pytest command.
-tox -e py310,py311 -- pytest test/test_translate_algebra.py
+tox -e py311,py312 -- pytest test/test_translate_algebra.py
 ```
 
 ## `go-task` and `Taskfile.yml`
@@ -270,8 +289,8 @@ task docs
 # Run live-preview on the docs
 task docs:live-server
 
-# Run the py310 tox environment
-task tox -- -e py310
+# Run the py311 tox environment
+task tox -- -e py311
 ```
 
 The [Taskfile usage documentation](https://taskfile.dev/#/usage) provides more information on how to work with taskfiles.
@@ -334,9 +353,62 @@ If you make a pull-request to RDFLib on GitHub, GitHub Actions will automaticall
 
 Please do *not* commit tests you know will fail, even if you're just pointing out a bug. If you commit such tests, flag them as expecting to fail.
 
+### Required CI check
+
+The `Validate` workflow reports `CI passed` on pull requests to `main` and
+`next`, including documentation-only changes. The job runs with `always()` and
+requires `success` from the validation and lint matrices, the coverage job, and
+the Docker image build. A failed, cancelled, or unexpectedly skipped job makes
+the check fail. GitHub returns a result for each matrix job ID, so changes to
+Python versions or runner operating systems require no ruleset updates. When
+adding a mandatory CI job, add it to `needs` and check its result in `CI passed`.
+
+The Docker build runs through a reusable workflow. On pushes and manual runs,
+`Validate` reports `Validation summary` and expects its Docker dependency to be
+skipped because the separate `Docker Images` workflow handles those builds and
+publishes images only from `main`. `Test Report` publishes diagnostics after
+validation. That workflow and external advisory checks such as Greptile are
+outside the required check. Coverage artifact validation and its existing
+Coveralls upload remain part of the required `coverage` job.
+
+Keep the pull request trigger free of path filters so GitHub can report the
+check for every change. GitHub can still defer or skip a workflow for reasons
+such as fork approval, merge conflicts, or a CI-skip commit message. Resolve the
+cause and trigger a fresh run if a pull request is waiting for the check. If a
+branch adopts a merge queue, add a `merge_group` trigger and run the same
+required jobs on it. See [GitHub's required-check troubleshooting guide][required-checks].
+
+Editing a pull request, including changing its base branch, starts a new
+`Validate` run. After changing the base branch, confirm that the new run reports
+`CI passed` in the pull request's **Checks** tab before merging.
+
+### Registering `CI passed` for auto-merge
+
+1. Land the workflow on `main` and merge it forward into `next`, resolving any
+   workflow conflicts and checking that the gate covers the mandatory jobs on
+   each branch. Before enforcing the rule, open the **Checks** tab on a pull
+   request targeting each branch. Confirm that `Validate` ran the Docker build
+   and reported a successful `CI passed`. GitHub requires a successful run in
+   the repository within the past seven days. [GitHub's check requirements][required-checks]
+2. In the repository's **Settings → Rules → Rulesets**, open the active branch
+   rulesets that apply to `main` and `next`. Under **Require status checks to
+   pass before merging**, add `CI passed` with **GitHub Actions** as the expected
+   source. Replace the individual CI checks covered by `CI passed`, retain any
+   independently required checks and other protections, and save the rulesets.
+   The pull request Docker build now appears under `Validate`, so replace any
+   requirement for its previous check name during the rollout.
+   [GitHub's ruleset documentation][editing-rulesets]
+3. In **Settings → General → Pull Requests**, enable **Allow auto-merge** if
+   needed. Maintainers can then select **Enable auto-merge** on pull requests
+   waiting for the configured merge requirements. [GitHub's auto-merge settings][auto-merge]
+
+[required-checks]: https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks
+[editing-rulesets]: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository
+[auto-merge]: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-auto-merge-for-pull-requests-in-your-repository
+
 ## Compatibility
 
-RDFLib 8.0.0 release and later only support Python 3.10 and newer.
+RDFLib 8.0.0 release and later only support Python 3.11 and newer.
 
 RDFLib 7.0.0 release and later only support Python 3.8.1 and newer.
 

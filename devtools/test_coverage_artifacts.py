@@ -103,7 +103,7 @@ class CoverageArtifactsTest(unittest.TestCase):
 
     def test_selective_rerun_missing_artifacts_names_them_and_stops_combine(self):
         self.workflow = load_workflow(WORKFLOW)
-        remaining = "coverage-3.10-ubuntu-latest-extensive-min"
+        remaining = "coverage-3.11-ubuntu-latest-extensive-min"
         self.pages = [{"artifacts": [{"name": remaining, "expired": False}]}]
         self.write_data(self.directory)
         missing = sorted(expected_artifacts(self.workflow) - {remaining})
@@ -211,13 +211,14 @@ class MatrixTest(unittest.TestCase):
         workflow = load_workflow(WORKFLOW)
         names = expected_artifacts(workflow)
         self.assertEqual(len(names), 18)
-        self.assertIn("coverage-3.10-ubuntu-latest-extensive-min", names)
+        self.assertIn("coverage-3.11-ubuntu-latest-extensive-min", names)
         self.assertIn("coverage-3.11-ubuntu-latest", names)
+        self.assertIn("coverage-3.15-ubuntu-latest", names)
         self.assertNotIn("coverage-3.11-ubuntu-latest-docs", names)
         # A changed matrix axis and upload name must affect expectations directly.
         changed = copy.deepcopy(workflow)
         changed["jobs"]["validate"]["strategy"]["matrix"]["python-version"].append(
-            "3.15"
+            "3.16"
         )
         upload = next(
             step
@@ -225,7 +226,7 @@ class MatrixTest(unittest.TestCase):
             if step.get("name") == "Upload coverage data"
         )
         upload["with"]["name"] += "-new"
-        self.assertIn("coverage-3.15-windows-latest-new", expected_artifacts(changed))
+        self.assertIn("coverage-3.16-windows-latest-new", expected_artifacts(changed))
         self.assertEqual(len(expected_artifacts(changed)), 21)
 
     def test_documented_include_semantics(self):

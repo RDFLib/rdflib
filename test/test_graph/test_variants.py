@@ -11,7 +11,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath
 from re import Pattern
-from typing import ClassVar, Optional, Union, cast
+from typing import ClassVar, cast
 
 import pytest
 from _pytest.mark.structures import Mark, MarkDecorator, ParameterSet
@@ -19,7 +19,6 @@ from _pytest.mark.structures import Mark, MarkDecorator, ParameterSet
 import rdflib.compare
 import rdflib.util
 from rdflib.graph import Dataset, _GraphT
-from rdflib.namespace import XSD
 from rdflib.term import URIRef
 from test.data import TEST_DATA_DIR
 from test.utils import GraphHelper
@@ -42,8 +41,8 @@ class GraphAsserts:
     A specification of asserts that must be checked against a graph.
     """
 
-    quad_count: Optional[int] = None
-    has_subject_iris: Optional[list[str]] = None
+    quad_count: int | None = None
+    has_subject_iris: list[str] | None = None
 
     def check(self, graph: Dataset) -> None:
         """
@@ -74,7 +73,7 @@ class GraphVariantsMeta(GraphAsserts):
     Meta information about a set of variants.
     """
 
-    public_id: Optional[str] = None
+    public_id: str | None = None
     exact_match: bool = False
 
 
@@ -118,9 +117,7 @@ class GraphVariants:
 
     def pytest_param(
         self,
-        marks: Optional[
-            Union[MarkDecorator, Collection[Union[MarkDecorator, Mark]]]
-        ] = None,
+        marks: MarkDecorator | Collection[MarkDecorator | Mark] | None = None,
     ) -> ParameterSet:
         if marks is None:
             marks = cast(tuple[MarkDecorator], tuple())
@@ -139,7 +136,7 @@ class GraphVariants:
         return variant.load(public_id=self.public_id, graph_type=graph_type)
 
     @classmethod
-    def _decompose_path(cls, file_path: Path, basedir: Optional[Path]):
+    def _decompose_path(cls, file_path: Path, basedir: Path | None):
         if basedir:
             file_path = file_path.absolute().resolve().relative_to(basedir)
         name_noext, ext = os.path.splitext(file_path)
@@ -153,7 +150,7 @@ class GraphVariants:
 
     @classmethod
     def for_files(
-        cls, file_paths: Iterable[Path], basedir: Optional[Path] = None
+        cls, file_paths: Iterable[Path], basedir: Path | None = None
     ) -> dict[str, GraphVariants]:
         graph_sources: defaultdict[str, dict[str, GraphSource]] = defaultdict(dict)
         graph_meta: dict[str, GraphVariantsMeta] = {}
@@ -186,7 +183,7 @@ class GraphVariants:
 
     @classmethod
     def for_directory(
-        cls, directory: Path, basedir: Optional[Path] = None
+        cls, directory: Path, basedir: Path | None = None
     ) -> dict[str, GraphVariants]:
         file_paths = []
         for file_path in directory.glob("*"):
@@ -203,7 +200,7 @@ GRAPH_VARIANTS_DICT = {
     **GraphVariants.for_files(EXTRA_FILES, TEST_DIR),
 }
 
-EXPECTED_FAILURES: dict[tuple[str, Optional[str]], MarkDecorator] = {
+EXPECTED_FAILURES: dict[tuple[str, str | None], MarkDecorator] = {
     ("variants/schema_only_base", ".ttl"): pytest.mark.xfail(
         reason="Some issue with handling base URI that does not end with a slash",
         raises=ValueError,
@@ -235,22 +232,6 @@ EXPECTED_FAILURES: dict[tuple[str, Optional[str]], MarkDecorator] = {
         """,
         raises=AssertionError,
     ),
-    ("variants/diverse_quads", ".nq"): pytest.mark.xfail(
-        reason="""
-        Problems with default/implicit datatype of strings. It should be
-        xsd:string, but for some parsers it is not. See
-        <https://github.com/RDFLib/rdflib/issues/1326> for more info.
-        """,
-        raises=AssertionError,
-    ),
-    ("variants/diverse_quads", ".jsonld"): pytest.mark.xfail(
-        reason="""
-        Problems with default/implicit datatype of strings. It should be
-        xsd:string, but for some parsers it is not. See
-        <https://github.com/RDFLib/rdflib/issues/1326> for more info.
-        """,
-        raises=AssertionError,
-    ),
 }
 
 
@@ -273,7 +254,6 @@ def load_preferred(graph_variants: GraphVariants) -> Dataset:
         return _PREFERRED_GRAPHS[graph_variants.key]
     preferred_variant = graph_variants.preferred_variant
     preferred_graph = graph_variants.load(preferred_variant[0], Dataset)
-    GraphHelper.strip_literal_datatypes(preferred_graph, {XSD.string})
     _PREFERRED_GRAPHS[graph_variants.key] = preferred_graph
     return preferred_graph
 
@@ -296,10 +276,10 @@ def make_variant_source_cases() -> Iterable[ParameterSet]:
             )
 
 
-@pytest.mark.parametrize(["graph_variants", "variant_key"], make_variant_source_cases())
-def test_variant_source(
-    graph_variants: GraphVariants, variant_key: Optional[str]
-) -> None:
+@pytest.mark.parametrize(
+    ["graph_variants", "variant_key"], list(make_variant_source_cases())
+)
+def test_variant_source(graph_variants: GraphVariants, variant_key: str | None) -> None:
     """
     All variants of a graph are isomorphic with the preferred variant,
     and thus eachother.
@@ -314,7 +294,6 @@ def test_variant_source(
     else:
         variant_path = graph_variants.variants[variant_key].path
         variant_graph = graph_variants.load(variant_key, Dataset)
-        GraphHelper.strip_literal_datatypes(variant_graph, {XSD.string})
 
         if graph_variants.meta.exact_match:
             GraphHelper.assert_quad_sets_equals(preferred_graph, variant_graph)

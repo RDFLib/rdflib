@@ -7,12 +7,14 @@ from __future__ import annotations
 import json
 from functools import wraps
 from pathlib import Path
-from typing import Any, Literal, Union
+from typing import Any, Literal, Optional, Union, assert_type
+from urllib.parse import urljoin
 
 import pytest
-from typing_extensions import assert_type
 
-from rdflib.namespace import PROV, XSD, Namespace
+from rdflib import Graph, URIRef
+from rdflib import Literal as RDFLiteral
+from rdflib.namespace import PROV, RDF, XSD, Namespace
 from rdflib.plugins.shared.jsonld import context, errors
 from rdflib.plugins.shared.jsonld.context import UNDEF, Context, Defined
 
@@ -110,6 +112,105 @@ def test_resolving_iris():
     assert ctx.resolve("/trail") == "http://example.org/trail"
     assert ctx.resolve("../") == "http://example.org/"
     assert ctx.resolve("../../") == "http://example.org/"
+
+
+@pytest.mark.parametrize(
+    ("base", "iri", "expected"),
+    [
+        ("http://example.org/ns/doc", "http://example.org/ns/doc", ""),
+        # The base itself is the empty reference, whatever the form of the base.
+        ("urn:x:doc", "urn:x:doc", ""),
+        ("file:/tmp/doc.jsonld", "file:/tmp/doc.jsonld", ""),
+        ("HTTP://example.org/ns/doc", "HTTP://example.org/ns/doc", ""),
+        ("http://example.org/ns/doc", "http://example.org/other", "/other"),
+        ("http://example.org/ns/doc", "http://example.org/", "/"),
+        # These share the base's "scheme://host" as a string only, or keep a
+        # query, fragment or port that an absolute path cannot express.
+        ("http://example.org/ns/doc", "http://example.org", None),
+        ("http://example.org/ns/doc", "http://example.org.evil/x", None),
+        ("http://example.org/ns/doc", "http://example.org?q=1", None),
+        ("http://example.org/ns/doc", "http://example.org#f", None),
+        ("http://example.org/ns/doc", "http://example.org:8080/x", None),
+        # A network-path reference would name another host.
+        ("http://example.org/ns/doc", "http://example.org//x", None),
+        # Resolving would remove the dot segments.
+        ("http://example.org/ns/doc", "http://example.org/a/../b", None),
+        # The base drops its fragment, so "" would lose it; a path keeps it.
+        ("http://example.org/ns/doc#f", "http://example.org/ns/doc#f", "/ns/doc#f"),
+        ("http://example.org/ns/doc", "http://other.example/x", None),
+        # Plain paths, which need no resolving to check.
+        ("http://example.org/ns/doc", "http://example.org/a/b/", "/a/b/"),
+        (
+            "http://example.org/ns/doc",
+            "http://example.org/.well-known/x",
+            "/.well-known/x",
+        ),
+        ("http://example.org/ns/doc", "http://example.org/a?q=1#f", "/a?q=1#f"),
+        ("http://example.org/ns/doc", "http://example.org/x%20y", "/x%20y"),
+        # Resolving keeps an empty query and empty path segments (RFC 3986,
+        # section 5.2), and joins a path for any scheme with an authority.
+        ("http://example.org/ns/doc", "http://example.org/x?", "/x?"),
+        ("http://example.org/ns/doc", "http://example.org/a//b", "/a//b"),
+        ("s3://bucket/doc", "s3://bucket/x", "/x"),
+        # A path takes the base's scheme as written, and "file:/tmp" has no
+        # authority for it to take: neither would resolve back.
+        ("HTTP://example.org/ns/doc", "http://example.org/other", None),
+        ("file:/tmp/doc.jsonld", "file:///x", None),
+    ],
+)
+def test_shrinking_iris_against_the_base(
+    base: str, iri: str, expected: Optional[str]
+) -> None:
+    """A shortened IRI must resolve back to the IRI; otherwise it stays whole."""
+    ctx = Context({"@base": base})
+
+    shrunk = ctx.shrink_iri(URIRef(iri))
+
+    assert shrunk == (URIRef(iri) if expected is None else expected)
+    assert str(ctx.resolve_iri(shrunk)) == iri
+    # urllib's resolver gives a shortened IRI back too, where it follows RFC
+    # 3986: it drops an empty query, and joins paths only for the schemes in
+    # urllib.parse.uses_relative.
+    if expected is not None and iri not in {
+        "http://example.org/x?",
+        "s3://bucket/x",
+    }:
+        assert urljoin(base, expected) == iri
+
+
+def test_a_compact_iri_that_expands_elsewhere_gives_way_to_a_path() -> None:
+    """A redefined prefix is not used, and the base can still shorten the IRI."""
+    ctx = Context(
+        [
+            {"@base": "http://example.org/ns/doc"},
+            {"ex": "http://example.org/"},
+            {"ex": "http://other.org/"},
+        ]
+    )
+
+    assert ctx.shrink_iri(URIRef("http://example.org/s")) == "/s"
+
+
+@pytest.mark.parametrize(
+    "iri",
+    [
+        "http://example.org",
+        "http://example.org.evil/x",
+        "http://example.org?q=1",
+        "http://example.org/other",
+    ],
+)
+@pytest.mark.parametrize("base", ["http://example.org/ns/doc", "s3://example.org/doc"])
+def test_an_iri_on_the_base_host_round_trips(iri: str, base: str) -> None:
+    iri = iri.replace("http:", base.split(":", 1)[0] + ":", 1)
+    g = Graph()
+    g.add((URIRef("http://example.org/s"), URIRef("http://example.org/p"), URIRef(iri)))
+
+    data = g.serialize(format="json-ld", base=base, context={"@base": base})
+    g2 = Graph()
+    g2.parse(data=data, format="json-ld")
+
+    assert list(g2.objects()) == [URIRef(iri)]
 
 
 def test_accessing_keyword_values_by_alias():
@@ -246,8 +347,7 @@ def test_dict_source(tmp_path: Path) -> None:
 
 EG = Namespace("https://example.com/")
 
-DIVERSE_CONTEXT = json.loads(
-    """
+DIVERSE_CONTEXT = json.loads("""
         {
             "@context": {
                 "ex": "https://example.com/",
@@ -257,8 +357,7 @@ DIVERSE_CONTEXT = json.loads(
                 "children": { "@reverse": "https://example.com/parent" }
             }
         }
-        """
-)
+        """)
 
 
 def test_parsing() -> None:
@@ -293,6 +392,26 @@ def test_to_dict() -> None:
     assert DIVERSE_CONTEXT["@context"] == result
 
 
+def test_null_container_to_dict() -> None:
+    """A null container is empty and omitted from the serialized definition."""
+    ctx = Context({"term": {"@id": "http://example.org/term", "@container": None}})
+
+    assert ctx.terms["term"].container == set()
+    assert ctx.to_dict() == {"term": "http://example.org/term"}
+
+
+@pytest.mark.parametrize(
+    "base", [None, "http://example.org/"], ids=["without-base", "with-base"]
+)
+def test_null_type_to_dict(base: str | None) -> None:
+    """An explicit null type survives serialization, including with a base IRI."""
+    source = {"term": {"@id": "http://example.org/term", "@type": None}}
+    ctx = Context(source, base=base)
+
+    assert ctx.terms["term"].type is None
+    assert ctx.to_dict()["term"] == source["term"]
+
+
 def test_undef_is_falsy() -> None:
     assert not UNDEF
 
@@ -315,3 +434,229 @@ def test_undef_identity_narrowing(value: Union[str, Defined], is_undef: bool) ->
     else:
         assert_type(value, str)
         assert not is_undef
+
+
+@pytest.mark.parametrize(
+    ("source", "base", "expected_vocab"),
+    [
+        pytest.param(
+            [{"@vocab": "http://example.com/"}, {"@vocab": "vocab/"}],
+            None,
+            "http://example.com/vocab/",
+            id="relative-to-previous-vocab",
+        ),
+        pytest.param(
+            {"@base": "http://example/document", "@vocab": "#"},
+            None,
+            "http://example/document#",
+            id="relative-to-base-in-same-context",
+        ),
+        pytest.param(
+            {"@vocab": "#"},
+            "http://example/document",
+            "http://example/document#",
+            id="relative-to-document-base",
+        ),
+        pytest.param(
+            {"@base": "http://example.com/dir/file", "@vocab": "/relative"},
+            None,
+            "http://example.com/relative",
+            id="absolute-path",
+        ),
+        pytest.param(
+            {"@base": "http://example.com/dir/", "@vocab": ""},
+            None,
+            "http://example.com/dir/",
+            id="empty-is-base",
+        ),
+        pytest.param(
+            {"@base": "http://example.com", "@vocab": ""},
+            None,
+            "http://example.com",
+            id="empty-is-base-without-path",
+        ),
+        pytest.param(
+            {"@base": "http://example.com", "@vocab": "#"},
+            None,
+            "http://example.com#",
+            id="fragment-is-base-without-path",
+        ),
+        pytest.param(
+            {"@vocab": ""},
+            "urn:example:document",
+            "urn:example:document",
+            id="empty-is-urn-base",
+        ),
+        pytest.param(
+            {"@vocab": "#"},
+            "urn:example:document",
+            "urn:example:document#",
+            id="fragment-is-urn-base",
+        ),
+        pytest.param(
+            [{"ex": "http://example.org/"}, {"@vocab": "ex"}],
+            None,
+            "http://example.org/",
+            id="term",
+        ),
+        pytest.param(
+            [{"ex": "http://example.org/"}, {"@vocab": "ex:ns/"}],
+            None,
+            "http://example.org/ns/",
+            id="compact-iri",
+        ),
+        pytest.param(
+            {"@vocab": "http://example.org/ns/"},
+            "http://example/document",
+            "http://example.org/ns/",
+            id="absolute-iri-unchanged",
+        ),
+        pytest.param({"@vocab": "#"}, None, "#", id="no-base-unchanged"),
+        pytest.param(
+            [{"@vocab": "http://example.com/"}, {"@vocab": None}],
+            None,
+            None,
+            id="null-clears",
+        ),
+    ],
+)
+def test_relative_vocab(source: Any, base: Optional[str], expected_vocab: Any) -> None:
+    """
+    A relative `@vocab` is resolved against the current vocabulary mapping, or
+    against the base IRI if there is no vocabulary mapping.
+    """
+    ctx = Context(source, base=base)
+    assert ctx.vocab == expected_vocab
+    if expected_vocab is not None:
+        assert ctx.expand("name") == f"{expected_vocab}name"
+
+
+def test_relative_vocab_in_document() -> None:
+    """
+    The resolved `@vocab` is used for properties and types, and for terms
+    defined in the same context.
+    """
+    data = {
+        "@context": {
+            "@version": 1.1,
+            "@base": "http://example/document",
+            "@vocab": "#",
+            "knows": {"@type": "@id"},
+        },
+        "@id": "BrewEats",
+        "@type": "Restaurant",
+        "name": "Brew Eats",
+        "knows": "Other",
+    }
+    graph = Graph().parse(data=json.dumps(data), format="json-ld")
+    doc = Namespace("http://example/document#")
+    subject = URIRef("http://example/BrewEats")
+    assert set(graph) == {
+        (subject, RDF.type, doc.Restaurant),
+        (subject, doc.name, RDFLiteral("Brew Eats")),
+        (subject, doc.knows, URIRef("http://example/Other")),
+    }
+
+
+@pytest.mark.parametrize(
+    ("base", "vocab", "expected_vocab"),
+    [
+        pytest.param(
+            "http://example.com",
+            "",
+            "http://example.com",
+            id="empty-without-path",
+        ),
+        pytest.param(
+            "http://example.com",
+            "#",
+            "http://example.com#",
+            id="fragment-without-path",
+        ),
+        pytest.param(
+            "http://example.com",
+            "#terms-",
+            "http://example.com#terms-",
+            id="named-fragment-without-path",
+        ),
+        pytest.param(
+            "http://example.com",
+            "#http://terms/",
+            "http://example.com#http://terms/",
+            id="fragment-containing-scheme",
+        ),
+        pytest.param(
+            "http://example.com?version=1",
+            "",
+            "http://example.com?version=1",
+            id="empty-preserves-query",
+        ),
+        pytest.param(
+            "http://example.com?version=1",
+            "#",
+            "http://example.com?version=1#",
+            id="fragment-preserves-query",
+        ),
+        pytest.param(
+            "urn:example:document",
+            "",
+            "urn:example:document",
+            id="empty-urn",
+        ),
+        pytest.param(
+            "urn:example:document",
+            "#",
+            "urn:example:document#",
+            id="fragment-urn",
+        ),
+        pytest.param(
+            "urn:example:document",
+            "#terms-",
+            "urn:example:document#terms-",
+            id="named-fragment-urn",
+        ),
+    ],
+)
+@pytest.mark.parametrize("base_in_context", [False, True])
+def test_relative_vocab_preserves_base_in_document(
+    base: str, vocab: str, expected_vocab: str, base_in_context: bool
+) -> None:
+    """Empty and fragment-only vocabularies leave the base path unchanged."""
+    source = {"@vocab": vocab}
+    if base_in_context:
+        source["@base"] = base
+    data = {
+        "@context": source,
+        "@id": "urn:example:subject",
+        "@type": "Person",
+        "name": "Name",
+    }
+    graph = Graph().parse(data=json.dumps(data), format="json-ld", publicID=base)
+    subject = URIRef("urn:example:subject")
+    assert set(graph) == {
+        (subject, RDF.type, URIRef(f"{expected_vocab}Person")),
+        (subject, URIRef(f"{expected_vocab}name"), RDFLiteral("Name")),
+    }
+
+
+def test_property_scoped_context_overrides_protected_term() -> None:
+    """
+    Only a property-scoped context can redefine a protected term, see
+    https://www.w3.org/TR/json-ld11/#protected-term-definitions
+    """
+    redefine = {"bar": "http://example.org/other"}
+    ctx = Context(
+        {
+            "@protected": True,
+            "bar": "http://ignored.org/bar",
+            "foo": {"@id": "http://example.org/foo", "@context": redefine},
+            "Foo": {"@id": "http://example.org/Foo", "@context": redefine},
+        }
+    )
+    property_scoped = ctx.get_context_for_term(ctx.terms["foo"])
+    assert property_scoped.expand("bar") == "http://example.org/other"
+    # Embedded and type-scoped contexts keep the protected definition.
+    assert ctx.subcontext(redefine).expand("bar") == "http://ignored.org/bar"
+    type_scoped = ctx.get_context_for_type({"@type": "Foo"})
+    assert type_scoped is not None
+    assert type_scoped.expand("bar") == "http://ignored.org/bar"

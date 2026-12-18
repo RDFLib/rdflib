@@ -21,7 +21,7 @@ def generate_example_cases() -> Iterable[ParameterSet]:
 
 
 @pytest.mark.webtest
-@pytest.mark.parametrize(["example_file"], generate_example_cases())
+@pytest.mark.parametrize(["example_file"], list(generate_example_cases()))
 def test_example(example_file: Path) -> None:
     """
     The example runs without errors.
@@ -33,6 +33,7 @@ def test_example(example_file: Path) -> None:
     result = subprocess.run(
         [sys.executable, f"{example_file}"],
         capture_output=True,
+        timeout=120,
     )
 
     logging.debug("result = %s", result)

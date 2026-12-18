@@ -104,6 +104,7 @@ class ContentNegotiationHandler(BaseHTTPRequestHandler):
         pass
 
 
+@pytest.mark.usefixtures("network_timeout")
 class TestGraphHTTP:
     def test_content_negotiation(self) -> None:
         expected = Graph()
@@ -111,7 +112,7 @@ class TestGraphHTTP:
         expected_triples = GraphHelper.triple_set(expected)
 
         with ctx_http_handler(ContentNegotiationHandler) as server:
-            (host, port, *_extra) = server.server_address
+            host, port, *_extra = server.server_address
             if isinstance(host, (bytes, bytearray)):
                 host = host.decode("utf-8")
             url = f"http://{host}:{port}/foo"
@@ -126,7 +127,7 @@ class TestGraphHTTP:
         expected_triples = GraphHelper.triple_set(expected)
 
         with ctx_http_handler(ContentNegotiationHandler) as server:
-            (host, port, *_extra) = server.server_address
+            host, port, *_extra = server.server_address
             if isinstance(host, (bytes, bytearray)):
                 host = host.decode("utf-8")
             url = f"http://{host}:{port}/foo"

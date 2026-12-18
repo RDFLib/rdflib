@@ -17,6 +17,7 @@ example usage:
 Tip: You can check the truth value for an ASK query, by regex in stdout for 'true'
 or 'false'.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -78,6 +79,20 @@ def sparqlquery(
     except ParseException as err:
         raise InvalidQueryError(query) from err
 
+    if result_format in (
+        "jelly",
+        "jellys",
+        "application/x-jelly-rdf",
+        "application/x-jelly-sparql",
+    ):
+        keywords = result_keywords.copy()
+        destination = keywords.pop("destination", None)
+        results.serialize(
+            destination=sys.stdout.buffer if destination is None else destination,
+            format=result_format,
+            **keywords,
+        )
+        return
     if result_format is not None:
         ret_bytes = results.serialize(format=result_format, **result_keywords)
     else:
@@ -206,7 +221,7 @@ def parse_args():
         "--warn",
         action="store_true",
         default=False,
-        help="Output warnings to stderr " "(by default only critical errors).",
+        help="Output warnings to stderr (by default only critical errors).",
     )
     parser.add_argument(
         "-h",
@@ -214,8 +229,7 @@ def parse_args():
         # action="store_true",
         # default=False,
         action="help",
-        help="show help message and exit. "
-        "Also prints information about given format.",
+        help="show help message and exit. Also prints information about given format.",
     )
     parser.add_argument(
         "-u", "--username", type=str, help="Username used during authentication."
@@ -318,19 +332,13 @@ def _create_epilog_from_format(format_, construct) -> Optional[str]:
     sig = inspect.signature(serialize_method)
     available_keywords = [
         x
-        for x, y in sig.parameters.items()
+        for x, y in list(sig.parameters.items())[2:]  # skip self and the output stream
         if y.kind in [Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD]
+        and x != "encoding"
     ]
-    available_keywords.pop(0)  # pop self
-    available_keywords.pop(0)  # pop stream
-    if serializer_plugin_type == Serializer:
-        available_keywords.pop(1)  # pop encoding
-    else:
-        available_keywords.pop(0)  # pop encoding
 
     epilog = (
-        f"For more customization for format '{format_}' "
-        f"use `pydoc {pydoc_target}`. "
+        f"For more customization for format '{format_}' use `pydoc {pydoc_target}`. "
     )
     if len(available_keywords) > 0:
         epilog += f"Known keywords are {available_keywords}."
