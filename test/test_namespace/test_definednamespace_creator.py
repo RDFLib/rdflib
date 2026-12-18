@@ -178,3 +178,8 @@ def test_get_target_namespace_elements(rdfs_graph: Graph) -> None:
     assert 15 == len(elements[1])
     assert "    Class: URIRef  # The class of classes.\n" in elements[1]
     assert 0 == len(elements[2])
+
+
+def test_get_target_namespace_elements_no_match(rdfs_graph: Graph) -> None:
+    elements = get_target_namespace_elements(rdfs_graph, "http://example.org/none#")
+    assert elements == ([], [], [])

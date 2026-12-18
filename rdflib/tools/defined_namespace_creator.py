@@ -97,6 +97,9 @@ def get_target_namespace_elements(
     for r in g.query(q, initNs=namespaces):
         if TYPE_CHECKING:
             assert isinstance(r, ResultRow)
+        # GROUP BY over no solutions gives one row with ?s unbound
+        if r.get("s") is None:
+            continue
         elements.append((str(r[0]), str(r[1])))
 
     elements.sort(key=lambda tup: tup[0])
