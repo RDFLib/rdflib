@@ -215,6 +215,7 @@ class Result:
         """a list of variables contained in the result"""
         self._bindings: MutableSequence[Mapping[Variable, Identifier]] = None  # type: ignore[assignment]
         self._genbindings: Optional[Iterator[Mapping[Variable, Identifier]]] = None
+        self._source_format: str | None = None
         self.askAnswer: bool | None = None
         self.graph: Graph | None = None
 
@@ -264,11 +265,13 @@ class Result:
         parser = plugin.get(plugin_key, ResultParser)()
 
         # type error: Argument 1 to "parse" of "ResultParser" has incompatible type "Optional[IO[Any]]"; expected "IO[Any]"
-        return parser.parse(
+        result = parser.parse(
             source,  # type: ignore[arg-type]
             content_type=content_type,
             **kwargs,
         )
+        result._source_format = plugin_key
+        return result
 
     def serialize(
         self,
