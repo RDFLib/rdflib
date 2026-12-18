@@ -51,6 +51,7 @@ class TrigSerializer(TurtleSerializer):
             # Don't generate a new prefix for a graph URI if one already exists
             self.get_pname(context.identifier, False)
             self._subjects = {}
+            self._list_tails.clear()
 
             for triple in context:
                 self.preprocess_triple(triple)

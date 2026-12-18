@@ -134,6 +134,26 @@ def test_list_hanging_off_blank_node_cycle_round_trips(format: str):
     assert isomorphic(g, g2)
 
 
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "n3"])
+@pytest.mark.parametrize(
+    "data",
+    [
+        '_:x rdf:rest _:a . _:a rdf:first "v" ; <urn:p> _:x .',
+        "<urn:s> <urn:p> [ rdf:first 1 ; rdf:rest [ <urn:p> 2 ; rdf:rest () ] ] .",
+        "<urn:s> <urn:p> [ rdf:first 1 ; rdf:rest false ] .",
+        "<urn:s> <urn:p> [ rdf:first 1, 2 ] .",
+        "<urn:s> <urn:p> [ rdf:first 1 ; rdf:rest <urn:t> ] . <urn:t> rdf:first 2 ; rdf:rest () .",
+        "_:x rdf:first 1 ; rdf:rest _:x .",
+        "<http://a> <urn:p> (1) . rdf:nil rdf:first 2 .",
+    ],
+)
+def test_turtle_list_boundaries_round_trip(format: str, data: str):
+    g = Graph().parse(data=f"@prefix rdf: <{RDF}> . {data}", format="turtle")
+    output = g.serialize(format=format)
+    parsed = Graph().parse(data=output, format="n3" if format == "n3" else "turtle")
+    assert isomorphic(g, parsed)
+
+
 def test_turtle_private_list_still_uses_collection_syntax():
     """A list that nothing else points into should still serialize compactly."""
     ns = Namespace("http://example.org/ns/")
