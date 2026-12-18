@@ -20,8 +20,6 @@ from typing import (
 )
 from urllib.parse import urljoin, urlsplit
 
-from rdflib.namespace import RDF
-
 from .errors import (
     INVALID_CONTEXT_ENTRY,
     INVALID_REMOTE_CONTEXT,
@@ -663,8 +661,7 @@ class Context:
                 coercion = self._rec_expand(source, coercion)
 
             idref = rev or dfn.get(ID, UNDEF)
-            if idref == TYPE:
-                idref = str(RDF.type)
+            if not rev and idref == TYPE:
                 coercion = VOCAB
             elif idref is not UNDEF:
                 idref = self._rec_expand(source, idref)
