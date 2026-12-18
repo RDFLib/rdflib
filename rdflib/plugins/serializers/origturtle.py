@@ -91,14 +91,22 @@ class RecursiveSerializer(Serializer):
                 self._topLevels[member] = True
                 seen[member] = True
 
+        # Visit list heads before their tails. Otherwise a tail that sorts
+        # first forces the entire prefix into nested blank node syntax.
+        tails = {o for o in self.store.objects(None, RDF.rest) if isinstance(o, BNode)}
         recursable = [
-            (isinstance(subject, BNode), self._references[subject], subject)
+            (
+                isinstance(subject, BNode),
+                subject in tails,
+                self._references[subject],
+                subject,
+            )
             for subject in self._subjects
             if subject not in seen
         ]
 
         recursable.sort()
-        subjects.extend([subject for (isbnode, refs, subject) in recursable])
+        subjects.extend(subject for _, _, _, subject in recursable)
 
         return subjects
 

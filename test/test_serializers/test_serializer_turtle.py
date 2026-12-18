@@ -126,6 +126,8 @@ def test_list_hanging_off_blank_node_cycle_round_trips(format: str):
     g.add((l2, RDF.rest, RDF.nil))
 
     output = g.serialize(format=format)
+    # Writing the tail first would nest one blank node per preceding cell.
+    assert "rdf:first" not in output
     g2 = Graph()
     g2.parse(data=output, format="n3" if format == "n3" else "turtle")
     assert len(g2) == len(g)
