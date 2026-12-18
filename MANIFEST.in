@@ -2,6 +2,7 @@ include CHANGELOG.md
 include LICENSE
 include README.md
 include CONTRIBUTORS
+include conftest.py
 include ez_setup.py
 include skiptests.list
 recursive-include rdflib *.py
