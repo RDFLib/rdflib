@@ -227,6 +227,7 @@ foo-bar:Ex foo-bar:name "Test" . """
         g.parse(data=test_data, format="n3")
         g.serialize(format="n3")
 
+    @pytest.mark.webtest
     def test_parse(self):
         g = Dataset()
         try:
@@ -234,7 +235,7 @@ foo-bar:Ex foo-bar:name "Test" . """
                 "http://groups.csail.mit.edu/dig/2005/09/rein/examples/troop42-policy.n3",
                 format="n3",
             )
-        except URLError:
+        except (URLError, TimeoutError):
             pytest.skip("No network to retrieve the information, skipping test")
 
     def test_single_quoted_literals(self):

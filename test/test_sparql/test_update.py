@@ -338,6 +338,75 @@ def test_dataset_graph_management_registration(
     assert {g.identifier for g in dataset.graphs()} == expected
 
 
+@pytest.mark.parametrize("operation", ["COPY", "MOVE", "COPY SILENT", "MOVE SILENT"])
+@pytest.mark.parametrize("destination", ["DEFAULT", "<urn:g>"])
+def test_dataset_graph_management_missing_source(
+    operation: str, destination: str
+) -> None:
+    """SPARQL 1.1 Update §3.2.3–4 distinguishes a missing source from an empty one."""
+    dataset = Dataset()
+    dataset.add((_DS_S, _DS_P, _DS_D))
+    dataset.graph(_DS_G).add((_DS_S, _DS_P, _DS_O))
+    before = set(dataset.quads())
+
+    dataset.update(f"{operation} <urn:x> TO {destination}")
+    assert set(dataset.quads()) == before
+
+    dataset.graph(URIRef("urn:x"))
+    dataset.update(f"{operation} <urn:x> TO {destination}")
+    target = _DS_DEFAULT if destination == "DEFAULT" else _DS_G
+    assert set(dataset.quads()) == {quad for quad in before if quad[3] != target}
+
+
+@pytest.fixture
+def unregister_on_clear(monkeypatch: pytest.MonkeyPatch) -> None:
+    # BerkeleyDB unregisters a context on wildcard removal.
+    def remove(graph: Graph, triple: tuple) -> Graph:
+        assert triple == (None, None, None)
+        graph.store.remove_graph(graph)
+        return graph
+
+    monkeypatch.setattr(Graph, "remove", remove)
+
+
+@pytest.mark.usefixtures("unregister_on_clear")
+@pytest.mark.parametrize(
+    "target", ["GRAPH <urn:g>", "DEFAULT", "NAMED", "ALL", "GRAPH <urn:missing>"]
+)
+def test_clear_preserves_dataset_graphs(target: str) -> None:
+    dataset = Dataset()
+    dataset.add((_DS_S, _DS_P, _DS_D))
+    dataset.graph(_DS_G).add((_DS_S, _DS_P, _DS_O))
+    dataset.graph(_DS_H).add((_DS_S, _DS_P, _DS_D))
+
+    dataset.update(f"CLEAR {target}")
+
+    assert {g.identifier for g in dataset.store.contexts()} == {
+        _DS_DEFAULT,
+        _DS_G,
+        _DS_H,
+    }
+    if target == "GRAPH <urn:g>":
+        dataset.update("COPY <urn:g> TO <urn:h>")
+        assert not dataset.graph(_DS_H)
+
+
+@pytest.mark.usefixtures("unregister_on_clear")
+@pytest.mark.parametrize("operation", ["COPY", "MOVE"])
+@pytest.mark.parametrize("populated", [False, True])
+def test_empty_target_survives_store_clear(operation: str, populated: bool) -> None:
+    dataset = Dataset()
+    dataset.graph(_DS_G)
+    dataset.add((_DS_S, _DS_P, _DS_D))
+    if populated:
+        dataset.graph(_DS_H).add((_DS_S, _DS_P, _DS_O))
+
+    dataset.update(f"{operation} <urn:g> TO <urn:h>; COPY <urn:h> TO DEFAULT")
+
+    assert dataset.get_graph(_DS_H) is not None
+    assert not dataset.default_graph
+
+
 @pytest.mark.parametrize("union", [True, False], ids=["union", "no-union"])
 @pytest.mark.parametrize("operation", ["COPY", "ADD", "MOVE"])
 @pytest.mark.parametrize("source", ["DEFAULT", "<urn:g>"])
