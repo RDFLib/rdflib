@@ -114,6 +114,7 @@ class TestSPARQLStoreGraph:
         )
 
 
+@pytest.mark.usefixtures("network_timeout")
 class TestSPARQLStoreFakeDBPedia:
     store_name = "SPARQLStore"
     path: ClassVar[str]
@@ -457,6 +458,7 @@ SELECT ?label WHERE { ?s a xyzzy:Concept ; xyzzy:prefLabel ?label . } LIMIT 10""
             assert query in req.path_query["query"][0]
 
 
+@pytest.mark.usefixtures("network_timeout")
 class TestSPARQLStoreUpdate:
     def setup_method(self):
         port = self.setup_mocked_endpoint()
@@ -545,6 +547,7 @@ class SPARQL11ProtocolStoreMock(BaseHTTPRequestHandler):
         return
 
 
+@pytest.mark.usefixtures("network_timeout")
 class TestSPARQLMock:
     def test_query(self):
         triples = {
