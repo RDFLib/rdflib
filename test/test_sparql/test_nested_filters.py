@@ -18,8 +18,12 @@ from __future__ import annotations
 
 import logging
 
-from rdflib import Graph, URIRef
+import pytest
+
+from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.query import ResultRow
+
+EX = Namespace("http://example.org/")
 
 
 def test_nested_filter_outer_binding_propagation() -> None:
@@ -345,3 +349,62 @@ WHERE {
         computed.add((result[0], result[1], result[2]))
 
     assert expected == computed
+
+
+_GROUP_SCOPE_DATA = """\
+@prefix ex: <http://example.org/> .
+ex:a ex:p 1 .
+ex:b ex:q 2 .
+"""
+
+
+@pytest.mark.parametrize(
+    ["query", "expected"],
+    [
+        pytest.param(
+            # https://github.com/RDFLib/rdflib/issues/3771
+            # ?v is not in scope inside the nested group, so it is unbound
+            # there, even though the outer pattern binds it.
+            "SELECT ?a ?b { ?a ex:p ?v . { ?b ex:q ?w FILTER(!bound(?v)) } }",
+            {(EX.a, EX.b)},
+            id="outer-var-unbound-in-nested-group",
+        ),
+        pytest.param(
+            "SELECT ?a ?b { ?a ex:p ?v . { ?b ex:q ?w FILTER(?v = 1) } }",
+            set(),
+            id="outer-var-in-comparison-is-error",
+        ),
+        pytest.param(
+            # A variable the nested group binds itself is still visible to
+            # its FILTER when the outer pattern binds it too.
+            "SELECT ?a { ?a ex:p ?v . { ?a ex:p ?v FILTER(?v = 1) } }",
+            {(EX.a,)},
+            id="var-bound-in-both-groups",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { ex:a 1 } { VALUES ?x { ex:a 1 } FILTER(isIRI(?x)) } }",
+            {(EX.a,)},
+            id="values-var-bound-in-both-groups",
+        ),
+    ],
+)
+def test_filter_in_nested_group_scope(query: str, expected: set) -> None:
+    graph = Graph()
+    graph.parse(data=_GROUP_SCOPE_DATA, format="turtle")
+    computed = set()
+    for row in graph.query(query, initNs={"ex": EX}):
+        assert isinstance(row, ResultRow)
+        computed.add(tuple(row))
+    assert computed == expected
+
+
+def test_optional_values_keeps_unmatched_rows() -> None:
+    # The VALUES variables were missing from the algebra's variable sets, so
+    # the OPTIONAL fallback re-ran the right side without any bindings and
+    # dropped ?x=2.
+    query = "SELECT ?x ?y { VALUES ?x { 1 2 } OPTIONAL { VALUES (?x ?y) { (1 'a') } } }"
+    computed = set()
+    for row in Graph().query(query):
+        assert isinstance(row, ResultRow)
+        computed.add((row.x, row.y))
+    assert computed == {(Literal(1), Literal("a")), (Literal(2), None)}
