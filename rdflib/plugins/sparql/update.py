@@ -136,8 +136,21 @@ def evalClear(ctx: QueryContext, u: CompValue) -> None:
     """
     http://www.w3.org/TR/sparql11-update/#clear
     """
+    # ctx.dataset raises for CLEAR DEFAULT on a standalone Graph.
+    dataset = ctx._dataset
     for g in _graphAll(ctx, u.graphiri):
+        # An explicit IRI can refer to a missing graph. Leave both missing
+        # and already empty graphs alone instead of creating a new one.
+        if (
+            isinstance(dataset, Dataset)
+            and u.graphiri not in ("DEFAULT", "NAMED", "ALL")
+            and next(iter(g), None) is None
+        ):
+            continue
         g.remove((None, None, None))
+        if isinstance(dataset, Dataset):
+            # BerkeleyDB unregisters the graph on wildcard removal.
+            dataset.store.add_graph(g)
 
 
 def evalDrop(ctx: QueryContext, u: CompValue) -> None:
