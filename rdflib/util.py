@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 from calendar import timegm
 from collections.abc import Callable, Hashable, Iterable, Iterator
+from decimal import Decimal
 from os.path import splitext
 
 # from time import daylight
@@ -261,11 +262,13 @@ def from_n3(
         return rdflib.term.Literal(value, language, datatype)  # type: ignore[arg-type]
     elif s == "true" or s == "false":
         return rdflib.term.Literal(s == "true")
-    elif _N3_NUMERIC_RE.fullmatch(s):
+    elif _N3_NUMERIC_RE.fullmatch(s) and not s.endswith("."):
         if "e" in s.lower():
             return rdflib.term.Literal(s, datatype=rdflib.namespace.XSD.double)
         if "." in s:
-            return rdflib.term.Literal(float(s), datatype=rdflib.namespace.XSD.decimal)
+            return rdflib.term.Literal(
+                Decimal(s), datatype=rdflib.namespace.XSD.decimal
+            )
         return rdflib.term.Literal(int(s), datatype=rdflib.namespace.XSD.integer)
 
     elif s.startswith("{"):

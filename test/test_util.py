@@ -224,7 +224,9 @@ class TestUtilTermConvert:
         [
             ("+5", Literal(5)),
             ("-5", Literal(-5)),
-            ("+5.5", Literal(5.5, datatype=XSD.decimal)),
+            ("+5.5", Literal("5.5", datatype=XSD.decimal)),
+            ("+.7", Literal("0.7", datatype=XSD.decimal)),
+            ("+1.e3", Literal("1.e3", datatype=XSD.double)),
             ("-4.1E-7", Literal("-4.1E-7", datatype=XSD.double)),
             ("-4.1e-7", Literal("-4.1e-7", datatype=XSD.double)),
             ("+1.2E+3", Literal("+1.2E+3", datatype=XSD.double)),
@@ -234,8 +236,15 @@ class TestUtilTermConvert:
         assert util.from_n3(n3_str) == expected
 
     @pytest.mark.parametrize(
+        "lexical",
+        ["9007199254740993.0", "0.00000001"],
+    )
+    def test_util_from_n3_exact_decimal(self, lexical: str) -> None:
+        assert util.from_n3("+" + lexical) == Literal(lexical, datatype=XSD.decimal)
+
+    @pytest.mark.parametrize(
         "n3_str",
-        ["1-2", "--1", ".", "-", "+", "1e", "1.2.3", "²"],
+        ["+1.", "1.", "-1.", "1-2", "--1", ".", "-", "+", "1e", "1.2.3", "²"],
     )
     def test_util_from_n3_non_numeric_falls_back_to_bnode(self, n3_str: str) -> None:
         assert util.from_n3(n3_str) == BNode(n3_str)
