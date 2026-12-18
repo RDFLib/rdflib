@@ -47,7 +47,7 @@ from collections import defaultdict
 from collections.abc import Callable, Generator
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from re import compile, sub
+from re import compile
 from types import GeneratorType
 from typing import (
     TYPE_CHECKING,
@@ -1659,11 +1659,11 @@ class Literal(Identifier):
 
             ```
 
-            Only limited precision available for floats:
+            A double has the digits it takes to read the same double back:
 
             ```python
             >>> Literal(0.123456789)._literal_n3(use_plain=True)
-            '1.234568e-01'
+            '1.23456789e-01'
 
             >>> Literal('0.123456789', datatype=XSD.decimal)._literal_n3(use_plain=True)
             '0.123456789'
@@ -1694,7 +1694,7 @@ class Literal(Identifier):
                 # we try to produce "pretty" output
                 # that is compatible with n3 (turtle) notation
                 if self.datatype == _XSD_DOUBLE:
-                    return sub("\\.?0*e", "e", f"{float(self):e}")
+                    return _double_shorthand(float(self))
                 elif self.datatype == _XSD_DECIMAL:
                     s = f"{self}"  # f"{self}" is faster than "%s" % self and str(self)
                     if "." not in s and "e" not in s and "E" not in s:
@@ -1902,6 +1902,23 @@ def _float_lexical(value: float) -> str:
     if math.isinf(value):
         return "INF" if value > 0 else "-INF"
     return str(value)
+
+
+def _double_shorthand(value: float) -> str:
+    """The Turtle and N3 shorthand form of a finite double, such as `1.5e+00`.
+
+    The mantissa has the digits of `repr()`, which are the fewest that read
+    back as the same double.
+
+    Args:
+        value: The double, which is not infinite or NaN.
+
+    Returns:
+        The double in exponent notation.
+    """
+    mantissa = repr(value).partition("e")[0]
+    digits = mantissa.lstrip("-").replace(".", "").strip("0")
+    return f"{value:.{max(len(digits) - 1, 0)}e}"
 
 
 def _unhexlify(value: str | bytes | Literal) -> bytes:

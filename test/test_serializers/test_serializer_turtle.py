@@ -1,6 +1,8 @@
 from textwrap import dedent
 
-from rdflib import RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
+import pytest
+
+from rdflib import RDF, RDFS, XSD, BNode, Graph, Literal, Namespace, URIRef
 from rdflib.collection import Collection
 from rdflib.compare import isomorphic
 from rdflib.plugins.serializers.turtle import TurtleSerializer
@@ -193,3 +195,25 @@ def test_turtle_undeclared_prefix_when_using_base():
         .
     """)
     assert output.strip() == expected.strip()
+
+
+@pytest.mark.parametrize(
+    ("format", "parser"),
+    [("turtle", "turtle"), ("longturtle", "turtle"), ("n3", "n3")],
+)
+def test_double_round_trips_with_its_value(format: str, parser: str) -> None:
+    """
+    https://github.com/RDFLib/rdflib/issues/1852
+    """
+    subject = URIRef("http://example.org/s")
+    predicate = URIRef("http://example.org/p")
+    g1 = Graph()
+    g1.add((subject, predicate, Literal("11.23456789", datatype=XSD.double)))
+
+    g2 = Graph()
+    g2.parse(data=g1.serialize(format=format), format=parser)
+
+    value = g2.value(subject, predicate)
+    assert isinstance(value, Literal)
+    assert value.datatype == XSD.double
+    assert value.toPython() == 11.23456789
