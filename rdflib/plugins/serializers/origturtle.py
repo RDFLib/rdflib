@@ -110,6 +110,10 @@ class RecursiveSerializer(Serializer):
         s, p, o = spo
         self._references[o] += 1
         self._subjects[s] = True
+        # Collection syntax consumes the whole chain. If we instead emit
+        # rdf:rest explicitly, use a label to avoid nesting every tail.
+        if isinstance(o, BNode) and p == RDF.rest:
+            self._list_tails.add(o)
 
     def reset(self) -> None:
         self.depth = 0
@@ -118,6 +122,7 @@ class RecursiveSerializer(Serializer):
         self.namespaces: Dict[str, URIRef] = {}
         self._references: DefaultDict[Node, int] = defaultdict(int)
         self._serialized: Dict[_SubjectType, bool] = {}
+        self._list_tails: set[BNode] = set()
         self._subjects: Dict[_SubjectType, bool] = {}
         self._topLevels: Dict[_SubjectType, bool] = {}
 
@@ -143,6 +148,28 @@ class RecursiveSerializer(Serializer):
             o_list.append(o)
             properties[p] = o_list
         return properties
+
+    def is_valid_list(self, l_: Node) -> bool:
+        """Check that collection syntax can represent the entire chain.
+
+        Each cell becomes a fresh blank node with only rdf:first and rdf:rest.
+        A named, shared or already written cell must retain its identity.
+        """
+        seen: set[BNode] = set()
+        while isinstance(l_, BNode):
+            if l_ in seen or l_ in self._serialized:
+                return False
+            seen.add(l_)
+            properties = self.build_predicate_hash(l_)
+            if (
+                len(properties) != 2
+                or len(properties.get(RDF.first, [])) != 1
+                or len(properties.get(RDF.rest, [])) != 1
+                or len(list(self.store.subject_predicates(l_))) != 1
+            ):
+                return False
+            l_ = properties[RDF.rest][0]
+        return bool(seen) and l_ == RDF.nil
 
     def sort_properties(
         self, properties: Mapping[_PredicateType, List[Node]]
@@ -421,6 +448,7 @@ class OrigTurtleSerializer(RecursiveSerializer):
         if (
             not isinstance(node, BNode)
             or node in self._serialized
+            or node in self._list_tails
             or self._references[node] > 1
             or position == SUBJECT
         ):
@@ -450,35 +478,8 @@ class OrigTurtleSerializer(RecursiveSerializer):
 
         return True
 
-    def is_valid_list(self, l_: Node) -> bool:
-        """
-        Checks if l is a valid RDF list, i.e. no nodes have other properties,
-        and no node in the list (including the head) is the object of more
-        than one statement.
-
-        The second condition matters because ``( … )`` collection syntax
-        inlines the whole chain at a single reference: if some other
-        statement also points at one of the list's cells, that statement
-        would be left referring to a node that the inline form never writes
-        out on its own, and the serialization would not round-trip.
-        """
-        try:
-            if self.store.value(l_, RDF.first) is None:
-                return False
-        except Exception:
-            return False
-        while l_:
-            if l_ != RDF.nil:
-                if len(list(self.store.predicate_objects(l_))) != 2:
-                    return False
-                if len(list(self.store.subject_predicates(l_))) != 1:
-                    return False
-            # type error: Incompatible types in assignment (expression has type "Optional[Node]", variable has type "Node")
-            l_ = self.store.value(l_, RDF.rest)  # type: ignore[assignment]
-        return True
-
     def do_list(self, l_: Node) -> None:
-        while l_:
+        while l_ is not None and l_ != RDF.nil:
             item = self.store.value(l_, RDF.first)
             if item is not None:
                 self.path(item, OBJECT)

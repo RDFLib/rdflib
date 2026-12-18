@@ -1,5 +1,7 @@
 from textwrap import dedent
 
+import pytest
+
 from rdflib import RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
 from rdflib.collection import Collection
 from rdflib.compare import isomorphic
@@ -110,6 +112,79 @@ def test_turtle_shared_list_tail_round_trips():
     assert isomorphic(g, g2)
 
 
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "n3"])
+def test_list_hanging_off_blank_node_cycle_round_trips(format: str):
+    p = URIRef("http://example.org/p")
+    x, y, l1, l2 = BNode("b"), BNode("c"), BNode("d"), BNode("a")
+    g = Graph()
+    g.add((x, p, y))
+    g.add((y, p, x))
+    g.add((x, p, l1))
+    g.add((l1, RDF.first, Literal("a")))
+    g.add((l1, RDF.rest, l2))
+    g.add((l2, RDF.first, Literal("b")))
+    g.add((l2, RDF.rest, RDF.nil))
+
+    output = g.serialize(format=format)
+    g2 = Graph()
+    g2.parse(data=output, format="n3" if format == "n3" else "turtle")
+    assert len(g2) == len(g)
+    assert isomorphic(g, g2)
+
+
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "n3"])
+@pytest.mark.parametrize("shared_tail", [False, True])
+def test_long_list_on_cycle_round_trips(format: str, shared_tail: bool):
+    p, s = URIRef("urn:p"), URIRef("urn:s")
+    x, y = BNode("x"), BNode("y")
+    if shared_tail:
+        cells = [BNode(f"a{i:03d}") for i in range(300, 0, -1)]
+    else:
+        # Only the tail sorts before the cycle, so it is already written
+        # when the serializer reaches the head.
+        cells = [BNode(f"z{i}") for i in range(299)] + [BNode("a")]
+    g = Graph()
+    g.add((x, p, y))
+    g.add((y, p, x))
+    g.add((x, p, cells[0]))
+    if shared_tail:
+        g.add((s, p, cells[-1]))
+    for i, cell in enumerate(cells):
+        g.add((cell, RDF.first, Literal(i)))
+        g.add((cell, RDF.rest, cells[i + 1] if i + 1 < len(cells) else RDF.nil))
+
+    output = g.serialize(format=format)
+    parsed = Graph().parse(data=output, format="n3" if format == "n3" else "turtle")
+    assert len(parsed) == len(g)
+    head = parsed.value(None, RDF.first, Literal(0))
+    assert head is not None
+    assert list(parsed.items(head)) == [Literal(i) for i in range(len(cells))]
+    if shared_tail:
+        assert parsed.value(s, p) == parsed.value(
+            None, RDF.first, Literal(len(cells) - 1)
+        )
+
+
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "n3"])
+@pytest.mark.parametrize(
+    "data",
+    [
+        '_:x rdf:rest _:a . _:a rdf:first "v" ; <urn:p> _:x .',
+        "<urn:s> <urn:p> [ rdf:first 1 ; rdf:rest [ <urn:p> 2 ; rdf:rest () ] ] .",
+        "<urn:s> <urn:p> [ rdf:first 1 ; rdf:rest false ] .",
+        "<urn:s> <urn:p> [ rdf:first 1, 2 ] .",
+        "<urn:s> <urn:p> [ rdf:first 1 ; rdf:rest <urn:t> ] . <urn:t> rdf:first 2 ; rdf:rest () .",
+        "_:x rdf:first 1 ; rdf:rest _:x .",
+        "<http://a> <urn:p> (1) . rdf:nil rdf:first 2 .",
+    ],
+)
+def test_turtle_list_boundaries_round_trip(format: str, data: str):
+    g = Graph().parse(data=f"@prefix rdf: <{RDF}> . {data}", format="turtle")
+    output = g.serialize(format=format)
+    parsed = Graph().parse(data=output, format="n3" if format == "n3" else "turtle")
+    assert isomorphic(g, parsed)
+
+
 def test_turtle_private_list_still_uses_collection_syntax():
     """A list that nothing else points into should still serialize compactly."""
     ns = Namespace("http://example.org/ns/")
@@ -123,6 +198,7 @@ def test_turtle_private_list_still_uses_collection_syntax():
     )
     output = g.serialize(format="turtle")
     assert "(" in output
+    assert "rdf:first" not in output
     g2 = Graph()
     g2.parse(data=output, format="turtle")
     assert isomorphic(g, g2)
