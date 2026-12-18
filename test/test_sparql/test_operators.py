@@ -72,3 +72,13 @@ def test_logical_connectives_propagate_error(expression):
     query = "SELECT ?o ?r WHERE { BIND(2 AS ?o) BIND(%s AS ?r) }" % expression
     (row,) = rdflib.Graph().query(query)
     assert row[1] is None
+
+
+@pytest.mark.parametrize("lexical", ["NaN", "sNaN", "INF", "-INF", "1e5", "1_000"])
+def test_decimal_cast_rejects_non_xsd_decimal_lexical_forms(lexical):
+    query = (
+        "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> "
+        f'SELECT ?r WHERE {{ BIND(xsd:decimal("{lexical}") AS ?r) }}'
+    )
+    rows = list(rdflib.Graph().query(query))
+    assert not rows or rows[0][0] is None
