@@ -1367,3 +1367,7 @@ def test_ordering_a_string_against_a_number_is_a_type_error(op: str) -> None:
     query = f'SELECT ?v WHERE {{ VALUES ?v {{ "n/a" 26 }} FILTER(?v {op} 25) }}'
     expected = [] if op in ("<", "<=") else [(Literal(26),)]
     assert list(Graph().query(query)) == expected
+
+    # FILTER also drops false, but only an error triggers the COALESCE fallback.
+    query = f'SELECT (COALESCE("n/a" {op} 25, "error") AS ?result) WHERE {{}}'
+    assert list(Graph().query(query)) == [(Literal("error"),)]
