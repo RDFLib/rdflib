@@ -882,6 +882,9 @@ def AdditiveExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Lit
         return Literal(res, datatype=dt)
 
 
+_NUMERIC_DATATYPES = frozenset(_NUMERIC_LITERAL_TYPES)
+
+
 def RelationalExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Literal:
     expr = e.expr
     op = e.op
@@ -971,11 +974,8 @@ def RelationalExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> L
                 raise SPARQLError("Can only do =,!= comparisons of non-XSD Literals")
         # SPARQL 1.1 17.3 has no <, >, <= or >= between a number and a non-number,
         # so `"n/a" > 26` is a type error rather than an ordering of datatype IRIs
-        if (
-            op in ("<", ">", "<=", ">=")
-            and expr.datatype != other.datatype
-            and (expr.datatype in _NUMERIC_LITERAL_TYPES)
-            != (other.datatype in _NUMERIC_LITERAL_TYPES)
+        if op in ("<", ">", "<=", ">=") and (expr.datatype in _NUMERIC_DATATYPES) != (
+            other.datatype in _NUMERIC_DATATYPES
         ):
             raise SPARQLError(
                 "Cannot compare a numeric and a non-numeric literal: %r %s %r"

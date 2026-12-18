@@ -1369,5 +1369,19 @@ def test_ordering_a_string_against_a_number_is_a_type_error(op: str) -> None:
     assert list(Graph().query(query)) == expected
 
     # FILTER also drops false, but only an error triggers the COALESCE fallback.
-    query = f'SELECT (COALESCE("n/a" {op} 25, "error") AS ?result) WHERE {{}}'
-    assert list(Graph().query(query)) == [(Literal("error"),)]
+    query = (
+        f'SELECT (COALESCE("n/a" {op} 25, "error") AS ?forward) '
+        f'(COALESCE(25 {op} "n/a", "error") AS ?reverse) WHERE {{}}'
+    )
+    assert list(Graph().query(query)) == [(Literal("error"), Literal("error"))]
+
+
+def test_ordering_different_numeric_datatypes() -> None:
+    query = """
+        SELECT ("2"^^xsd:unsignedShort < "10"^^xsd:unsignedLong AS ?derived)
+               (10 > 2e0 AS ?promoted)
+        WHERE {}
+    """
+    assert list(Graph().query(query, initNs={"xsd": XSD})) == [
+        (Literal(True), Literal(True))
+    ]
