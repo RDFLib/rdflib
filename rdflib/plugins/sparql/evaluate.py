@@ -488,7 +488,7 @@ def _serviceQueryPrologue(prologue: Prologue, parse: ParseResults) -> str:
     traverse(parse, visitPost=visit)
     declarations = [f"BASE <{prologue.base}> "] if relative else []
     for prefix in sorted(prefixes):
-        namespace = prologue.namespace_manager.store.namespace(prefix)
+        namespace = prologue._namespace(prefix)
         if namespace is not None:
             declarations.append(f"PREFIX {prefix}: {namespace.n3()} ")
     return "".join(declarations)
