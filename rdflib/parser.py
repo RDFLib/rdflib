@@ -564,6 +564,8 @@ class URLInputSource(InputSource):
             myheaders["Accept"] = "application/trig, */*;q=0.1"
         elif format == "trix":
             myheaders["Accept"] = "application/trix, */*;q=0.1"
+        elif format in ("jelly", "application/x-jelly-rdf"):
+            myheaders["Accept"] = "application/x-jelly-rdf"
         elif format == "json-ld":
             myheaders["Accept"] = (
                 "application/ld+json, application/json;q=0.9, */*;q=0.1"
@@ -591,6 +593,7 @@ class URLInputSource(InputSource):
             for link in alts:
                 full_link = urljoin(self.url, link)
                 if full_link != self.url and full_link != system_id:
+                    response.close()
                     response = urlopen(Request(full_link))
                     self.url = response.geturl()  # in case redirections took place
                     break
