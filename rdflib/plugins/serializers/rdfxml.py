@@ -155,8 +155,8 @@ class XMLSerializer(Serializer):
             if object.language:
                 attributes += ' xml:lang="%s"' % object.language
 
-            if object.datatype:
-                attributes += ' rdf:datatype="%s"' % object.datatype
+            if object._written_datatype:
+                attributes += ' rdf:datatype="%s"' % object._written_datatype
 
             write(
                 "%s<%s%s>%s</%s>\n"
@@ -211,7 +211,12 @@ class PrettyXMLSerializer(Serializer):
         assert self.max_depth > 0, "max_depth must be greater than 0"
 
         self.nm = nm = store.namespace_manager
-        self.writer = writer = XMLWriter(stream, nm, encoding)
+        self.writer = writer = XMLWriter(
+            stream,
+            nm,
+            encoding,
+            extra_ns={"rdf": Namespace("http://www.w3.org/1999/02/22-rdf-syntax-ns#")},
+        )
         namespaces = {}
 
         for predicate in set(store.predicates()):
@@ -229,8 +234,6 @@ class PrettyXMLSerializer(Serializer):
             except ValueError:
                 continue
             namespaces[prefix] = namespace
-
-        namespaces["rdf"] = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 
         writer.push(RDFVOC.RDF)
 
@@ -347,8 +350,8 @@ class PrettyXMLSerializer(Serializer):
                 writer.text("")
                 writer.stream.write(object)
             else:
-                if object.datatype:
-                    writer.attribute(RDFVOC.datatype, object.datatype)
+                if object._written_datatype:
+                    writer.attribute(RDFVOC.datatype, object._written_datatype)
                 writer.text(object)
 
         elif (

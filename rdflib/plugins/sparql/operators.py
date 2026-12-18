@@ -16,7 +16,7 @@ import re
 import uuid
 import warnings
 from collections.abc import Callable
-from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 from functools import reduce
 from typing import Any, NoReturn, Union, overload
 from urllib.parse import quote
@@ -275,7 +275,7 @@ def Builtin_STRLANG(expr: Expr, ctx) -> Literal:
     """
 
     s = string(expr.arg1)
-    if s.language or s.datatype:
+    if s.language:
         raise SPARQLError("STRLANG expects a simple literal")
 
     # TODO: normalisation of lang tag to lower-case
@@ -290,18 +290,14 @@ def Builtin_CONCAT(expr: Expr, ctx) -> Literal:
 
     # dt/lang passed on only if they all match
 
-    dt = set(x.datatype for x in expr.arg if isinstance(x, Literal))
-    # type error: Incompatible types in assignment (expression has type "Optional[str]", variable has type "set[Optional[str]]")
-    dt = dt.pop() if len(dt) == 1 else None  # type: ignore[assignment]
-
-    lang = set(x.language for x in expr.arg if isinstance(x, Literal))
-    # type error: error: Incompatible types in assignment (expression has type "Optional[str]", variable has type "set[Optional[str]]")
-    lang = lang.pop() if len(lang) == 1 else None  # type: ignore[assignment]
-
-    # NOTE on type errors: this is because same variable is used for two incompatibel types
-    # type error: Argument "datatype" to "Literal" has incompatible type "set[Any]"; expected "Optional[str]"  [arg-type]
-    # type error: Argument "lang" to "Literal" has incompatible type "set[Any]"; expected "Optional[str]"
-    return Literal("".join(string(x) for x in expr.arg), datatype=dt, lang=lang)  # type: ignore[arg-type]
+    datatypes = {x.datatype for x in expr.arg if isinstance(x, Literal)}
+    languages = {x.language for x in expr.arg if isinstance(x, Literal)}
+    dt = datatypes.pop() if len(datatypes) == 1 else None
+    lang = languages.pop() if len(languages) == 1 else None
+    if lang is None and dt == RDF.langString:
+        # The arguments have different languages, so the result has none.
+        dt = None
+    return Literal("".join(string(x) for x in expr.arg), datatype=dt, lang=lang)
 
 
 def _compatibleStrings(a: Literal, b: Literal) -> None:
@@ -560,10 +556,6 @@ def Builtin_DATATYPE(e: Expr, ctx) -> str | None:
     l_ = e.arg
     if not isinstance(l_, Literal):
         raise SPARQLError("Can only get datatype of literal: %r" % l_)
-    if l_.language:
-        return RDF.langString
-    if not l_.datatype and not l_.language:
-        return XSD.string
     return l_.datatype
 
 
@@ -690,11 +682,11 @@ def default_cast(e: Expr, ctx: FrozenBindings) -> Literal:  # type: ignore[retur
     if not isinstance(x, Literal):
         raise SPARQLError("Can only cast Literals to non-string data-types")
 
-    if x.datatype and not x.datatype in XSD_DTs:  # noqa: E713
+    if not x.language and x.datatype not in XSD_DTs:
         raise SPARQLError("Cannot cast literal with unknown datatype: %r" % x.datatype)
 
     if e.iri == XSD.dateTime:
-        if x.datatype and x.datatype not in (XSD.dateTime, XSD.string):
+        if not x.language and x.datatype not in (XSD.dateTime, XSD.string):
             raise SPARQLError("Cannot cast %r to XSD:dateTime" % x.datatype)
         try:
             return Literal(parse_datetime(x), datatype=e.iri)
@@ -758,23 +750,61 @@ def MultiplicativeExpression(
     # we sometimes have nothing to do
     if other is None:
         return expr
+
+    # The operands are promoted to a common type, as op:numeric-multiply and
+    # op:numeric-divide do (SPARQL 1.1, section 17.3; XPath 3.1 Functions and
+    # Operators, section 4.2), and the result has that type. As in
+    # AdditiveExpression, xsd:float values are computed in double precision.
+    res: Union[int, Decimal, float] = _number(expr)
+    dt = expr.datatype
     try:
-        res: Union[Decimal, float]
-        res = Decimal(numeric(expr))
-        for op, f in zip(e.op, other):
-            f = numeric(f)
-
-            if type(f) == float:  # noqa: E721
-                res = float(res)
-
-            if op == "*":
-                res *= f
+        for op, term in zip(e.op, other):
+            n = _number(term)
+            dt = type_promotion(dt, term.datatype)
+            if dt in (XSD.float, XSD.double):
+                res, n = _to_float(res), _to_float(n)
+                res = res * n if op == "*" else _float_divide(res, n)
+            elif op == "*":
+                res = res * n
             else:
-                res /= f
-    except (InvalidOperation, ZeroDivisionError):
+                # Dividing integers gives a decimal.
+                res = Decimal(res) / Decimal(n)
+                dt = XSD.decimal
+        return Literal(res, datatype=dt)
+    except ZeroDivisionError:
         raise SPARQLError("divide by 0")
+    except (ArithmeticError, ValueError) as error:
+        raise SPARQLError("numeric overflow or invalid operation: %r" % error)
 
-    return Literal(res)
+
+def _number(term: Literal) -> Any:
+    """The value of a numeric literal, or a type error if it is ill-typed."""
+    value = numeric(term)
+    if not isinstance(value, (int, Decimal, float)):
+        raise SPARQLTypeError("%r is not a valid %s" % (term, term.datatype))
+    return value
+
+
+def _to_float(value: Union[int, Decimal, float]) -> float:
+    """Cast to xs:double; an integer too large for a double is INF or -INF."""
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
+def _float_divide(dividend: float, divisor: float) -> float:
+    """Divide two floats as op:numeric-divide does for xs:float and xs:double.
+
+    Dividing by zero gives INF, -INF or NaN (XPath 3.1 Functions and
+    Operators, section 4.2.4), where Python raises an exception.
+    """
+    try:
+        return dividend / divisor
+    except ZeroDivisionError:
+        if dividend == 0 or math.isnan(dividend):
+            return math.nan
+        return math.copysign(math.inf, dividend) * math.copysign(1.0, divisor)
 
 
 # type error: Missing return statement
@@ -930,9 +960,9 @@ def RelationalExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> L
 
     if isinstance(expr, Literal) and isinstance(other, Literal):
         if (
-            expr.datatype is not None
+            not expr.language
             and expr.datatype not in XSD_DTs
-            and other.datatype is not None
+            and not other.language
             and other.datatype not in XSD_DTs
         ):
             # in SPARQL for non-XSD DT Literals we can only do =,!=
@@ -1068,7 +1098,7 @@ def string(s: Literal) -> Literal:
     """
     if not isinstance(s, Literal):
         raise SPARQLError("Non-literal passes as string: %r" % s)
-    if s.datatype and s.datatype != XSD.string:
+    if not s.language and s.datatype != XSD.string:
         raise SPARQLError("Non-string datatype-literal passes as string: %r" % s)
     return s
 
@@ -1223,7 +1253,7 @@ def EBV(rt: Union[Identifier, SPARQLError, Expr]) -> bool:
         if rt.datatype == XSD.boolean:
             return rt.toPython()
 
-        elif rt.datatype == XSD.string or rt.datatype is None:
+        elif rt.datatype == XSD.string or rt.language:
             return len(rt) > 0
 
         else:
