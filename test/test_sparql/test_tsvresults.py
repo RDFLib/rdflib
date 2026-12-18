@@ -71,6 +71,26 @@ def test_signed_double_tsv_round_trip(
     assert Result.parse(buffer, format="tsv").bindings == result.bindings
 
 
+def test_signed_zero_tsv_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rdflib, "NORMALIZE_LITERALS", False)
+    variable = Variable("value")
+    result = Result("SELECT")
+    result.vars = [variable]
+    result.bindings = [
+        {variable: Literal("-0.00", datatype=XSD.decimal)},
+        {variable: Literal("-0.00E0", datatype=XSD.double)},
+    ]
+
+    buffer = BytesIO()
+    result.serialize(destination=buffer, format="tsv")
+    assert buffer.getvalue().splitlines()[1:] == [
+        b"-0.00",
+        b'"-0.00E0"^^<http://www.w3.org/2001/XMLSchema#double>',
+    ]
+    buffer.seek(0)
+    assert Result.parse(buffer, format="tsv").bindings == result.bindings
+
+
 def test_empty_tsvresults_bindings() -> None:
     # check that optional bindings are ordered properly
     source = """?s\t?p\t?o
