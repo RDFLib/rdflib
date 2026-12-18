@@ -15,9 +15,10 @@ import random
 import re
 import uuid
 import warnings
-from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from collections.abc import Callable
+from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 from functools import reduce
-from typing import Any, Callable, Dict, NoReturn, Optional, Tuple, Union, overload
+from typing import Any, NoReturn, Union, overload
 from urllib.parse import quote
 
 from pyparsing import ParseResults
@@ -45,7 +46,7 @@ from rdflib.term import (
     URIRef,
     Variable,
 )
-from rdflib.xsd_datetime import Duration, parse_datetime  # type: ignore[attr-defined]
+from rdflib.xsd_datetime import Duration, parse_datetime
 
 
 def Builtin_IRI(expr: Expr, ctx: FrozenBindings) -> URIRef:
@@ -254,7 +255,7 @@ def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
         # @@FIXME@@ either datatype OR lang, NOT both
 
     return Literal(
-        re.sub(str(pattern), replacement, text, cFlag),
+        re.sub(str(pattern), replacement, text, flags=cFlag),
         datatype=text.datatype,
         lang=text.language,
     )
@@ -274,7 +275,7 @@ def Builtin_STRLANG(expr: Expr, ctx) -> Literal:
     """
 
     s = string(expr.arg1)
-    if s.language or s.datatype:
+    if s.language:
         raise SPARQLError("STRLANG expects a simple literal")
 
     # TODO: normalisation of lang tag to lower-case
@@ -289,18 +290,14 @@ def Builtin_CONCAT(expr: Expr, ctx) -> Literal:
 
     # dt/lang passed on only if they all match
 
-    dt = set(x.datatype for x in expr.arg if isinstance(x, Literal))
-    # type error: Incompatible types in assignment (expression has type "Optional[str]", variable has type "Set[Optional[str]]")
-    dt = dt.pop() if len(dt) == 1 else None  # type: ignore[assignment]
-
-    lang = set(x.language for x in expr.arg if isinstance(x, Literal))
-    # type error: error: Incompatible types in assignment (expression has type "Optional[str]", variable has type "Set[Optional[str]]")
-    lang = lang.pop() if len(lang) == 1 else None  # type: ignore[assignment]
-
-    # NOTE on type errors: this is because same variable is used for two incompatibel types
-    # type error: Argument "datatype" to "Literal" has incompatible type "Set[Any]"; expected "Optional[str]"  [arg-type]
-    # type error: Argument "lang" to "Literal" has incompatible type "Set[Any]"; expected "Optional[str]"
-    return Literal("".join(string(x) for x in expr.arg), datatype=dt, lang=lang)  # type: ignore[arg-type]
+    datatypes = {x.datatype for x in expr.arg if isinstance(x, Literal)}
+    languages = {x.language for x in expr.arg if isinstance(x, Literal)}
+    dt = datatypes.pop() if len(datatypes) == 1 else None
+    lang = languages.pop() if len(languages) == 1 else None
+    if lang is None and dt == RDF.langString:
+        # The arguments have different languages, so the result has none.
+        dt = None
+    return Literal("".join(string(x) for x in expr.arg), datatype=dt, lang=lang)
 
 
 def _compatibleStrings(a: Literal, b: Literal) -> None:
@@ -390,13 +387,17 @@ def Builtin_SUBSTR(expr: Expr, ctx) -> Literal:
 
     a = string(expr.arg)
 
+    # SUBSTR keeps the characters at 1-based positions p with
+    # start <= p < start + length. A start below 1 selects nothing before the
+    # first character, so clamp the slice bounds at 0 instead of letting a
+    # negative index count from the end of the string.
     start = numeric(expr.start) - 1
 
-    length = expr.length
-    if length is not None:
-        length = numeric(length) + start
+    end = expr.length
+    if end is not None:
+        end = max(numeric(end) + start, 0)
 
-    return Literal(a[start:length], lang=a.language, datatype=a.datatype)
+    return Literal(a[max(start, 0) : end], lang=a.language, datatype=a.datatype)
 
 
 def Builtin_STRLEN(e: Expr, ctx) -> Literal:
@@ -551,14 +552,10 @@ def Builtin_LANG(e: Expr, ctx) -> Literal:
     return Literal(l_.language or "")
 
 
-def Builtin_DATATYPE(e: Expr, ctx) -> Optional[str]:
+def Builtin_DATATYPE(e: Expr, ctx) -> str | None:
     l_ = e.arg
     if not isinstance(l_, Literal):
         raise SPARQLError("Can only get datatype of literal: %r" % l_)
-    if l_.language:
-        return RDF.langString
-    if not l_.datatype and not l_.language:
-        return XSD.string
     return l_.datatype
 
 
@@ -593,7 +590,7 @@ def Builtin_EXISTS(e: Expr, ctx: FrozenBindings) -> Literal:
 
 _CustomFunction = Callable[[Expr, FrozenBindings], Node]
 
-_CUSTOM_FUNCTIONS: Dict[URIRef, Tuple[_CustomFunction, bool]] = {}
+_CUSTOM_FUNCTIONS: dict[URIRef, tuple[_CustomFunction, bool]] = {}
 
 
 def register_custom_function(
@@ -626,7 +623,7 @@ def custom_function(
 
 
 def unregister_custom_function(
-    uri: URIRef, func: Optional[Callable[..., Any]] = None
+    uri: URIRef, func: Callable[..., Any] | None = None
 ) -> None:
     """
     The 'func' argument is included for compatibility with existing code.
@@ -685,11 +682,11 @@ def default_cast(e: Expr, ctx: FrozenBindings) -> Literal:  # type: ignore[retur
     if not isinstance(x, Literal):
         raise SPARQLError("Can only cast Literals to non-string data-types")
 
-    if x.datatype and not x.datatype in XSD_DTs:  # noqa: E713
+    if not x.language and x.datatype not in XSD_DTs:
         raise SPARQLError("Cannot cast literal with unknown datatype: %r" % x.datatype)
 
     if e.iri == XSD.dateTime:
-        if x.datatype and x.datatype not in (XSD.dateTime, XSD.string):
+        if not x.language and x.datatype not in (XSD.dateTime, XSD.string):
             raise SPARQLError("Cannot cast %r to XSD:dateTime" % x.datatype)
         try:
             return Literal(parse_datetime(x), datatype=e.iri)
@@ -753,23 +750,61 @@ def MultiplicativeExpression(
     # we sometimes have nothing to do
     if other is None:
         return expr
+
+    # The operands are promoted to a common type, as op:numeric-multiply and
+    # op:numeric-divide do (SPARQL 1.1, section 17.3; XPath 3.1 Functions and
+    # Operators, section 4.2), and the result has that type. As in
+    # AdditiveExpression, xsd:float values are computed in double precision.
+    res: Union[int, Decimal, float] = _number(expr)
+    dt = expr.datatype
     try:
-        res: Union[Decimal, float]
-        res = Decimal(numeric(expr))
-        for op, f in zip(e.op, other):
-            f = numeric(f)
-
-            if type(f) == float:  # noqa: E721
-                res = float(res)
-
-            if op == "*":
-                res *= f
+        for op, term in zip(e.op, other):
+            n = _number(term)
+            dt = type_promotion(dt, term.datatype)
+            if dt in (XSD.float, XSD.double):
+                res, n = _to_float(res), _to_float(n)
+                res = res * n if op == "*" else _float_divide(res, n)
+            elif op == "*":
+                res = res * n
             else:
-                res /= f
-    except (InvalidOperation, ZeroDivisionError):
+                # Dividing integers gives a decimal.
+                res = Decimal(res) / Decimal(n)
+                dt = XSD.decimal
+        return Literal(res, datatype=dt)
+    except ZeroDivisionError:
         raise SPARQLError("divide by 0")
+    except (ArithmeticError, ValueError) as error:
+        raise SPARQLError("numeric overflow or invalid operation: %r" % error)
 
-    return Literal(res)
+
+def _number(term: Literal) -> Any:
+    """The value of a numeric literal, or a type error if it is ill-typed."""
+    value = numeric(term)
+    if not isinstance(value, (int, Decimal, float)):
+        raise SPARQLTypeError("%r is not a valid %s" % (term, term.datatype))
+    return value
+
+
+def _to_float(value: Union[int, Decimal, float]) -> float:
+    """Cast to xs:double; an integer too large for a double is INF or -INF."""
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
+def _float_divide(dividend: float, divisor: float) -> float:
+    """Divide two floats as op:numeric-divide does for xs:float and xs:double.
+
+    Dividing by zero gives INF, -INF or NaN (XPath 3.1 Functions and
+    Operators, section 4.2.4), where Python raises an exception.
+    """
+    try:
+        return dividend / divisor
+    except ZeroDivisionError:
+        if dividend == 0 or math.isnan(dividend):
+            return math.nan
+        return math.copysign(math.inf, dividend) * math.copysign(1.0, divisor)
 
 
 # type error: Missing return statement
@@ -848,8 +883,9 @@ def AdditiveExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Lit
 
 def RelationalExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Literal:
     expr = e.expr
-    other = e.other
     op = e.op
+    # Membership must retain per-entry errors until it knows whether any item matches.
+    other = e.get("other", errors=True) if op in ("IN", "NOT IN") else e.other
 
     # because of the way the add-expr production handled operator precedence
     # we sometimes have nothing to do
@@ -877,12 +913,29 @@ def RelationalExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> L
         if other == RDF.nil:
             other = []
 
+        # SPARQL 1.1 17.4.1.9: `IN` is `(lhs = e1) || (lhs = e2) || ...`, so it
+        # uses the value equality of `=`, and an erroring comparison only raises
+        # if no other entry matches. An erroring lhs makes every comparison err.
+        if isinstance(expr, SPARQLError):
+            raise expr
+        if not isinstance(expr, Identifier):
+            raise SPARQLError("I cannot compare this non-node: %r" % expr)
+
         for x in other:
             try:
-                if x == expr:
+                if isinstance(x, SPARQLError):
+                    raise x
+                match = expr.eq(x)
+                # `Literal.eq` signals incomparable operands with NotImplemented,
+                # which is truthy (and a TypeError in a boolean context on 3.14).
+                if match is NotImplemented:
+                    raise SPARQLError("Error when comparing")
+                if match:
                     return Literal(True ^ res)
             except SPARQLError as e:
                 error = e
+            except TypeError as te:
+                error = SPARQLError(*te.args)
         if not error:
             return Literal(False ^ res)
         else:
@@ -907,9 +960,9 @@ def RelationalExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> L
 
     if isinstance(expr, Literal) and isinstance(other, Literal):
         if (
-            expr.datatype is not None
+            not expr.language
             and expr.datatype not in XSD_DTs
-            and other.datatype is not None
+            and not other.language
             and other.datatype not in XSD_DTs
         ):
             # in SPARQL for non-XSD DT Literals we can only do =,!=
@@ -928,31 +981,37 @@ def RelationalExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> L
 def ConditionalAndExpression(
     e: Expr, ctx: Union[QueryContext, FrozenBindings]
 ) -> Literal:
-    # TODO: handle returned errors
-
-    expr = e.expr
-    other = e.other
+    expr = e.get("expr", errors=True)
 
     # because of the way the add-expr production handled operator precedence
     # we sometimes have nothing to do
-    if other is None:
+    if "other" not in e:
         return expr
+    other = e.get("other", errors=True)
 
-    return Literal(all(EBV(x) for x in [expr] + other))
+    error = None
+    for x in [expr] + other:
+        try:
+            if not EBV(x):
+                return Literal(False)
+        except SPARQLError as err:
+            error = err
+    if error:
+        raise error
+    return Literal(True)
 
 
 def ConditionalOrExpression(
     e: Expr, ctx: Union[QueryContext, FrozenBindings]
 ) -> Literal:
-    # TODO: handle errors
-
-    expr = e.expr
-    other = e.other
+    expr = e.get("expr", errors=True)
 
     # because of the way the add-expr production handled operator precedence
     # we sometimes have nothing to do
-    if other is None:
+    if "other" not in e:
         return expr
+    other = e.get("other", errors=True)
+
     # A logical-or that encounters an error on only one branch
     # will return TRUE if the other branch is TRUE and an error
     # if the other branch is FALSE.
@@ -961,8 +1020,8 @@ def ConditionalOrExpression(
         try:
             if EBV(x):
                 return Literal(True)
-        except SPARQLError as e:
-            error = e
+        except SPARQLError as err:
+            error = err
     if error:
         raise error
     return Literal(False)
@@ -1039,7 +1098,7 @@ def string(s: Literal) -> Literal:
     """
     if not isinstance(s, Literal):
         raise SPARQLError("Non-literal passes as string: %r" % s)
-    if s.datatype and s.datatype != XSD.string:
+    if not s.language and s.datatype != XSD.string:
         raise SPARQLError("Non-string datatype-literal passes as string: %r" % s)
     return s
 
@@ -1194,7 +1253,7 @@ def EBV(rt: Union[Identifier, SPARQLError, Expr]) -> bool:
         if rt.datatype == XSD.boolean:
             return rt.toPython()
 
-        elif rt.datatype == XSD.string or rt.datatype is None:
+        elif rt.datatype == XSD.string or rt.language:
             return len(rt) > 0
 
         else:

@@ -44,6 +44,7 @@ import xml.dom.minidom
 from base64 import b64decode, b64encode
 from binascii import hexlify, unhexlify
 from collections import defaultdict
+from collections.abc import Callable, Generator
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from re import compile, sub
@@ -51,15 +52,7 @@ from types import GeneratorType
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
-    Dict,
-    Generator,
-    List,
-    Optional,
-    Tuple,
-    Type,
     TypeVar,
-    Union,
 )
 from urllib.parse import urldefrag, urljoin, urlparse
 from uuid import uuid4
@@ -68,7 +61,7 @@ import rdflib
 import rdflib.util
 from rdflib.compat import long_type
 
-from .xsd_datetime import (  # type: ignore[attr-defined]
+from .xsd_datetime import (
     Duration,
     duration_isoformat,
     parse_datetime,
@@ -78,8 +71,9 @@ from .xsd_datetime import (  # type: ignore[attr-defined]
 )
 
 if TYPE_CHECKING:
+    import rdflib.paths
+
     from .namespace import NamespaceManager
-    from .paths import AlternativePath, InvPath, NegatedPath, Path, SequencePath
 
 _HAS_HTML5RDF = False
 
@@ -95,7 +89,7 @@ _SKOLEM_DEFAULT_AUTHORITY = "https://rdflib.github.io"
 logger = logging.getLogger(__name__)
 skolem_genid = "/.well-known/genid/"
 rdflib_skolem_genid = "/.well-known/genid/rdflib/"
-skolems: Dict[str, BNode] = {}
+skolems: dict[str, BNode] = {}
 
 
 _invalid_uri_chars = '<>" {}|\\^`'
@@ -115,7 +109,7 @@ def _is_valid_langtag(tag: str) -> bool:
     return bool(_lang_tag_regex.match(tag))
 
 
-def _is_valid_unicode(value: Union[str, bytes]) -> bool:
+def _is_valid_unicode(value: str | bytes) -> bool:
     """
     Verify that the provided value can be converted into a Python
     unicode object.
@@ -139,7 +133,7 @@ class Node(abc.ABC):
     __slots__ = ()
 
     @abc.abstractmethod
-    def n3(self, namespace_manager: Optional[NamespaceManager] = None) -> str: ...
+    def n3(self, namespace_manager: NamespaceManager | None = None) -> str: ...
 
 
 class Identifier(Node, str):  # allow Identifiers to be Nodes in the Graph
@@ -231,8 +225,8 @@ class Identifier(Node, str):  # allow Identifiers to be Nodes in the Graph
             return True
         return self == other
 
-    # type error: Argument 1 of "startswith" is incompatible with supertype "str"; supertype defines the argument type as "Union[str, Tuple[str, ...]]"
-    # FIXME: this does not accommodate prefix of type Tuple[str, ...] which is a
+    # type error: Argument 1 of "startswith" is incompatible with supertype "str"; supertype defines the argument type as "Union[str, tuple[str, ...]]"
+    # FIXME: this does not accommodate prefix of type tuple[str, ...] which is a
     # valid for str.startswith
     def startswith(self, prefix: str, start=..., end=...) -> bool:  # type: ignore[override] # FIXME
         return str(self).startswith(str(prefix))
@@ -253,10 +247,10 @@ class IdentifiedNode(Identifier):
 
     __slots__ = ()
 
-    def __getnewargs__(self) -> Tuple[str]:
+    def __getnewargs__(self) -> tuple[str]:
         return (str(self),)
 
-    def n3(self, namespace_manager: Optional[NamespaceManager] = None) -> str:
+    def n3(self, namespace_manager: NamespaceManager | None = None) -> str:
         raise NotImplementedError()
 
     def toPython(self) -> str:  # noqa: N802
@@ -278,12 +272,15 @@ class URIRef(IdentifiedNode):
 
     __slots__ = ()
 
-    __or__: Callable[[URIRef, Union[URIRef, Path]], AlternativePath]
-    __invert__: Callable[[URIRef], InvPath]
-    __neg__: Callable[[URIRef], NegatedPath]
-    __truediv__: Callable[[URIRef, Union[URIRef, Path]], SequencePath]
+    # Resolve path types through the package after its circular imports complete.
+    __or__: Callable[[URIRef, URIRef | rdflib.paths.Path], rdflib.paths.AlternativePath]
+    __invert__: Callable[[URIRef], rdflib.paths.InvPath]
+    __neg__: Callable[[URIRef], rdflib.paths.NegatedPath]
+    __truediv__: Callable[
+        [URIRef, URIRef | rdflib.paths.Path], rdflib.paths.SequencePath
+    ]
 
-    def __new__(cls, value: str, base: Optional[str] = None):
+    def __new__(cls, value: str, base: str | None = None):
         if base is not None:
             ends_in_hash = value.endswith("#")
             # type error: Argument "allow_fragments" to "urljoin" has incompatible type "int"; expected "bool"
@@ -300,11 +297,11 @@ class URIRef(IdentifiedNode):
         try:
             rt = str.__new__(cls, value)
         except UnicodeDecodeError:
-            # type error: No overload variant of "__new__" of "str" matches argument types "Type[URIRef]", "str", "str"
+            # type error: No overload variant of "__new__" of "str" matches argument types "type[URIRef]", "str", "str"
             rt = str.__new__(cls, value, "utf-8")  # type: ignore[call-overload]
         return rt
 
-    def n3(self, namespace_manager: Optional[NamespaceManager] = None) -> str:
+    def n3(self, namespace_manager: NamespaceManager | None = None) -> str:
         """This will do a limited check for valid URIs,
         essentially just making sure that the string includes no illegal
         characters (`<, >, ", {, }, |, \\, `, ^`)
@@ -344,7 +341,7 @@ class URIRef(IdentifiedNode):
         """
         return urlparse(self).fragment
 
-    def __reduce__(self) -> Tuple[Type[URIRef], Tuple[str]]:
+    def __reduce__(self) -> tuple[type[URIRef], tuple[str]]:
         return (URIRef, (str(self),))
 
     def __repr__(self) -> str:
@@ -457,8 +454,8 @@ class BNode(IdentifiedNode):
 
     def __new__(
         cls,
-        value: Optional[str] = None,
-        _sn_gen: Optional[Union[Callable[[], str], Generator]] = None,
+        value: str | None = None,
+        _sn_gen: Callable[[], str] | Generator | None = None,
         _prefix: str = _unique_id(),
     ):
         """
@@ -469,7 +466,7 @@ class BNode(IdentifiedNode):
             # a different instance of this module at some other time.
             if _sn_gen is not None:
                 if callable(_sn_gen):
-                    sn_result: Union[str, Generator] = _sn_gen()
+                    sn_result: str | Generator = _sn_gen()
                 else:
                     sn_result = _sn_gen
                 if isinstance(sn_result, GeneratorType):
@@ -492,11 +489,11 @@ class BNode(IdentifiedNode):
         # type error: Incompatible return value type (got "Identifier", expected "BNode")
         return Identifier.__new__(cls, value)
 
-    def n3(self, namespace_manager: Optional[NamespaceManager] = None) -> str:
+    def n3(self, namespace_manager: NamespaceManager | None = None) -> str:
         # note - for two strings, concat with + is faster than f"{x}{y}"
         return "_:" + self
 
-    def __reduce__(self) -> Tuple[Type[BNode], Tuple[str]]:
+    def __reduce__(self) -> tuple[type[BNode], tuple[str]]:
         return (BNode, (str(self),))
 
     def __repr__(self) -> str:
@@ -507,7 +504,7 @@ class BNode(IdentifiedNode):
         return f"{clsName}({str.__repr__(self)})"
 
     def skolemize(
-        self, authority: Optional[str] = None, basepath: Optional[str] = None
+        self, authority: str | None = None, basepath: str | None = None
     ) -> URIRef:
         """Create a URIRef "skolem" representation of the BNode, in accordance
         with http://www.w3.org/TR/rdf11-concepts/#section-skolemization
@@ -632,18 +629,17 @@ class Literal(Identifier):
     """
 
     _value: Any
-    _language: Optional[str]
-    # NOTE: _datatype should maybe be of type URIRef, and not optional.
-    _datatype: Optional[URIRef]
-    _ill_typed: Optional[bool]
+    _language: str | None
+    _datatype: URIRef
+    _ill_typed: bool | None
     __slots__ = ("_language", "_datatype", "_value", "_ill_typed")
 
     def __new__(
         cls,
         lexical_or_value: Any,
-        lang: Optional[str] = None,
-        datatype: Optional[str] = None,
-        normalize: Optional[bool] = None,
+        lang: str | None = None,
+        datatype: str | None = None,
+        normalize: bool | None = None,
     ):
         """Create a new Literal instance."""
         if lang == "":
@@ -652,10 +648,13 @@ class Literal(Identifier):
         normalize = normalize if normalize is not None else rdflib.NORMALIZE_LITERALS
 
         if lang is not None and datatype is not None:
-            raise TypeError(
-                "A Literal can only have one of lang or datatype, "
-                "per http://www.w3.org/TR/rdf-concepts/#section-Graph-Literal"
-            )
+            if URIRef(datatype) != _RDF_LANGSTRING:
+                raise TypeError(
+                    "A Literal with a language tag has the datatype rdf:langString, "
+                    "per https://www.w3.org/TR/rdf11-concepts/#section-Graph-Literal"
+                )
+            # The datatype a language tag implies; set again below.
+            datatype = None
 
         if lang is not None and not _is_valid_langtag(lang):
             raise ValueError(f"'{str(lang)}' is not a valid language tag!")
@@ -664,17 +663,19 @@ class Literal(Identifier):
             datatype = URIRef(datatype)
 
         value = None
-        ill_typed: Optional[bool] = None
+        ill_typed: bool | None = None
         if isinstance(lexical_or_value, Literal):
             # create from another Literal instance
-
-            lang = lang or lexical_or_value.language
-            if datatype is not None:
-                # override datatype
-                value = _castLexicalToPython(lexical_or_value, datatype)
-            else:
+            if datatype is None and lang is None:
+                lang = lexical_or_value.language
                 datatype = lexical_or_value.datatype
                 value = lexical_or_value.value
+                ill_typed = lexical_or_value.ill_typed
+            else:
+                # A datatype or language tag given here replaces the
+                # literal's datatype and language tag, as a literal has only
+                # the datatype its tag implies.
+                value = _castLexicalToPython(lexical_or_value, datatype)
 
         elif isinstance(lexical_or_value, str) or isinstance(lexical_or_value, bytes):
             # passed a string
@@ -713,6 +714,16 @@ class Literal(Identifier):
 
         if datatype in (_XSD_TOKEN,):
             lexical_or_value = _strip_and_collapse_whitespace(lexical_or_value)
+
+        # Every RDF 1.1 literal has a datatype (RDF 1.1 Concepts, section 3.3):
+        # rdf:langString with a language tag, otherwise xsd:string unless
+        # given. A simple literal is an xsd:string literal, so "a" and
+        # "a"^^xsd:string are the same literal. Both datatypes are recognized
+        # and take any string (RDF 1.1 Semantics, section 7).
+        if lang is not None or datatype is None:
+            datatype = _XSD_STRING if lang is None else _RDF_LANGSTRING
+            if ill_typed is None:
+                ill_typed = False
 
         try:
             inst = str.__new__(cls, lexical_or_value)
@@ -753,14 +764,14 @@ class Literal(Identifier):
             return self
 
     @property
-    def ill_typed(self) -> Optional[bool]:
+    def ill_typed(self) -> bool | None:
         """
         For `recognized datatype IRIs
         <https://www.w3.org/TR/rdf11-concepts/#dfn-recognized-datatype-iris>`_,
         this value will be `True` if the literal is ill formed, otherwise it
         will be `False`. `Literal.value` (i.e. the `literal value <https://www.w3.org/TR/rdf11-concepts/#dfn-literal-value>`_) should always be defined if this property is `False`, but should not be considered reliable if this property is `True`.
 
-        If the literal's datatype is `None` or not in the set of `recognized datatype IRIs
+        If the literal's datatype is not in the set of `recognized datatype IRIs
         <https://www.w3.org/TR/rdf11-concepts/#dfn-recognized-datatype-iris>`_ this value will be `None`.
         """
         return self._ill_typed
@@ -770,28 +781,45 @@ class Literal(Identifier):
         return self._value
 
     @property
-    def language(self) -> Optional[str]:
+    def language(self) -> str | None:
         return self._language
 
     @property
-    def datatype(self) -> Optional[URIRef]:
+    def datatype(self) -> URIRef:
+        return self._datatype
+
+    @property
+    def _written_datatype(self) -> URIRef | None:
+        """The datatype a serialization writes, or `None` when it is implied.
+
+        A language tag implies `rdf:langString`, and a literal written without
+        a datatype is an `xsd:string` literal, so neither is written.
+        """
+        if self._language or self._datatype == _XSD_STRING:
+            return None
         return self._datatype
 
     def __reduce__(
         self,
-    ) -> Tuple[Type[Literal], Tuple[str, Union[str, None], Union[str, None]]]:
+    ) -> tuple[type[Literal], tuple[str, str | None, str | None]]:
+        # An implied datatype is left out, so a simple or language-tagged
+        # literal pickles as it did before every literal had a datatype, and
+        # stores that key terms by their pickle find it under the same key.
         return (
             Literal,
-            (str(self), self.language, self.datatype),
+            (str(self), self.language, self._written_datatype),
         )
 
-    def __getstate__(self) -> Tuple[None, Dict[str, Union[str, None]]]:
-        return (None, dict(language=self.language, datatype=self.datatype))
+    def __getstate__(self) -> tuple[None, dict[str, str | None]]:
+        return (None, dict(language=self.language, datatype=self._written_datatype))
 
-    def __setstate__(self, arg: Tuple[Any, Dict[str, Any]]) -> None:
+    def __setstate__(self, arg: tuple[Any, dict[str, Any]]) -> None:
         _, d = arg
         self._language = d["language"]
-        self._datatype = d["datatype"]
+        # The state leaves out an implied datatype, as RDFLib 7 did.
+        self._datatype = d["datatype"] or (
+            _RDF_LANGSTRING if self._language else _XSD_STRING
+        )
 
     def __add__(self, val: Any) -> Literal:
         """
@@ -829,15 +857,15 @@ class Literal(Identifier):
             self.datatype in (_XSD_DATETIME, _XSD_DATE)
             and val.datatype in _TIME_DELTA_TYPES
         ):
-            date1: Union[datetime, date] = self.toPython()
-            duration: Union[Duration, timedelta] = val.toPython()
+            date1: datetime | date = self.toPython()
+            duration: Duration | timedelta = val.toPython()
             difference = date1 + duration
             return Literal(difference, datatype=self.datatype)
 
         # if self is time based and value is duration
         elif self.datatype == _XSD_TIME and val.datatype in _TIME_DELTA_TYPES:
             selfv: time = self.toPython()
-            valv: Union[Duration, timedelta] = val.toPython()
+            valv: Duration | timedelta = val.toPython()
             sdt = datetime.combine(date(2000, 1, 1), selfv) + valv
             return Literal(sdt.time(), datatype=self.datatype)
 
@@ -878,9 +906,7 @@ class Literal(Identifier):
                 Decimal(
                     f"{round(Decimal(self.toPython()) + Decimal(val.toPython()), 15):f}".rstrip(
                         "0"
-                    ).rstrip(
-                        "."
-                    )
+                    ).rstrip(".")
                 ),
                 datatype=_XSD_DECIMAL,
             )
@@ -891,8 +917,9 @@ class Literal(Identifier):
             except TypeError:
                 s = str(self.value) + str(val)
 
-            # if the original datatype is string-like, use that
-            if self.datatype in _STRING_LITERAL_TYPES:
+            # if the original datatype is string-like, use that, and keep a
+            # language tag
+            if self.language or self.datatype in _STRING_LITERAL_TYPES:
                 new_datatype = self.datatype
             # if not, use string
             else:
@@ -949,28 +976,19 @@ class Literal(Identifier):
         if not isinstance(val, Literal):
             val = Literal(val)
 
-        if not getattr(self, "datatype"):
-            raise TypeError(
-                "Minuend Literal must have Numeric, Date, Datetime or Time datatype."
-            )
-        elif not getattr(val, "datatype"):
-            raise TypeError(
-                "Subtrahend Literal must have Numeric, Date, Datetime or Time datatype."
-            )
-
         if (
             self.datatype in (_XSD_DATETIME, _XSD_DATE)
             and val.datatype in _TIME_DELTA_TYPES
         ):
-            date1: Union[datetime, date] = self.toPython()
-            duration: Union[Duration, timedelta] = val.toPython()
+            date1: datetime | date = self.toPython()
+            duration: Duration | timedelta = val.toPython()
             difference = date1 - duration
             return Literal(difference, datatype=self.datatype)
 
         # if self is time based and value is duration
         elif self.datatype == _XSD_TIME and val.datatype in _TIME_DELTA_TYPES:
             selfv: time = self.toPython()
-            valv: Union[Duration, timedelta] = val.toPython()
+            valv: Duration | timedelta = val.toPython()
             sdt = datetime.combine(date(2000, 1, 1), selfv) - valv
             return Literal(sdt.time(), datatype=self.datatype)
 
@@ -1001,9 +1019,7 @@ class Literal(Identifier):
                 Decimal(
                     f"{round(Decimal(self.toPython()) - Decimal(val.toPython()), 15):f}".rstrip(
                         "0"
-                    ).rstrip(
-                        "."
-                    )
+                    ).rstrip(".")
                 ),
                 datatype=_XSD_DECIMAL,
             )
@@ -1035,6 +1051,11 @@ class Literal(Identifier):
             -Literal(10.5)
             # rdflib.term.Literal('-10.5', datatype=rdflib.term.URIRef('http://www.w3.org/2001/XMLSchema#double'))
 
+            # Negating a decimal Literal
+            from decimal import Decimal
+            -Literal(Decimal("2.5"))
+            # rdflib.term.Literal('-2.5', datatype=rdflib.term.URIRef('http://www.w3.org/2001/XMLSchema#decimal'))
+
             # Using a string with a datatype
             from rdflib.namespace import XSD
             -Literal("1", datatype=XSD.integer)
@@ -1046,7 +1067,11 @@ class Literal(Identifier):
             ```
         """
 
-        if isinstance(self.value, (int, long_type, float)):
+        if isinstance(self.value, Decimal):
+            # unlike Decimal.__neg__, copy_negate() is exact: it ignores the
+            # decimal context's precision and never signals
+            return Literal(self.value.copy_negate())
+        elif isinstance(self.value, (int, long_type, float)):
             return Literal(self.value.__neg__())
         else:
             raise TypeError(f"Not a number; {self!r}")
@@ -1074,7 +1099,10 @@ class Literal(Identifier):
             # TypeError: Not a number; rdflib.term.Literal('1')
             ```
         """
-        if isinstance(self.value, (int, long_type, float)):
+        if isinstance(self.value, Decimal):
+            # Decimal.__pos__ would round to the decimal context's precision
+            return Literal(self.value)
+        elif isinstance(self.value, (int, long_type, float)):
             return Literal(self.value.__pos__())
         else:
             raise TypeError(f"Not a number; {self!r}")
@@ -1098,7 +1126,11 @@ class Literal(Identifier):
             # TypeError: Not a number; rdflib.term.Literal('1')
             ```
         """
-        if isinstance(self.value, (int, long_type, float)):
+        if isinstance(self.value, Decimal):
+            # unlike Decimal.__abs__, copy_abs() is exact: it ignores the
+            # decimal context's precision and never signals
+            return Literal(self.value.copy_abs())
+        elif isinstance(self.value, (int, long_type, float)):
             return Literal(self.value.__abs__())
         else:
             raise TypeError(f"Not a number; {self!r}")
@@ -1138,8 +1170,9 @@ class Literal(Identifier):
         In summary:
         1. Literals with compatible data-types are ordered in value space
         2. Incompatible datatypes are ordered by their datatype URIs
-        3. Literals with language tags are ordered by their language tags
-        4. Plain literals come before xsd:string literals
+        3. Literals with language tags come after the xsd:string literals and
+           are ordered by their language tags
+        4. A literal without a datatype is the xsd:string literal it abbreviates
         5. In the node order: None < BNode < URIRef < Literal
 
         Example:
@@ -1191,10 +1224,10 @@ class Literal(Identifier):
             ):
                 return self.value > other.value
 
-            # plain-literals and xsd:string literals
-            # are "the same"
-            dtself = rdflib.util._coalesce(self.datatype, default=_XSD_STRING)
-            dtother = rdflib.util._coalesce(other.datatype, default=_XSD_STRING)
+            # Language-tagged literals are ordered with the xsd:string
+            # literals, after those without a language tag.
+            dtself = _XSD_STRING if self.language else self.datatype
+            dtother = _XSD_STRING if other.language else other.datatype
 
             if dtself != dtother:
                 if rdflib.DAWG_LITERAL_COLLATION:
@@ -1223,16 +1256,6 @@ class Literal(Identifier):
             if str(self) != str(other):
                 return str(self) > str(other)
 
-            # same language, same lexical form, check real dt
-            # plain-literals come before xsd:string!
-            if self.datatype != other.datatype:
-                if self.datatype is None:
-                    return False
-                elif other.datatype is None:
-                    return True
-                else:
-                    return self.datatype > other.datatype
-
             return False  # they are the same
 
         elif isinstance(other, Node):
@@ -1245,7 +1268,10 @@ class Literal(Identifier):
             return False  # Nothing is less than None
         if isinstance(other, Literal):
             try:
-                return not self.__gt__(other) and not self.eq(other)
+                gt = self.__gt__(other)
+                if gt is NotImplemented:
+                    return False
+                return not gt and not self.eq(other)
             except TypeError:
                 return NotImplemented
         if isinstance(other, Node):
@@ -1264,7 +1290,7 @@ class Literal(Identifier):
             ```
         """
         r = self.__lt__(other)
-        if r:
+        if r is NotImplemented or r:
             return True
         try:
             return self.eq(other)
@@ -1273,7 +1299,7 @@ class Literal(Identifier):
 
     def __ge__(self, other: Any) -> bool:
         r = self.__gt__(other)
-        if r:
+        if r is NotImplemented or r:
             return True
         try:
             return self.eq(other)
@@ -1283,26 +1309,14 @@ class Literal(Identifier):
     def _comparable_to(self, other: Any) -> bool:
         """Helper method to decide which things are meaningful to rich-compare with this literal."""
         if isinstance(other, Literal):
-            if self.datatype is not None and other.datatype is not None:
-                # two datatyped literals
-                if (
-                    self.datatype not in XSDToPython
-                    or other.datatype not in XSDToPython
-                ):
-                    # non XSD DTs must match
-                    if self.datatype != other.datatype:
-                        return False
-
-            else:
-                # xsd:string may be compared with plain literals
-                if not (self.datatype == _XSD_STRING and not other.datatype) or (
-                    other.datatype == _XSD_STRING and not self.datatype
-                ):
+            if self.datatype not in XSDToPython or other.datatype not in XSDToPython:
+                # non XSD DTs, such as rdf:langString, must match
+                if self.datatype != other.datatype:
                     return False
 
-                # if given lang-tag has to be case insensitive equal
-                if (self.language or "").lower() != (other.language or "").lower():
-                    return False
+            # if given lang-tag has to be case insensitive equal
+            if (self.language or "").lower() != (other.language or "").lower():
+                return False
 
         return True
 
@@ -1310,7 +1324,7 @@ class Literal(Identifier):
     #  Superclass: def __hash__(self: str) -> int
     #  Subclass: def __hash__(self) -> int
     #  NOTE for type ignore: This can possibly be fixed by changing how __hash__ is implemented in Identifier
-    def __hash__(self) -> int:  # type: ignore[override]
+    def __hash__(self) -> int:
         """Hash function for Literals to enable their use as dictionary keys.
 
         Example:
@@ -1447,11 +1461,11 @@ class Literal(Identifier):
             if (self.language or "").lower() != (other.language or "").lower():
                 return False
 
-            dtself = rdflib.util._coalesce(self.datatype, default=_XSD_STRING)
-            dtother = rdflib.util._coalesce(other.datatype, default=_XSD_STRING)
+            dtself = self.datatype
+            dtother = other.datatype
 
-            if dtself == _XSD_STRING and dtother == _XSD_STRING:
-                # string/plain literals, compare on lexical form
+            if dtself == dtother and dtself in (_XSD_STRING, _RDF_LANGSTRING):
+                # strings, compare on lexical form (the languages already match)
                 return str.__eq__(self, other)
 
             # XML can be compared to HTML, only if html5rdf is enabled
@@ -1496,13 +1510,13 @@ class Literal(Identifier):
             return False  # no non-Literal nodes are equal to a literal
 
         elif isinstance(other, str):
-            # only plain-literals can be directly compared to strings
+            # only xsd:string literals can be directly compared to strings
 
             # TODO: Is "blah"@en eq "blah" ?
             if self.language is not None:
                 return False
 
-            if self.datatype == _XSD_STRING or self.datatype is None:
+            if self.datatype == _XSD_STRING:
                 return str(self) == other
 
         elif isinstance(other, (int, long_type, float)):
@@ -1528,7 +1542,7 @@ class Literal(Identifier):
     def neq(self, other: Any) -> bool:
         return not self.eq(other)
 
-    def n3(self, namespace_manager: Optional[NamespaceManager] = None) -> str:
+    def n3(self, namespace_manager: NamespaceManager | None = None) -> str:
         r'''Returns a representation in the N3 format.
 
         ```python
@@ -1603,7 +1617,7 @@ class Literal(Identifier):
     def _literal_n3(
         self,
         use_plain: bool = False,
-        qname_callback: Optional[Callable[[URIRef], Optional[str]]] = None,
+        qname_callback: Callable[[URIRef], str | None] | None = None,
     ) -> str:
         """Internal method for N3 serialization with more options.
 
@@ -1629,8 +1643,10 @@ class Literal(Identifier):
             >>> Literal(1.0, datatype=XSD.float)._literal_n3(use_plain=True)
             '"1.0"^^<http://www.w3.org/2001/XMLSchema#float>'
 
+            An `xsd:string` literal is written as a simple literal:
+
             >>> Literal("foo", datatype=XSD.string)._literal_n3(use_plain=True)
-            '"foo"^^<http://www.w3.org/2001/XMLSchema#string>'
+            '"foo"'
 
             >>> Literal(True)._literal_n3(use_plain=True)
             'true'
@@ -1691,7 +1707,10 @@ class Literal(Identifier):
 
         encoded: str = self._quote_encode()
 
-        datatype = self.datatype
+        # An implied datatype is not written, and not looked up either, as
+        # qname_callback may bind a prefix for it.
+        datatype = self._written_datatype
+        language = self.language
         quoted_dt = None
         if datatype is not None:
             if qname_callback:
@@ -1701,20 +1720,21 @@ class Literal(Identifier):
             if datatype in _NUMERIC_INF_NAN_LITERAL_TYPES:
                 try:
                     v = float(self)
-                    if math.isinf(v):
-                        # py string reps: float: 'inf', Decimal: 'Infinity"
-                        # both need to become "INF" in xsd datatypes
-                        encoded = encoded.replace("inf", "INF").replace(
-                            "Infinity", "INF"
-                        )
-                    if math.isnan(v):
-                        encoded = encoded.replace("nan", "NaN")
+                    # A special value spelled as Python does, such as "inf",
+                    # "Infinity" (also a Decimal's lexical form) or "nan", is
+                    # written in its XSD form. A numeral that overflows to
+                    # infinity is kept as it is.
+                    if (
+                        (math.isinf(v) or math.isnan(v))
+                        and not _XSD_DOUBLE_LEXICAL.fullmatch(self)
+                        and not any(c.isdigit() for c in self)
+                    ):
+                        encoded = f'"{_float_lexical(v)}"'
                 except ValueError:
                     # if we can't cast to float something is wrong, but we can
                     # still serialize. Warn user about it
                     warnings.warn(f"Serializing weird numerical {self!r}")
 
-        language = self.language
         if language:
             return f"{encoded}@{language}"
         elif datatype:
@@ -1743,17 +1763,21 @@ class Literal(Identifier):
             # TODO: Replace usage of %s here with fstrings
             # when we have ability to escape \r and \n inside
             # f-string inline function calls
-            return '"""%s"""' % encoded.replace("\r", "\\r")
+            return '"""%s"""' % _escape_surrogates(encoded.replace("\r", "\\r"))
         else:
-            return '"%s"' % self.replace("\n", "\\n").replace("\\", "\\\\").replace(
-                '"', '\\"'
-            ).replace("\r", "\\r")
+            return '"%s"' % _escape_surrogates(
+                self.replace("\n", "\\n")
+                .replace("\\", "\\\\")
+                .replace('"', '\\"')
+                .replace("\r", "\\r")
+            )
 
     def __repr__(self) -> str:
         args = [str.__repr__(self)]
         if self.language is not None:
+            # The datatype is rdf:langString, which the language tag implies.
             args.append("lang=" + repr(self.language))
-        if self.datatype is not None:
+        elif self.datatype != _XSD_STRING:
             args.append("datatype=" + repr(self.datatype))
         if self.__class__ == Literal:
             clsName = "rdflib.term.Literal"  # noqa: N806
@@ -1769,6 +1793,16 @@ class Literal(Identifier):
         if self.value is not None:
             return self.value
         return self
+
+
+_surrogate_regex = compile("[\ud800-\udfff]")
+
+
+def _escape_surrogates(value: str) -> str:
+    """Escape surrogate code points as \\uXXXX, since they cannot be encoded as UTF-8."""
+    if value.isascii():
+        return value
+    return _surrogate_regex.sub(lambda match: f"\\u{ord(match[0]):04X}", value)
 
 
 def _parseXML(xmlstring: str) -> xml.dom.minidom.Document:  # noqa: N802
@@ -1821,11 +1855,11 @@ def _write_html(value: xml.dom.minidom.DocumentFragment) -> bytes:
 
 
 def _writeXML(  # noqa: N802
-    xmlnode: Union[xml.dom.minidom.Document, xml.dom.minidom.DocumentFragment]
+    xmlnode: xml.dom.minidom.Document | xml.dom.minidom.DocumentFragment,
 ) -> bytes:
     if isinstance(xmlnode, xml.dom.minidom.DocumentFragment):
         d = xml.dom.minidom.Document()
-        d.childNodes += xmlnode.childNodes
+        d.childNodes += xmlnode.childNodes  # type: ignore[arg-type]
         xmlnode = d
     s = xmlnode.toxml("utf-8")
     # for clean round-tripping, remove headers -- I have great and
@@ -1840,14 +1874,44 @@ def _writeXML(  # noqa: N802
     return s
 
 
-def _unhexlify(value: Union[str, bytes, Literal]) -> bytes:
+# The lexical space of xsd:double and xsd:float (XML Schema 1.1 Part 2,
+# sections 3.3.4.2 and 3.3.5.2). _literal_n3 also uses it for xsd:decimal,
+# whose lexical space has no special values, to keep valid forms as they are.
+_XSD_DOUBLE_LEXICAL = compile(
+    r"(\+|-)?([0-9]+(\.[0-9]*)?|\.[0-9]+)([Ee](\+|-)?[0-9]+)?|(\+|-)?INF|NaN"
+)
+
+
+def _float_lexical(value: float) -> str:
+    """The lexical form of a float as an `xsd:double` or `xsd:float`.
+
+    The special values are written in their canonical forms, `INF`, `-INF` and
+    `NaN` (XML Schema 1.1 Part 2, appendix E.1, `specialRepCanonicalMap`).
+    Python's `inf` and `nan` are not in the lexical space of these types
+    (sections 3.3.4.2 and 3.3.5.2). Other values keep the form that `str()`
+    gives them.
+
+    Args:
+        value: The float.
+
+    Returns:
+        The lexical form.
+    """
+    if math.isnan(value):
+        return "NaN"
+    if math.isinf(value):
+        return "INF" if value > 0 else "-INF"
+    return str(value)
+
+
+def _unhexlify(value: str | bytes | Literal) -> bytes:
     # In Python 3.2, unhexlify does not support str (only bytes)
     if isinstance(value, str):
         value = value.encode()
     return unhexlify(value)
 
 
-def _parseBoolean(value: Union[str, bytes]) -> bool:  # noqa: N802
+def _parseBoolean(value: str | bytes) -> bool:  # noqa: N802
     """
     Boolean is a datatype with value space {true,false},
     lexical space {"true", "false","1","0"} and
@@ -1866,7 +1930,7 @@ def _parseBoolean(value: Union[str, bytes]) -> bool:  # noqa: N802
     return False
 
 
-def _well_formed_by_value(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_by_value(lexical: str | bytes, value: Any) -> bool:
     """
     This function is used as the fallback for detecting ill-typed/ill-formed
     literals and operates on the asumption that if a value (i.e.
@@ -1878,14 +1942,14 @@ def _well_formed_by_value(lexical: Union[str, bytes], value: Any) -> bool:
     return value is not None
 
 
-def _well_formed_unsignedlong(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_unsignedlong(lexical: str | bytes, value: Any) -> bool:
     """
     xsd:unsignedInteger and xsd:unsignedLong must not be negative
     """
     return len(lexical) > 0 and isinstance(value, long_type) and value >= 0
 
 
-def _well_formed_boolean(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_boolean(lexical: str | bytes, value: Any) -> bool:
     """
     Boolean is a datatype with value space {true,false},
     lexical space {"true", "false","1","0"} and
@@ -1894,7 +1958,7 @@ def _well_formed_boolean(lexical: Union[str, bytes], value: Any) -> bool:
     return lexical in ("true", b"true", "false", b"false", "1", b"1", "0", b"0")
 
 
-def _well_formed_int(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_int(lexical: str | bytes, value: Any) -> bool:
     """
     The value space of xs:int is the set of common single size integers (32 bits),
     i.e., the integers between -2147483648 and 2147483647,
@@ -1907,14 +1971,14 @@ def _well_formed_int(lexical: Union[str, bytes], value: Any) -> bool:
     )
 
 
-def _well_formed_unsignedint(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_unsignedint(lexical: str | bytes, value: Any) -> bool:
     """
     xsd:unsignedInt has a 32bit value of between 0 and 4294967295
     """
     return len(lexical) > 0 and isinstance(value, int) and (0 <= value <= 4294967295)
 
 
-def _well_formed_short(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_short(lexical: str | bytes, value: Any) -> bool:
     """
     The value space of xs:short is the set of common short integers (16 bits),
     i.e., the integers between -32768 and 32767,
@@ -1923,14 +1987,14 @@ def _well_formed_short(lexical: Union[str, bytes], value: Any) -> bool:
     return len(lexical) > 0 and isinstance(value, int) and (-32768 <= value <= 32767)
 
 
-def _well_formed_unsignedshort(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_unsignedshort(lexical: str | bytes, value: Any) -> bool:
     """
     xsd:unsignedShort has a 16bit value of between 0 and 65535
     """
     return len(lexical) > 0 and isinstance(value, int) and (0 <= value <= 65535)
 
 
-def _well_formed_byte(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_byte(lexical: str | bytes, value: Any) -> bool:
     """
     The value space of xs:byte is the set of common single byte integers (8 bits),
     i.e., the integers between -128 and 127,
@@ -1939,26 +2003,26 @@ def _well_formed_byte(lexical: Union[str, bytes], value: Any) -> bool:
     return len(lexical) > 0 and isinstance(value, int) and (-128 <= value <= 127)
 
 
-def _well_formed_unsignedbyte(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_unsignedbyte(lexical: str | bytes, value: Any) -> bool:
     """
     xsd:unsignedByte has a 8bit value of between 0 and 255
     """
     return len(lexical) > 0 and isinstance(value, int) and (0 <= value <= 255)
 
 
-def _well_formed_non_negative_integer(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_non_negative_integer(lexical: str | bytes, value: Any) -> bool:
     return isinstance(value, int) and value >= 0
 
 
-def _well_formed_positive_integer(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_positive_integer(lexical: str | bytes, value: Any) -> bool:
     return isinstance(value, int) and value > 0
 
 
-def _well_formed_non_positive_integer(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_non_positive_integer(lexical: str | bytes, value: Any) -> bool:
     return isinstance(value, int) and value <= 0
 
 
-def _well_formed_negative_integer(lexical: Union[str, bytes], value: Any) -> bool:
+def _well_formed_negative_integer(lexical: str | bytes, value: Any) -> bool:
     return isinstance(value, int) and value < 0
 
 
@@ -1968,6 +2032,7 @@ _RDF_PFX = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 
 _RDF_XMLLITERAL = URIRef(_RDF_PFX + "XMLLiteral")
 _RDF_HTMLLITERAL = URIRef(_RDF_PFX + "HTML")
+_RDF_LANGSTRING = URIRef(_RDF_PFX + "langString")
 
 _XSD_STRING = URIRef(_XSD_PFX + "string")
 _XSD_NORMALISED_STRING = URIRef(_XSD_PFX + "normalizedString")
@@ -1993,7 +2058,7 @@ _XSD_GYEAR = URIRef(_XSD_PFX + "gYear")
 _XSD_GYEARMONTH = URIRef(_XSD_PFX + "gYearMonth")
 # TODO: gMonthDay, gDay, gMonth
 
-_NUMERIC_LITERAL_TYPES: Tuple[URIRef, ...] = (
+_NUMERIC_LITERAL_TYPES: tuple[URIRef, ...] = (
     _XSD_INTEGER,
     _XSD_DECIMAL,
     _XSD_DOUBLE,
@@ -2013,7 +2078,7 @@ _NUMERIC_LITERAL_TYPES: Tuple[URIRef, ...] = (
 )
 
 # these have "native" syntax in N3/SPARQL
-_PLAIN_LITERAL_TYPES: Tuple[URIRef, ...] = (
+_PLAIN_LITERAL_TYPES: tuple[URIRef, ...] = (
     _XSD_INTEGER,
     _XSD_BOOLEAN,
     _XSD_DOUBLE,
@@ -2022,14 +2087,14 @@ _PLAIN_LITERAL_TYPES: Tuple[URIRef, ...] = (
 )
 
 # these have special INF and NaN XSD representations
-_NUMERIC_INF_NAN_LITERAL_TYPES: Tuple[URIRef, ...] = (
+_NUMERIC_INF_NAN_LITERAL_TYPES: tuple[URIRef, ...] = (
     URIRef(_XSD_PFX + "float"),
     _XSD_DOUBLE,
     _XSD_DECIMAL,
 )
 
 # these need dedicated operators
-_DATE_AND_TIME_TYPES: Tuple[URIRef, ...] = (
+_DATE_AND_TIME_TYPES: tuple[URIRef, ...] = (
     _XSD_DATETIME,
     _XSD_DATE,
     _XSD_TIME,
@@ -2038,17 +2103,17 @@ _DATE_AND_TIME_TYPES: Tuple[URIRef, ...] = (
 # These are recognized datatype IRIs
 # (https://www.w3.org/TR/rdf11-concepts/#dfn-recognized-datatype-iris) that
 # represents durations.
-_TIME_DELTA_TYPES: Tuple[URIRef, ...] = (
+_TIME_DELTA_TYPES: tuple[URIRef, ...] = (
     _XSD_DURATION,
     _XSD_DAYTIMEDURATION,
 )
 
-_ALL_DATE_AND_TIME_TYPES: Tuple[URIRef, ...] = _DATE_AND_TIME_TYPES + _TIME_DELTA_TYPES
+_ALL_DATE_AND_TIME_TYPES: tuple[URIRef, ...] = _DATE_AND_TIME_TYPES + _TIME_DELTA_TYPES
 
 # the following types need special treatment for reasonable sorting because
 # certain instances can't be compared to each other. We treat this by
 # partitioning and then sorting within those partitions.
-_TOTAL_ORDER_CASTERS: Dict[Type[Any], Callable[[Any], Any]] = {
+_TOTAL_ORDER_CASTERS: dict[type[Any], Callable[[Any], Any]] = {
     datetime: lambda value: (
         # naive vs. aware
         value.tzinfo is not None and value.tzinfo.utcoffset(value) is not None,
@@ -2063,7 +2128,7 @@ _TOTAL_ORDER_CASTERS: Dict[Type[Any], Callable[[Any], Any]] = {
 }
 
 
-_STRING_LITERAL_TYPES: Tuple[URIRef, ...] = (
+_STRING_LITERAL_TYPES: tuple[URIRef, ...] = (
     _XSD_STRING,
     _RDF_XMLLITERAL,
     _RDF_HTMLLITERAL,
@@ -2077,9 +2142,9 @@ _StrT = TypeVar("_StrT", bound=str)
 def _py2literal(
     obj: Any,
     pType: Any,  # noqa: N803
-    castFunc: Optional[Callable[[Any], Any]],  # noqa: N803
-    dType: Optional[_StrT],  # noqa: N803
-) -> Tuple[Any, Optional[_StrT]]:
+    castFunc: Callable[[Any], Any] | None,  # noqa: N803
+    dType: _StrT | None,  # noqa: N803
+) -> tuple[Any, _StrT | None]:
     if castFunc is not None:
         return castFunc(obj), dType
     elif dType is not None:
@@ -2089,14 +2154,14 @@ def _py2literal(
 
 
 def _castPythonToLiteral(  # noqa: N802
-    obj: Any, datatype: Optional[str]
-) -> Tuple[Any, Optional[str]]:
+    obj: Any, datatype: str | None
+) -> tuple[Any, str | None]:
     """
     Casts a tuple of a python type and a special datatype URI to a tuple of the lexical value and a
     datatype URI (or None)
     """
-    castFunc: Optional[Callable[[Any], Union[str, bytes]]]  # noqa: N806
-    dType: Optional[str]  # noqa: N806
+    castFunc: Callable[[Any], str | bytes] | None  # noqa: N806
+    dType: str | None  # noqa: N806
     for (pType, dType), castFunc in _SpecificPythonToXSDRules:  # noqa: N806
         if isinstance(obj, pType) and dType == datatype:
             return _py2literal(obj, pType, castFunc, dType)
@@ -2118,11 +2183,11 @@ def _castPythonToLiteral(  # noqa: N802
 # python longs have no limit
 # both map to the abstract integer type,
 # rather than some concrete bit-limited datatype
-_GenericPythonToXSDRules: List[
-    Tuple[Type[Any], Tuple[Optional[Callable[[Any], Union[str, bytes]]], Optional[str]]]
+_GenericPythonToXSDRules: list[
+    tuple[type[Any], tuple[Callable[[Any], str | bytes] | None, str | None]]
 ] = [
     (str, (None, None)),
-    (float, (None, _XSD_DOUBLE)),
+    (float, (_float_lexical, _XSD_DOUBLE)),
     (bool, (lambda i: str(i).lower(), _XSD_BOOLEAN)),
     (int, (None, _XSD_INTEGER)),
     (long_type, (None, _XSD_INTEGER)),
@@ -2150,8 +2215,8 @@ if html5rdf is not None:
 
 _OriginalGenericPythonToXSDRules = list(_GenericPythonToXSDRules)
 
-_SpecificPythonToXSDRules: List[
-    Tuple[Tuple[Type[Any], str], Optional[Callable[[Any], Union[str, bytes]]]]
+_SpecificPythonToXSDRules: list[
+    tuple[tuple[type[Any], str], Callable[[Any], str | bytes] | None]
 ] = [
     ((date, _XSD_GYEAR), lambda val: val.strftime("%Y").zfill(4)),
     ((date, _XSD_GYEARMONTH), lambda val: val.strftime("%Y-%m").zfill(7)),
@@ -2163,7 +2228,7 @@ _SpecificPythonToXSDRules: List[
 
 _OriginalSpecificPythonToXSDRules = list(_SpecificPythonToXSDRules)
 
-XSDToPython: Dict[Optional[str], Optional[Callable[[str], Any]]] = {
+XSDToPython: dict[str | None, Callable[[str], Any] | None] = {
     None: None,  # plain literals map directly to value space
     URIRef(_XSD_PFX + "time"): parse_time,
     URIRef(_XSD_PFX + "date"): parse_xsd_date,
@@ -2202,11 +2267,11 @@ if html5rdf is not None:
     # It is probably best to keep this close to the definition of
     # _GenericPythonToXSDRules so nobody misses it.
     XSDToPython[_RDF_HTMLLITERAL] = _parse_html
-    _XML_COMPARABLE: Tuple[URIRef, ...] = (_RDF_XMLLITERAL, _RDF_HTMLLITERAL)
+    _XML_COMPARABLE: tuple[URIRef, ...] = (_RDF_XMLLITERAL, _RDF_HTMLLITERAL)
 else:
     _XML_COMPARABLE = (_RDF_XMLLITERAL,)
 
-_check_well_formed_types: Dict[URIRef, Callable[[Union[str, bytes], Any], bool]] = {
+_check_well_formed_types: dict[URIRef, Callable[[str | bytes, Any], bool]] = {
     URIRef(_XSD_PFX + "boolean"): _well_formed_boolean,
     URIRef(_XSD_PFX + "nonPositiveInteger"): _well_formed_non_positive_integer,
     URIRef(_XSD_PFX + "nonNegativeInteger"): _well_formed_non_negative_integer,
@@ -2221,7 +2286,7 @@ _check_well_formed_types: Dict[URIRef, Callable[[Union[str, bytes], Any], bool]]
     URIRef(_XSD_PFX + "unsignedByte"): _well_formed_unsignedbyte,
 }
 
-_toPythonMapping: Dict[Optional[str], Optional[Callable[[str], Any]]] = {}  # noqa: N816
+_toPythonMapping: dict[str | None, Callable[[str], Any] | None] = {}  # noqa: N816
 
 _toPythonMapping.update(XSDToPython)
 
@@ -2239,7 +2304,7 @@ def _reset_bindings() -> None:
 
 
 def _castLexicalToPython(  # noqa: N802
-    lexical: Union[str, bytes], datatype: Optional[URIRef]
+    lexical: str | bytes, datatype: URIRef | None
 ) -> Any:
     """Map a lexical form to the value-space for the given datatype.
 
@@ -2301,9 +2366,9 @@ def _strip_and_collapse_whitespace(lexical_or_value: _AnyT) -> _AnyT:
 
 def bind(
     datatype: str,
-    pythontype: Type[Any],
-    constructor: Optional[Callable[[str], Any]] = None,
-    lexicalizer: Optional[Callable[[Any], Union[str, bytes]]] = None,
+    pythontype: type[Any],
+    constructor: Callable[[str], Any] | None = None,
+    lexicalizer: Callable[[Any], str | bytes] | None = None,
     datatype_specific: bool = False,
 ) -> None:
     """
@@ -2360,10 +2425,10 @@ class Variable(Identifier):
     def toPython(self) -> str:  # noqa: N802
         return "?" + self
 
-    def n3(self, namespace_manager: Optional[NamespaceManager] = None) -> str:
+    def n3(self, namespace_manager: NamespaceManager | None = None) -> str:
         return "?" + self
 
-    def __reduce__(self) -> Tuple[Type[Variable], Tuple[str]]:
+    def __reduce__(self) -> tuple[type[Variable], tuple[str]]:
         return (Variable, (str(self),))
 
 
@@ -2371,37 +2436,37 @@ class Variable(Identifier):
 # See http://www.w3.org/TR/sparql11-query/#modOrderBy
 # we leave "space" for more subclasses of Node elsewhere
 # default-dict to grazefully fail for new subclasses
-_ORDERING: Dict[Type[Node], int] = defaultdict(int)
+_ORDERING: dict[type[Node], int] = defaultdict(int)
 _ORDERING.update({BNode: 10, Variable: 20, URIRef: 30, Literal: 40})
 
 
 def _isEqualXMLNode(  # noqa: N802
-    node: Union[
-        None,
-        xml.dom.minidom.Attr,
-        xml.dom.minidom.Comment,
-        xml.dom.minidom.Document,
-        xml.dom.minidom.DocumentFragment,
-        xml.dom.minidom.DocumentType,
-        xml.dom.minidom.Element,
-        xml.dom.minidom.Entity,
-        xml.dom.minidom.Notation,
-        xml.dom.minidom.ProcessingInstruction,
-        xml.dom.minidom.Text,
-    ],
-    other: Union[
-        None,
-        xml.dom.minidom.Attr,
-        xml.dom.minidom.Comment,
-        xml.dom.minidom.Document,
-        xml.dom.minidom.DocumentFragment,
-        xml.dom.minidom.DocumentType,
-        xml.dom.minidom.Element,
-        xml.dom.minidom.Entity,
-        xml.dom.minidom.Notation,
-        xml.dom.minidom.ProcessingInstruction,
-        xml.dom.minidom.Text,
-    ],
+    node: (
+        None
+        | xml.dom.minidom.Attr
+        | xml.dom.minidom.Comment
+        | xml.dom.minidom.Document
+        | xml.dom.minidom.DocumentFragment
+        | xml.dom.minidom.DocumentType
+        | xml.dom.minidom.Element
+        | xml.dom.minidom.Entity
+        | xml.dom.minidom.Notation
+        | xml.dom.minidom.ProcessingInstruction
+        | xml.dom.minidom.Text
+    ),
+    other: (
+        None
+        | xml.dom.minidom.Attr
+        | xml.dom.minidom.Comment
+        | xml.dom.minidom.Document
+        | xml.dom.minidom.DocumentFragment
+        | xml.dom.minidom.DocumentType
+        | xml.dom.minidom.Element
+        | xml.dom.minidom.Entity
+        | xml.dom.minidom.Notation
+        | xml.dom.minidom.ProcessingInstruction
+        | xml.dom.minidom.Text
+    ),
 ) -> bool:
     # importing xml.dom.minidom.Node as XMLNode to avoid confusion with
     # rdflib.term.Node
