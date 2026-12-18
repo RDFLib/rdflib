@@ -307,6 +307,8 @@ class QueryContext:
         r.prologue = self.prologue
         r.graph = self.graph
         r.bnodes = self.bnodes
+        # SPARQL 1.1 §17.4.5.1 requires the same NOW() across all solutions.
+        r._now = self.now
         return r
 
     @property

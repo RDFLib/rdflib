@@ -1,4 +1,6 @@
 import io
+from datetime import UTC, datetime
+from unittest.mock import patch
 
 import rdflib
 from rdflib import Graph
@@ -260,3 +262,20 @@ def test_datetime_datetime_subs():
 
     eq_(list(result1)[0][0], expected1)
     eq_(list(result1)[1][0], expected2)
+
+
+def test_now_is_shared_only_within_one_query() -> None:
+    """SPARQL 1.1 §17.4.5.1 requires one NOW() value per execution."""
+    graph = Graph()
+    query = "SELECT DISTINCT (NOW() AS ?t) WHERE { VALUES ?n { 1 2 3 } }"
+
+    # Advance on every clock read so the test is independent of clock resolution.
+    with patch("rdflib.plugins.sparql.sparql.datetime") as clock:
+        clock.datetime.now.side_effect = (
+            datetime(2026, 1, 1, 0, 0, second, tzinfo=UTC) for second in range(6)
+        )
+        first = graph.query(query).bindings
+        second = graph.query(query).bindings
+
+    assert len(first) == len(second) == 1
+    assert first[0][rdflib.Variable("t")] != second[0][rdflib.Variable("t")]
