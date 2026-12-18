@@ -358,6 +358,30 @@ def test_dataset_graph_management_missing_source(
     assert set(dataset.quads()) == {quad for quad in before if quad[3] != target}
 
 
+@pytest.mark.parametrize("operation", ["COPY", "MOVE"])
+@pytest.mark.parametrize("populated", [False, True])
+def test_empty_target_survives_store_clear(
+    monkeypatch: pytest.MonkeyPatch, operation: str, populated: bool
+) -> None:
+    # BerkeleyDB unregisters a context on wildcard removal.
+    def remove(graph: Graph, triple: tuple) -> Graph:
+        assert triple == (None, None, None)
+        graph.store.remove_graph(graph)
+        return graph
+
+    monkeypatch.setattr(Graph, "remove", remove)
+    dataset = Dataset()
+    dataset.graph(_DS_G)
+    dataset.add((_DS_S, _DS_P, _DS_D))
+    if populated:
+        dataset.graph(_DS_H).add((_DS_S, _DS_P, _DS_O))
+
+    dataset.update(f"{operation} <urn:g> TO <urn:h>; COPY <urn:h> TO DEFAULT")
+
+    assert dataset.get_graph(_DS_H) is not None
+    assert not dataset.default_graph
+
+
 @pytest.mark.parametrize("union", [True, False], ids=["union", "no-union"])
 @pytest.mark.parametrize("operation", ["COPY", "ADD", "MOVE"])
 @pytest.mark.parametrize("source", ["DEFAULT", "<urn:g>"])

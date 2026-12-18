@@ -5,6 +5,7 @@ Code for carrying out Update Operations
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from itertools import chain
 from typing import TYPE_CHECKING, Any
 
 from rdflib.graph import Dataset, Graph
@@ -56,14 +57,33 @@ def _removeGraph(ctx: QueryContext, g: Graph) -> None:
         ctx.dataset.store.remove_graph(g)
 
 
-def _prepareTarget(ctx: QueryContext, src: Graph, dst: Graph) -> bool:
-    # Adding triples registers the target. Only an empty source needs a
-    # graph lookup to distinguish it from a missing source before clearing dst.
-    if isinstance(ctx.dataset, Dataset) and not src:
-        if ctx.dataset.get_graph(src.identifier) is None:
-            return False
-        if ctx.dataset.get_graph(dst.identifier) is None:
-            ctx.dataset.store.add_graph(dst)
+def _transfer(ctx: QueryContext, src: Graph, dst: Graph, *, clear: bool) -> bool:
+    """Copy triples, returning False for a missing or identical source."""
+    if src.identifier == dst.identifier:
+        return False
+
+    if not isinstance(ctx.dataset, Dataset):
+        # A ConjunctiveGraph source can include the destination itself.
+        if clear:
+            dst.remove((None, None, None))
+        dst += src
+        return True
+
+    # Avoid counting the entire graph or enumerating contexts for a nonempty
+    # source. A missing source must leave the destination unchanged.
+    triples = iter(src)
+    first = next(triples, None)
+    if first is None and ctx.dataset.get_graph(src.identifier) is None:
+        return False
+
+    if clear:
+        dst.remove((None, None, None))
+
+    if first is not None:
+        dst += chain((first,), triples)
+    elif ctx.dataset.get_graph(dst.identifier) is None:
+        # BerkeleyDB unregisters a graph when it is cleared.
+        ctx.dataset.store.add_graph(dst)
     return True
 
 
@@ -266,14 +286,7 @@ def evalAdd(ctx: QueryContext, u: CompValue) -> None:
     srcg = _graphOrDefault(ctx, src)
     dstg = _graphOrDefault(ctx, dst)
 
-    # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
-    if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
-        return
-    if not _prepareTarget(ctx, srcg, dstg):  # type: ignore[arg-type]
-        return
-
-    # type error: Unsupported left operand type for + ("None")
-    dstg += srcg  # type: ignore[operator]
+    _transfer(ctx, srcg, dstg, clear=False)  # type: ignore[arg-type]
 
 
 def evalMove(ctx: QueryContext, u: CompValue) -> None:
@@ -291,17 +304,8 @@ def evalMove(ctx: QueryContext, u: CompValue) -> None:
     srcg = _graphOrDefault(ctx, src)
     dstg = _graphOrDefault(ctx, dst)
 
-    # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
-    if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
+    if not _transfer(ctx, srcg, dstg, clear=True):  # type: ignore[arg-type]
         return
-    if not _prepareTarget(ctx, srcg, dstg):  # type: ignore[arg-type]
-        return
-
-    # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
-    dstg.remove((None, None, None))  # type: ignore[union-attr]
-
-    # type error: Unsupported left operand type for + ("None")
-    dstg += srcg  # type: ignore[operator]
 
     if ctx.dataset.store.graph_aware:
         # type error: Argument 1 has incompatible type "Optional[Graph]"; expected "Graph"
@@ -325,17 +329,7 @@ def evalCopy(ctx: QueryContext, u: CompValue) -> None:
     srcg = _graphOrDefault(ctx, src)
     dstg = _graphOrDefault(ctx, dst)
 
-    # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
-    if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
-        return
-    if not _prepareTarget(ctx, srcg, dstg):  # type: ignore[arg-type]
-        return
-
-    # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
-    dstg.remove((None, None, None))  # type: ignore[union-attr]
-
-    # type error: Unsupported left operand type for + ("None")
-    dstg += srcg  # type: ignore[operator]
+    _transfer(ctx, srcg, dstg, clear=True)  # type: ignore[arg-type]
 
 
 def evalUpdate(
