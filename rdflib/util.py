@@ -23,6 +23,7 @@ Date/time utilities
 from __future__ import annotations
 
 from calendar import timegm
+from collections.abc import Callable, Hashable, Iterable, Iterator
 from os.path import splitext
 
 # from time import daylight
@@ -30,15 +31,7 @@ from time import altzone, gmtime, localtime, time, timezone
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
-    Dict,
-    Hashable,
-    Iterable,
-    Iterator,
-    List,
     Optional,
-    Set,
-    Tuple,
     TypeVar,
     Union,
     overload,
@@ -91,6 +84,7 @@ SUFFIX_FORMAT_MAP = {
     "json": "json-ld",
     "jsonld": "json-ld",
     "json-ld": "json-ld",
+    "jelly": "jelly",
 }
 
 
@@ -104,6 +98,7 @@ FORMAT_MIMETYPE_MAP = {
     "nquads": ["application/n-quads"],
     "trig": ["application/trig"],
     "json-ld": ["application/ld+json"],
+    "jelly": ["application/x-jelly-rdf"],
 }
 
 
@@ -112,10 +107,12 @@ RESPONSE_TABLE_FORMAT_MIMETYPE_MAP = {
     "json": ["application/sparql-results+json"],
     "csv": ["text/csv"],
     "tsv": ["text/tab-separated-values"],
+    "jelly": ["application/x-jelly-sparql"],
+    "jellys": ["application/x-jelly-sparql"],
 }
 
 
-def list2set(seq: Iterable[_HashableT]) -> List[_HashableT]:
+def list2set(seq: Iterable[_HashableT]) -> list[_HashableT]:
     """
     Return a new list without duplicates.
     Preserves the order, unlike set(seq)
@@ -125,7 +122,7 @@ def list2set(seq: Iterable[_HashableT]) -> List[_HashableT]:
     return [x for x in seq if x not in seen and not seen.add(x)]  # type: ignore[func-returns-value]
 
 
-def first(seq: Iterable[_AnyT]) -> Optional[_AnyT]:
+def first(seq: Iterable[_AnyT]) -> _AnyT | None:
     """
     return the first element in a python sequence
     for graphs, use graph.value instead
@@ -135,7 +132,7 @@ def first(seq: Iterable[_AnyT]) -> Optional[_AnyT]:
     return None
 
 
-def uniq(sequence: Iterable[str], strip: int = 0) -> Set[str]:
+def uniq(sequence: Iterable[str], strip: int = 0) -> set[str]:
     """removes duplicate strings from the sequence."""
     if strip:
         return set(s.strip() for s in sequence)
@@ -154,8 +151,8 @@ def more_than(sequence: Iterable[Any], number: int) -> int:
 
 
 def to_term(
-    s: Optional[str], default: Optional[rdflib.term.Identifier] = None
-) -> Optional[rdflib.term.Identifier]:
+    s: str | None, default: rdflib.term.Identifier | None = None
+) -> rdflib.term.Identifier | None:
     """
     Creates and returns an Identifier of type corresponding
     to the pattern of the given positional argument string `s`:
@@ -184,10 +181,10 @@ def to_term(
 
 def from_n3(
     s: str,
-    default: Optional[str] = None,
-    backend: Optional[str] = None,
-    nsm: Optional[rdflib.namespace.NamespaceManager] = None,
-) -> Optional[Union[rdflib.term.Node, str]]:
+    default: str | None = None,
+    backend: str | None = None,
+    nsm: rdflib.namespace.NamespaceManager | None = None,
+) -> Union[rdflib.term.Node, str] | None:
     r'''Creates the Identifier corresponding to the given n3 string.
 
     ```python
@@ -379,7 +376,7 @@ def parse_date_time(val: str) -> int:
     return t
 
 
-def guess_format(fpath: str, fmap: Optional[Dict[str, str]] = None) -> Optional[str]:
+def guess_format(fpath: str, fmap: dict[str, str] | None = None) -> str | None:
     """
     Guess RDF serialization based on file suffix. Uses
     `SUFFIX_FORMAT_MAP` unless `fmap` is provided.
@@ -451,8 +448,8 @@ def _get_ext(fpath: str, lower: bool = True) -> str:
 def find_roots(
     graph: Graph,
     prop: rdflib.term.URIRef,
-    roots: Optional[Set[rdflib.term.Node]] = None,
-) -> Set[rdflib.term.Node]:
+    roots: Optional[set[rdflib.term.Node]] = None,
+) -> set[rdflib.term.Node]:
     """Find the roots in some sort of transitive hierarchy.
 
     find_roots(graph, rdflib.RDFS.subClassOf)
@@ -462,7 +459,7 @@ def find_roots(
     `RDFS.subClassOf` or `SKOS.broader`
     """
 
-    non_roots: Set[rdflib.term.Node] = set()
+    non_roots: set[rdflib.term.Node] = set()
     if roots is None:
         roots = set()
     for x, y in graph.subject_objects(prop):
@@ -479,10 +476,10 @@ def get_tree(
     root: rdflib.term.Node,
     prop: rdflib.term.URIRef,
     mapper: Callable[[rdflib.term.Node], rdflib.term.Node] = lambda x: x,
-    sortkey: Optional[Callable[[Any], Any]] = None,
-    done: Optional[Set[rdflib.term.Node]] = None,
+    sortkey: Callable[[Any], Any] | None = None,
+    done: set[rdflib.term.Node] | None = None,
     dir: str = "down",
-) -> Optional[Tuple[rdflib.term.Node, List[Any]]]:
+) -> tuple[rdflib.term.Node, list[Any]] | None:
     """
     Return a nested list/tuple structure representing the tree
     built by the transitive property given, starting from the root given
@@ -527,18 +524,14 @@ def get_tree(
 
 
 @overload
-def _coalesce(*args: Optional[_AnyT], default: _AnyT) -> _AnyT: ...
+def _coalesce(*args: _AnyT | None, default: _AnyT) -> _AnyT: ...
 
 
 @overload
-def _coalesce(
-    *args: Optional[_AnyT], default: Optional[_AnyT] = ...
-) -> Optional[_AnyT]: ...
+def _coalesce(*args: _AnyT | None, default: _AnyT | None = ...) -> _AnyT | None: ...
 
 
-def _coalesce(
-    *args: Optional[_AnyT], default: Optional[_AnyT] = None
-) -> Optional[_AnyT]:
+def _coalesce(*args: _AnyT | None, default: _AnyT | None = None) -> _AnyT | None:
     """
     This is a null coalescing function, it will return the first non-`None`
     argument passed to it, otherwise it will return `default` which is `None`
@@ -622,7 +615,7 @@ def _iri2uri(iri: str) -> str:
     # https://datatracker.ietf.org/doc/html/rfc3305
 
     parts = urlsplit(iri)
-    (scheme, netloc, path, query, fragment) = parts
+    scheme, netloc, path, query, fragment = parts
 
     # Just support http/https, otherwise return the iri unaltered
     if scheme not in ["http", "https"]:

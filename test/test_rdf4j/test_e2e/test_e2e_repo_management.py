@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 if has_httpx:
-    import httpx
+    import httpx2 as httpx
 
     from rdflib.contrib.graphdb import GraphDBClient
     from rdflib.contrib.rdf4j import RDF4JClient
@@ -190,6 +190,7 @@ def test_repo_not_healthy(repo: Repository, monkeypatch: pytest.MonkeyPatch):
         repo.health()
 
 
+@pytest.mark.testcontainer
 @pytest.mark.xfail(
     reason="RDF4J REST API does not support referencing blank nodes directly."
 )
@@ -209,6 +210,7 @@ def test_repo_delete_statement_with_bnode(client: RDF4JClient):
     assert repo.size() == 0
 
 
+@pytest.mark.testcontainer
 @pytest.mark.xfail(
     reason="RDF4J REST API does not support referencing blank nodes directly."
 )

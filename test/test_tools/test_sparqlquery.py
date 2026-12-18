@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from typing import Dict, Iterable, List, Tuple
+from collections.abc import Iterable
 
 import pytest
 
@@ -39,14 +39,14 @@ EXAMPLE_SPARQL_EXISTS_QUERY_PATH = os.path.join(
 
 
 @pytest.fixture
-def get_berkeley_graph() -> Iterable[Tuple[str, Dataset]]:
+def get_berkeley_graph() -> Iterable[tuple[str, Dataset]]:
     path = tempfile.NamedTemporaryFile().name
     g = Dataset("BerkeleyDB")
     rt = g.open(path, create=True)
     assert rt == VALID_STORE, "The underlying store is corrupt"
-    assert (
-        len(g) == 0
-    ), "There must be zero triples in the graph just after store (file) creation"
+    assert len(g) == 0, (
+        "There must be zero triples in the graph just after store (file) creation"
+    )
 
     yield path, g
 
@@ -202,7 +202,7 @@ class TestSPARQLQUERY:
         logging.debug("opening %s", url)
         content_type = "json"
         encoding = "utf-8"
-        response_headers: Dict[str, List[str]] = {"Content-Type": [content_type]}
+        response_headers: dict[str, list[str]] = {"Content-Type": [content_type]}
         graph = Graph().parse(str(EXAMPLE_SPARQL_ADD1_PATH))
         query = "SELECT ?x WHERE {?x a foaf:Person. }"
         response_body = graph.query(query).serialize(
@@ -229,6 +229,7 @@ class TestSPARQLQUERY:
                 "--format",
                 "json",
             ],
+            timeout=30,
             capture_output=True,
             text=True,
         )
@@ -272,3 +273,58 @@ class TestSPARQLQUERY:
         bindings = decoded_result["results"]["bindings"]
         values = {b["x"].get("value") for b in bindings}
         assert values == {"http://example.org/john"}
+
+
+@pytest.mark.parametrize(
+    ("query", "format"),
+    [
+        ("ASK { ?s ?p ?o }", "jelly"),
+        ("ASK { ?s ?p ?o }", "jellys"),
+        ("ASK { ?s ?p ?o }", "application/x-jelly-sparql"),
+        ("CONSTRUCT { <urn:s> <urn:p> <urn:o> } WHERE {}", "application/x-jelly-rdf"),
+    ],
+)
+def test_jelly_stdout_is_exact_serialization(query, format):
+    pytest.importorskip("pyjelly")
+    expected = (
+        Graph().parse(EXAMPLE_SPARQL_ADD1_PATH).query(query).serialize(format=format)
+    )
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "rdflib.tools.sparqlquery",
+            EXAMPLE_SPARQL_ADD1_PATH,
+            "--query",
+            query,
+            "--format",
+            format,
+        ],
+        check=True,
+        capture_output=True,
+    )
+    assert completed.stdout == expected
+
+
+def test_jelly_cli_honors_destination(tmp_path):
+    pytest.importorskip("pyjelly")
+    path = tmp_path / "result.jellys"
+    query = "ASK { ?s ?p ?o }"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "rdflib.tools.sparqlquery",
+            EXAMPLE_SPARQL_ADD1_PATH,
+            "--query",
+            query,
+            "--format",
+            f"jelly:destination={path}",
+        ],
+        capture_output=True,
+        check=True,
+    )
+    assert completed.stdout == b""
+    assert path.read_bytes() == Graph().parse(EXAMPLE_SPARQL_ADD1_PATH).query(
+        query
+    ).serialize(format="jelly")
