@@ -115,13 +115,14 @@ def evalInsertData(ctx: QueryContext, u: CompValue) -> None:
     def _fresh_bnodes(
         triples: Iterable[tuple[Identifier, Identifier, Identifier]],
     ) -> list[tuple[Identifier, Identifier, Identifier]]:
+        # Freshen only parsed labels. A variable can be bound to an existing BNode.
         return [
             (
-                bnodes[s] if isinstance(s, BNode) else s,
-                p,
-                bnodes[o] if isinstance(o, BNode) else o,
+                bnodes[s] if isinstance(s, BNode) else _resolve_term(ctx, s),
+                _resolve_term(ctx, p),
+                bnodes[o] if isinstance(o, BNode) else _resolve_term(ctx, o),
             )
-            for s, p, o in _resolve_triples(ctx, triples)
+            for s, p, o in triples
         ]
 
     # add triples

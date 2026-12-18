@@ -98,6 +98,19 @@ def test_load_into_named(
     GraphHelper.assert_collection_graphs_equal(expected_graph, actual_graph)
 
 
+def test_insert_data_preserves_bound_bnodes() -> None:
+    g = Graph()
+    bound = BNode("a")
+    g.update(
+        "INSERT DATA { ?s <urn:p> _:a . _:a <urn:q> ?o }",
+        initBindings={"s": bound, "o": bound},
+    )
+
+    fresh = g.value(bound, URIRef("urn:p"))
+    assert isinstance(fresh, BNode) and fresh != bound
+    assert (fresh, URIRef("urn:q"), bound) in g
+
+
 def test_insert_data_bnodes_are_fresh_per_operation() -> None:
     """
     Blank nodes in separate `INSERT DATA` operations are distinct nodes, even
