@@ -46,7 +46,7 @@ from binascii import hexlify, unhexlify
 from collections import defaultdict
 from collections.abc import Callable, Generator
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from re import compile, sub
 from types import GeneratorType
 from typing import (
@@ -519,6 +519,40 @@ class BNode(IdentifiedNode):
         return URIRef(urljoin(authority, skolem))
 
 
+def _add_or_subtract_decimals(a: Decimal, b: Decimal, subtract: bool) -> Decimal:
+    """Add or subtract two decimals exactly, then round to 15 decimal places.
+
+    The decimal context's precision, 28 digits by default, is too small both for
+    the sum of a large and a small number, which would lose the small one, and
+    for `round`, which raises `decimal.InvalidOperation` once the result has 14
+    or more integer digits. So work in a context with the digits that are
+    needed and leave the caller's context as it was.
+    """
+    with localcontext() as ctx:
+        if a.is_finite() and b.is_finite():
+            integer_digits = max(a.adjusted(), b.adjusted(), 0) + 2
+            fraction_digits = max(
+                -int(a.as_tuple().exponent), -int(b.as_tuple().exponent), 0
+            )
+            ctx.prec = max(ctx.prec, integer_digits + fraction_digits)
+        result = a - b if subtract else a + b
+        if result.is_finite():
+            ctx.prec = max(ctx.prec, result.adjusted() + 16)
+        return round(result, 15)
+
+
+def _require_values(a: Literal, b: Literal, action: str) -> None:
+    """Raise `TypeError` if either operand of a `+` or `-` has no Python value.
+
+    An ill-typed literal, or one whose datatype RDFLib has no Python type for,
+    is its own `toPython()`. Treating it as a number or a date would loop
+    forever or fail inside `decimal`.
+    """
+    for operand in (a, b):
+        if operand.value is None:
+            raise TypeError(f"Cannot {action} a Literal that has no value; {operand!r}")
+
+
 class Literal(Identifier):
     """
 
@@ -857,6 +891,7 @@ class Literal(Identifier):
             self.datatype in (_XSD_DATETIME, _XSD_DATE)
             and val.datatype in _TIME_DELTA_TYPES
         ):
+            _require_values(self, val, "add")
             date1: datetime | date = self.toPython()
             duration: Duration | timedelta = val.toPython()
             difference = date1 + duration
@@ -864,6 +899,7 @@ class Literal(Identifier):
 
         # if self is time based and value is duration
         elif self.datatype == _XSD_TIME and val.datatype in _TIME_DELTA_TYPES:
+            _require_values(self, val, "add")
             selfv: time = self.toPython()
             valv: Duration | timedelta = val.toPython()
             sdt = datetime.combine(date(2000, 1, 1), selfv) + valv
@@ -893,6 +929,7 @@ class Literal(Identifier):
 
         # if the datatypes are the same, just add the Python values and convert back
         if self.datatype == val.datatype:
+            _require_values(self, val, "add")
             return Literal(
                 self.toPython() + val.toPython(), self.language, datatype=self.datatype
             )
@@ -902,9 +939,10 @@ class Literal(Identifier):
             self.datatype in _NUMERIC_LITERAL_TYPES
             and val.datatype in _NUMERIC_LITERAL_TYPES
         ):
+            _require_values(self, val, "add")
             return Literal(
                 Decimal(
-                    f"{round(Decimal(self.toPython()) + Decimal(val.toPython()), 15):f}".rstrip(
+                    f"{_add_or_subtract_decimals(Decimal(self.toPython()), Decimal(val.toPython()), False):f}".rstrip(
                         "0"
                     ).rstrip(".")
                 ),
@@ -980,6 +1018,7 @@ class Literal(Identifier):
             self.datatype in (_XSD_DATETIME, _XSD_DATE)
             and val.datatype in _TIME_DELTA_TYPES
         ):
+            _require_values(self, val, "subtract")
             date1: datetime | date = self.toPython()
             duration: Duration | timedelta = val.toPython()
             difference = date1 - duration
@@ -987,6 +1026,7 @@ class Literal(Identifier):
 
         # if self is time based and value is duration
         elif self.datatype == _XSD_TIME and val.datatype in _TIME_DELTA_TYPES:
+            _require_values(self, val, "subtract")
             selfv: time = self.toPython()
             valv: Duration | timedelta = val.toPython()
             sdt = datetime.combine(date(2000, 1, 1), selfv) - valv
@@ -994,6 +1034,7 @@ class Literal(Identifier):
 
         # if the datatypes are the same, just subtract the Python values and convert back
         if self.datatype == val.datatype:
+            _require_values(self, val, "subtract")
             if self.datatype == _XSD_TIME:
                 sdt = datetime.combine(date.today(), self.toPython())
                 vdt = datetime.combine(date.today(), val.toPython())
@@ -1015,9 +1056,10 @@ class Literal(Identifier):
             self.datatype in _NUMERIC_LITERAL_TYPES
             and val.datatype in _NUMERIC_LITERAL_TYPES
         ):
+            _require_values(self, val, "subtract")
             return Literal(
                 Decimal(
-                    f"{round(Decimal(self.toPython()) - Decimal(val.toPython()), 15):f}".rstrip(
+                    f"{_add_or_subtract_decimals(Decimal(self.toPython()), Decimal(val.toPython()), True):f}".rstrip(
                         "0"
                     ).rstrip(".")
                 ),
