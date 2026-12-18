@@ -17,6 +17,7 @@ example usage:
 Tip: You can check the truth value for an ASK query, by regex in stdout for 'true'
 or 'false'.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,7 +26,7 @@ import logging
 import os
 import sys
 from inspect import Parameter
-from typing import Any, Dict, List, Optional, Tuple, Type
+from typing import Any, Optional
 from urllib.parse import urlparse
 
 try:
@@ -61,11 +62,11 @@ class InvalidQueryError(Exception):
 
 
 def sparqlquery(
-    endpoints: List[str],
+    endpoints: list[str],
     query: str,
     result_format: Optional[str] = None,
-    result_keywords: Dict[str, str] = {},
-    auth: Optional[Tuple[str, str]] = None,
+    result_keywords: dict[str, str] = {},
+    auth: Optional[tuple[str, str]] = None,
     use_stdin: bool = False,
     remote_storetype: Optional[str] = None,
 ):
@@ -78,6 +79,20 @@ def sparqlquery(
     except ParseException as err:
         raise InvalidQueryError(query) from err
 
+    if result_format in (
+        "jelly",
+        "jellys",
+        "application/x-jelly-rdf",
+        "application/x-jelly-sparql",
+    ):
+        keywords = result_keywords.copy()
+        destination = keywords.pop("destination", None)
+        results.serialize(
+            destination=sys.stdout.buffer if destination is None else destination,
+            format=result_format,
+            **keywords,
+        )
+        return
     if result_format is not None:
         ret_bytes = results.serialize(format=result_format, **result_keywords)
     else:
@@ -104,7 +119,7 @@ def _dest_is_internet_addr(dest: str):
 
 
 def _get_graph(
-    endpoints, auth: Optional[Tuple[str, str]], remote_storetype: Optional[str]
+    endpoints, auth: Optional[tuple[str, str]], remote_storetype: Optional[str]
 ) -> Graph:
     graph: Graph
     if remote_storetype is not None:
@@ -121,8 +136,8 @@ def _get_graph(
     return graph
 
 
-def _extract_query_and_format(parser) -> Tuple[Dict[str, Any], Optional[str]]:
-    opts: Dict[str, Any] = {}
+def _extract_query_and_format(parser) -> tuple[dict[str, Any], Optional[str]]:
+    opts: dict[str, Any] = {}
     tmp_args, rest_args = parser.parse_known_args()
     if tmp_args.query and tmp_args.queryfile is None:
         query = tmp_args.query
@@ -158,16 +173,13 @@ def _extract_query_and_format(parser) -> Tuple[Dict[str, Any], Optional[str]]:
 
 
 def parse_args():
-    extra_kwargs: Dict[str, Any] = {}
-    if sys.version_info > (3, 9):
-        extra_kwargs["exit_on_error"] = False
     parser = argparse.ArgumentParser(
         prog="sparqlquery",
         description=__doc__,
         add_help=False,  # add dynamic epilog before help is added
         formatter_class=argparse.RawDescriptionHelpFormatter,
         # else __doc__ wont be printed on error:
-        **extra_kwargs,
+        exit_on_error=False,
     )
     parser.add_argument(
         "-q",
@@ -193,7 +205,7 @@ def parse_args():
         "after format like: "
         "FORMAT:(+)KW1,-KW2,KW3=VALUE.",
     )
-    opts: Dict[str, Any]
+    opts: dict[str, Any]
     opts, parser.epilog = _extract_query_and_format(parser)
 
     parser.add_argument(
@@ -209,7 +221,7 @@ def parse_args():
         "--warn",
         action="store_true",
         default=False,
-        help="Output warnings to stderr " "(by default only critical errors).",
+        help="Output warnings to stderr (by default only critical errors).",
     )
     parser.add_argument(
         "-h",
@@ -217,8 +229,7 @@ def parse_args():
         # action="store_true",
         # default=False,
         action="help",
-        help="show help message and exit. "
-        "Also prints information about given format.",
+        help="show help message and exit. Also prints information about given format.",
     )
     parser.add_argument(
         "-u", "--username", type=str, help="Username used during authentication."
@@ -300,7 +311,7 @@ def parse_args():
 
 
 def _create_epilog_from_format(format_, construct) -> Optional[str]:
-    serializer_plugin_type: Type[ResultSerializer | Serializer]
+    serializer_plugin_type: type[ResultSerializer | Serializer]
     if construct:
         serializer_plugin_type = Serializer
     else:
@@ -313,7 +324,7 @@ def _create_epilog_from_format(format_, construct) -> Optional[str]:
             f"No plugin registered for sparql result in format '{format_}'. "
             f"available plugins: {available_plugins}"
         )
-    serialize_method = plugin.serialize  # type: ignore[attr-defined]
+    serialize_method = plugin.serialize
     module = inspect.getmodule(serialize_method)
     if module is None:
         return None
@@ -321,19 +332,13 @@ def _create_epilog_from_format(format_, construct) -> Optional[str]:
     sig = inspect.signature(serialize_method)
     available_keywords = [
         x
-        for x, y in sig.parameters.items()
+        for x, y in list(sig.parameters.items())[2:]  # skip self and the output stream
         if y.kind in [Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD]
+        and x != "encoding"
     ]
-    available_keywords.pop(0)  # pop self
-    available_keywords.pop(0)  # pop stream
-    if serializer_plugin_type == Serializer:
-        available_keywords.pop(1)  # pop encoding
-    else:
-        available_keywords.pop(0)  # pop encoding
 
     epilog = (
-        f"For more customization for format '{format_}' "
-        f"use `pydoc {pydoc_target}`. "
+        f"For more customization for format '{format_}' use `pydoc {pydoc_target}`. "
     )
     if len(available_keywords) > 0:
         epilog += f"Known keywords are {available_keywords}."
