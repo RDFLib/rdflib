@@ -68,8 +68,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e061-in",
     # Trying to use BNode as predicate, RDFLIB doesn't support
     "toRdf/e075-in",
-    # @id and @vocab in literal datatype expansion doesn't work
-    "toRdf/e088-in",
     # TODO: relative-iri keeps . on end of IRI?
     "toRdf/e076-in",
     "toRdf/e089-in",
@@ -120,8 +118,6 @@ known_bugs: tuple[str, ...] = (
     # Investigate property issues:
     "toRdf/pr38-in",
     "toRdf/pr39-in",
-    # Negative zero representation?
-    "toRdf/rt01-in",
     # Property scope with @propagate not working
     "toRdf/so06-in",
     # Expand string as value gives wrong number representation

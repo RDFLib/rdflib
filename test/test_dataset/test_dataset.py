@@ -9,7 +9,7 @@ from typing import Tuple
 import pytest
 
 from rdflib import BNode, Namespace, Node, URIRef, plugin
-from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, Dataset, Graph
+from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, Dataset, Graph, QuotedGraph
 from rdflib.store import Store
 from test.data import CHEESE, CONTEXT1, CONTEXT2, LIKES, PIZZA, TAREK
 
@@ -41,7 +41,8 @@ for s in plugin.plugins(None, Store):
         from urllib.request import urlopen
 
         try:
-            assert len(urlopen(HOST).read()) > 0
+            with urlopen(HOST, timeout=5) as response:
+                assert len(response.read()) > 0
         except Exception:
             continue
 
@@ -54,6 +55,8 @@ for s in plugin.plugins(None, Store):
 )
 def get_dataset(request):
     store = request.param
+    if store == "SPARQLUpdateStore":
+        request.getfixturevalue("network_timeout")
 
     try:
         dataset = Dataset(store=store)  # noqa: F841
@@ -200,6 +203,68 @@ def test_default_graph(get_dataset):
     assert set(dataset.graphs()) == set([dataset.default_graph])
 
 
+def test_len_counts_quads() -> None:
+    dataset = Dataset()
+    dataset.graph(URIRef("https://example.com/g1")).add((TAREK, LIKES, PIZZA))
+    dataset.graph(URIRef("https://example.com/g2")).add((TAREK, LIKES, PIZZA))
+
+    assert len(dataset) == 2
+
+
+def test_len_excludes_quoted_formulas() -> None:
+    dataset = Dataset().parse(
+        data="@prefix : <urn:test:> . { :a :b :c } => { :d :e :f } .",
+        format="n3",
+    )
+
+    assert len(dataset) == 1
+    assert sum(1 for _ in dataset.quads()) == 1
+
+
+@pytest.mark.parametrize("quoted_first", [True, False])
+@pytest.mark.parametrize(
+    "identifier",
+    [URIRef("urn:shared"), DATASET_DEFAULT_GRAPH_ID],
+    ids=["named", "default"],
+)
+def test_len_counts_asserted_memberships(
+    identifier: URIRef, quoted_first: bool
+) -> None:
+    dataset = Dataset()
+    additions = [
+        (
+            QuotedGraph(dataset.store, identifier),
+            (URIRef("urn:quoted"), LIKES, PIZZA),
+        ),
+        (
+            Graph(dataset.store, identifier),
+            (URIRef("urn:asserted"), LIKES, PIZZA),
+        ),
+    ]
+    for graph, triple in additions if quoted_first else reversed(additions):
+        graph.add(triple)
+
+    assert len(dataset) == 1
+    assert bool(dataset) is True
+    assert sum(1 for _ in dataset.quads()) == 1
+
+
+@pytest.mark.parametrize("context_kind", ["self", "shared-store", "separate-store"])
+def test_len_counts_dataset_context(context_kind: str) -> None:
+    dataset = Dataset()
+    if context_kind == "self":
+        context = dataset
+    elif context_kind == "shared-store":
+        context = Dataset(store=dataset.store)
+    else:
+        context = Dataset()
+    dataset.add((TAREK, LIKES, PIZZA, context))
+    dataset.graph(URIRef("urn:other")).add((TAREK, LIKES, PIZZA))
+
+    assert len(dataset) == 2
+    assert sum(1 for _ in dataset.quads()) == 2
+
+
 def test_dataset_default_context_public_access_warns() -> None:
     dataset = Dataset()
 
@@ -300,8 +365,9 @@ def test_not_union(get_dataset):
 
 
 def test_iter(get_dataset):
-    store, d = get_dataset
+    _, d = get_dataset
     """PR 1382: adds __iter__ to Dataset"""
+
     uri_a = URIRef("https://example.com/a")
     uri_b = URIRef("https://example.com/b")
     uri_c = URIRef("https://example.com/c")
@@ -329,6 +395,7 @@ def test_iter(get_dataset):
         i_new += 1
 
     assert i_new == i_trad  # both should be 3
+    assert len(d) == i_new
 
 
 @pytest.mark.parametrize(
@@ -371,11 +438,8 @@ def test_quads_restricted_to_requested_graph(get_dataset, graph_name, expected_q
 
 def test_graph_without_identifier() -> None:
     """
-    Graphs with no identifies assigned are identified by Skolem IRIs with a
-    prefix that is bound to `genid`.
-
-    TODO: This is somewhat questionable and arbitrary behaviour and should be
-    reviewed at some point.
+    Graphs with no identifier assigned are identified by Skolem IRIs without
+    binding a `genid` prefix in the dataset's namespace manager.
     """
 
     d = Dataset()
@@ -384,20 +448,14 @@ def test_graph_without_identifier() -> None:
 
     genid_prefix = URIRef("https://rdflib.github.io/.well-known/genid/rdflib/")
 
-    namespaces = set(nman.namespaces())
-    assert (
-        next((namespace for namespace in namespaces if namespace[0] == "genid"), None)
-        is None
-    )
+    namespaces = dict(nman.namespaces())
+    assert "genid" not in namespaces
 
     ex = Namespace("http://example.com/")
     g1: Graph = d.graph()
     g1.add((ex.subject, ex.predicate, ex.object))
 
-    namespaces = set(nman.namespaces())
-    assert next(
-        (namespace for namespace in namespaces if namespace[0] == "genid"), None
-    ) == ("genid", genid_prefix)
+    assert dict(nman.namespaces()) == namespaces
 
     assert f"{g1.identifier}".startswith(genid_prefix)
 
@@ -420,6 +478,14 @@ def test_graph_without_identifier() -> None:
     assert iris == 2
     assert bns == 1
     assert others == 0
+
+    custom_genid = URIRef("http://example.com/genid/")
+    d.bind("genid", custom_genid)
+    namespaces_with_custom_genid = dict(nman.namespaces())
+    assert namespaces_with_custom_genid["genid"] == custom_genid
+
+    d.graph()
+    assert dict(nman.namespaces()) == namespaces_with_custom_genid
 
 
 def test_not_deprecated():
