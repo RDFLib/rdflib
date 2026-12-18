@@ -7,6 +7,7 @@ import pytest
 from rdflib import BNode, Literal, Namespace, URIRef, Variable
 from rdflib.compare import isomorphic
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, ConjunctiveGraph, Dataset, Graph
+from rdflib.plugins.sparql import prepareUpdate
 from test.data import TEST_DATA_DIR
 from test.utils import GraphHelper
 from test.utils.graph import GraphSource
@@ -300,3 +301,21 @@ def test_inserts_in_named_graph():
     for graph in ds.graphs():
         expected_graph = expected_ds.graph(graph.identifier)
         assert isomorphic(graph, expected_graph)
+
+
+def test_reuse_prepared_insert_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION", False)
+    ds = Dataset()
+    bound = BNode("existing")
+    update = prepareUpdate(
+        "INSERT DATA { ?node <urn:p> _:a . GRAPH <urn:g> { _:a <urn:q> ?node } }"
+    )
+
+    for count in (1, 2):
+        ds.update(update, initBindings={"node": bound})
+        fresh = set(ds.default_graph.objects(bound, URIRef("urn:p")))
+        assert len(fresh) == count
+        assert all(isinstance(node, BNode) and node != bound for node in fresh)
+        assert set(ds.graph(URIRef("urn:g"))) == {
+            (node, URIRef("urn:q"), bound) for node in fresh
+        }
