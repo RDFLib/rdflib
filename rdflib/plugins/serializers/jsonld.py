@@ -479,9 +479,15 @@ class Converter:
                 or key_term.context is not UNDEF
             ):
                 p_key = p
-            if not term and p == RDF.type and not self.use_rdf_type:
-                if isinstance(o, URIRef):
-                    node = context.to_symbol(o)
+            # Only an IRI or a blank node identifier can be a value of "@type"
+            # (section 8.4.2, step 5.7.5); a literal stays under rdf:type.
+            if (
+                not term
+                and p == RDF.type
+                and not self.use_rdf_type
+                and isinstance(o, (URIRef, BNode))
+            ):
+                node = context.to_symbol(o) if isinstance(o, URIRef) else o.n3()
                 p_key = context.type_key
 
         if node is None:
@@ -490,8 +496,9 @@ class Converter:
                 node = self._list_object(graph, s, collection, nodemap)
             else:
                 node = self.to_raw_value(graph, s, o, nodemap)
-        elif isinstance(o, BNode) and term and LIST not in term.container:
-            # Coercion emits only the reference; preserve its description too.
+        elif isinstance(o, BNode) and not (term and LIST in term.container):
+            # Coercion and "@type" emit only the reference; preserve its
+            # description too.
             if any(graph.predicate_objects(o)):
                 self._pending_nodes.append(o)
 
