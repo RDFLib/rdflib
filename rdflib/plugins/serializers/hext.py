@@ -114,24 +114,22 @@ class HextuplesSerializer(Serializer):
         context: Graph | IdentifiedNode
         context_str: bytes | str
         for context in self.graphs:
+            context_str_plain = (
+                "" if self.graph_type is Graph else self._context_str(context)
+            )
+            context_str = cast(
+                Union[str, bytes],
+                (
+                    self.empty
+                    if self.graph_type is Graph
+                    else (
+                        orjson.Fragment('"' + context_str_plain + '"')
+                        if _HAS_ORJSON
+                        else context_str_plain
+                    )
+                ),
+            )
             for triple in context:
-                # Generate context string just once, because it doesn't change
-                # for every triple in this context
-                context_str_plain = (
-                    "" if self.graph_type is Graph else self._context_str(context)
-                )
-                context_str = cast(
-                    Union[str, bytes],
-                    (
-                        self.empty
-                        if self.graph_type is Graph
-                        else (
-                            orjson.Fragment('"' + context_str_plain + '"')
-                            if _HAS_ORJSON
-                            else context_str_plain
-                        )
-                    ),
-                )
                 hl = self._hex_line(triple, context_str, context_str_plain)
                 if hl is not None:
                     stream.write(hl if _HAS_ORJSON else hl.encode())
