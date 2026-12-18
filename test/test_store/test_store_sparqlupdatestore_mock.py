@@ -1,5 +1,7 @@
 from typing import ClassVar
 
+import pytest
+
 from rdflib.graph import Dataset
 from rdflib.plugins.stores.sparqlstore import SPARQLUpdateStore
 from test.utils.http import MethodName, MockHTTPResponse
@@ -7,6 +9,7 @@ from test.utils.httpservermock import ServedBaseHTTPServerMock
 from test.utils.namespace import EGDO
 
 
+@pytest.mark.usefixtures("network_timeout")
 class TestSPARQLConnector:
     query_path: ClassVar[str]
     query_endpoint: ClassVar[str]

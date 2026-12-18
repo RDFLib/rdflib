@@ -376,6 +376,19 @@ register(
     "PatchSerializer",
 )
 
+# pyjelly supplies its own entry points. Adapt its graph serializer when installed.
+for name in ("jelly", "application/x-jelly-rdf"):
+    jelly_serializer = _plugins.get((name, Serializer))
+    if isinstance(
+        jelly_serializer, PKGPlugin
+    ) and jelly_serializer.ep.module.startswith("pyjelly."):
+        register(
+            name,
+            Serializer,
+            "rdflib.plugins.serializers.jelly",
+            "RDFLibJellySerializer",
+        )
+
 # Register Triple Parsers
 register(
     "application/rdf+xml",
