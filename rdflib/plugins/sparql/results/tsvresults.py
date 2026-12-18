@@ -43,6 +43,8 @@ from rdflib.term import (
 )
 from rdflib.term import Literal as RDFLiteral
 
+_XSD_DOUBLE = XSD.double
+
 String = STRING_LITERAL1 | STRING_LITERAL2
 
 RDFLITERAL = Comp(
@@ -160,7 +162,7 @@ def _serialize_literal(literal: RDFLiteral) -> str:
     plain = literal._plain_literal_n3()
     # SPARQL parses a leading sign separately, losing the double's lexical form.
     if plain is not None and not (
-        literal.datatype == XSD.double and plain.startswith(("+", "-"))
+        plain.startswith(("+", "-")) and literal.datatype == _XSD_DOUBLE
     ):
         return plain
 
