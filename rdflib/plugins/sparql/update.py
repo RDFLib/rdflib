@@ -56,16 +56,15 @@ def _removeGraph(ctx: QueryContext, g: Graph) -> None:
         ctx.dataset.store.remove_graph(g)
 
 
-def _createTarget(ctx: QueryContext, src: Graph, dst: Graph) -> None:
-    # COPY, MOVE and ADD create a missing target graph, but do nothing when the
-    # source graph doesn't exist. A Dataset is always backed by a graph-aware
-    # store.
-    if (
-        isinstance(ctx.dataset, Dataset)
-        and ctx.dataset.get_graph(src.identifier) is not None
-        and ctx.dataset.get_graph(dst.identifier) is None
-    ):
-        ctx.dataset.store.add_graph(dst)
+def _prepareTarget(ctx: QueryContext, src: Graph, dst: Graph) -> bool:
+    # Adding triples registers the target. Only an empty source needs a
+    # graph lookup to distinguish it from a missing source before clearing dst.
+    if isinstance(ctx.dataset, Dataset) and not src:
+        if ctx.dataset.get_graph(src.identifier) is None:
+            return False
+        if ctx.dataset.get_graph(dst.identifier) is None:
+            ctx.dataset.store.add_graph(dst)
+    return True
 
 
 def _graphAll(ctx: QueryContext, g: str) -> Sequence[Graph]:
@@ -270,9 +269,9 @@ def evalAdd(ctx: QueryContext, u: CompValue) -> None:
     # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
     if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
         return
+    if not _prepareTarget(ctx, srcg, dstg):  # type: ignore[arg-type]
+        return
 
-    # type error: Argument 2 has incompatible type "Optional[Graph]"; expected "Graph"
-    _createTarget(ctx, srcg, dstg)  # type: ignore[arg-type]
     # type error: Unsupported left operand type for + ("None")
     dstg += srcg  # type: ignore[operator]
 
@@ -295,12 +294,12 @@ def evalMove(ctx: QueryContext, u: CompValue) -> None:
     # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
     if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
         return
+    if not _prepareTarget(ctx, srcg, dstg):  # type: ignore[arg-type]
+        return
 
     # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
     dstg.remove((None, None, None))  # type: ignore[union-attr]
 
-    # type error: Argument 2 has incompatible type "Optional[Graph]"; expected "Graph"
-    _createTarget(ctx, srcg, dstg)  # type: ignore[arg-type]
     # type error: Unsupported left operand type for + ("None")
     dstg += srcg  # type: ignore[operator]
 
@@ -329,12 +328,12 @@ def evalCopy(ctx: QueryContext, u: CompValue) -> None:
     # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
     if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
         return
+    if not _prepareTarget(ctx, srcg, dstg):  # type: ignore[arg-type]
+        return
 
     # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
     dstg.remove((None, None, None))  # type: ignore[union-attr]
 
-    # type error: Argument 2 has incompatible type "Optional[Graph]"; expected "Graph"
-    _createTarget(ctx, srcg, dstg)  # type: ignore[arg-type]
     # type error: Unsupported left operand type for + ("None")
     dstg += srcg  # type: ignore[operator]
 

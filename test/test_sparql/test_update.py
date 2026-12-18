@@ -338,6 +338,26 @@ def test_dataset_graph_management_registration(
     assert {g.identifier for g in dataset.graphs()} == expected
 
 
+@pytest.mark.parametrize("operation", ["COPY", "MOVE", "COPY SILENT", "MOVE SILENT"])
+@pytest.mark.parametrize("destination", ["DEFAULT", "<urn:g>"])
+def test_dataset_graph_management_missing_source(
+    operation: str, destination: str
+) -> None:
+    """SPARQL 1.1 Update §3.2.3–4 distinguishes a missing source from an empty one."""
+    dataset = Dataset()
+    dataset.add((_DS_S, _DS_P, _DS_D))
+    dataset.graph(_DS_G).add((_DS_S, _DS_P, _DS_O))
+    before = set(dataset.quads())
+
+    dataset.update(f"{operation} <urn:x> TO {destination}")
+    assert set(dataset.quads()) == before
+
+    dataset.graph(URIRef("urn:x"))
+    dataset.update(f"{operation} <urn:x> TO {destination}")
+    target = _DS_DEFAULT if destination == "DEFAULT" else _DS_G
+    assert set(dataset.quads()) == {quad for quad in before if quad[3] != target}
+
+
 @pytest.mark.parametrize("union", [True, False], ids=["union", "no-union"])
 @pytest.mark.parametrize("operation", ["COPY", "ADD", "MOVE"])
 @pytest.mark.parametrize("source", ["DEFAULT", "<urn:g>"])
