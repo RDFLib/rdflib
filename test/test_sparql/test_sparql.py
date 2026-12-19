@@ -1368,20 +1368,36 @@ def test_ordering_a_string_against_a_number_is_a_type_error(op: str) -> None:
     expected = [] if op in ("<", "<=") else [(Literal(26),)]
     assert list(Graph().query(query)) == expected
 
+
+@pytest.mark.parametrize("op", [">", "<", ">=", "<="])
+@pytest.mark.parametrize(
+    ("number", "other"),
+    [
+        ("25", '"n/a"'),
+        ('"25"^^xsd:unsignedShort', '"30"^^xsd:string'),
+        ("25", "true"),
+        ("25", '"n/a"@en'),
+    ],
+)
+def test_mixed_ordering_type_error(op: str, number: str, other: str) -> None:
+    """SPARQL 1.1 §17.3 defines no ordering between numbers and non-numbers."""
     # FILTER also drops false, but only an error triggers the COALESCE fallback.
     query = (
-        f'SELECT (COALESCE("n/a" {op} 25, "error") AS ?forward) '
-        f'(COALESCE(25 {op} "n/a", "error") AS ?reverse) WHERE {{}}'
+        f'SELECT (COALESCE({other} {op} {number}, "error") AS ?forward) '
+        f'(COALESCE({number} {op} {other}, "error") AS ?reverse) WHERE {{}}'
     )
-    assert list(Graph().query(query)) == [(Literal("error"), Literal("error"))]
+    assert list(Graph().query(query, initNs={"xsd": XSD})) == [
+        (Literal("error"), Literal("error"))
+    ]
 
 
 def test_ordering_different_numeric_datatypes() -> None:
     query = """
         SELECT ("2"^^xsd:unsignedShort < "10"^^xsd:unsignedLong AS ?derived)
                (10 > 2e0 AS ?promoted)
+               (COALESCE("2"^^xsd:unsignedShort > 10, "error") AS ?greater)
         WHERE {}
     """
     assert list(Graph().query(query, initNs={"xsd": XSD})) == [
-        (Literal(True), Literal(True))
+        (Literal(True), Literal(True), Literal(False))
     ]
