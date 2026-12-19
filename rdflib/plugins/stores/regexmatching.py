@@ -86,6 +86,9 @@ class REGEXMatching(Store):
             removeQuadList = []  # noqa: N806
             for (s1, p1, o1), cg in self.storage.triples((s, p, o), c):
                 for ctx in cg:
+                    # A store can report every graph containing this triple.
+                    if c is not None and ctx.identifier != c.identifier:
+                        continue
                     ctx = ctx.identifier
                     if regexCompareQuad(
                         (s1, p1, o1, ctx),

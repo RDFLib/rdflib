@@ -35,3 +35,13 @@ def test_regex_remove_with_context() -> None:
     store = make_store()
     store.remove((REGEXTerm("urn:example:s"), None, None), Graph(store, G1))
     assert list(store.triples((S, P, O), None)) == []
+
+
+def test_regex_remove_with_empty_context_naming_shared_triple() -> None:
+    store = make_store()
+    other = Graph(store, URIRef("urn:example:g2"))
+    other.add((S, P, O))
+    # An empty graph from another store names the first graph by identifier.
+    store.remove((REGEXTerm("urn:example:s"), None, None), Graph(identifier=G1))
+    assert (S, P, O) not in Graph(store, G1)
+    assert (S, P, O) in other
