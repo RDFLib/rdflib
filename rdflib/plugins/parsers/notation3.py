@@ -614,9 +614,11 @@ class SinkParser:
                 return -1  # No, this has neither keywords declaration nor "@"
 
         i_plus_len_tok = i + len(tok)
-        if (
-            argstr[i:i_plus_len_tok] == tok
-            and (argstr[i_plus_len_tok] in _notKeywordsChars)
+        if i_plus_len_tok < len(argstr) and (
+            (
+                argstr[i:i_plus_len_tok] == tok
+                and argstr[i_plus_len_tok] in _notKeywordsChars
+            )
             or (colon and argstr[i_plus_len_tok] == ":")
         ):
             return i_plus_len_tok
@@ -632,8 +634,10 @@ class SinkParser:
         assert tok[0] not in _notNameChars  # not for punctuation
 
         len_tok = len(tok)
-        if argstr[i : i + len_tok].lower() == tok.lower() and (
-            argstr[i + len_tok] in _notQNameChars
+        if (
+            i + len_tok < len(argstr)
+            and argstr[i : i + len_tok].lower() == tok.lower()
+            and argstr[i + len_tok] in _notQNameChars
         ):
             i += len_tok
             return i
@@ -947,7 +951,8 @@ class SinkParser:
         if j < 0:
             return j  # nope
 
-        while argstr[j] in {"!", "^"}:  # no spaces, must follow exactly (?)
+        # no spaces, must follow exactly (?)
+        while j < len(argstr) and argstr[j] in {"!", "^"}:
             ch = argstr[j]
             subj = res.pop()
             obj = self.blankNode(uri=self.here(j))
@@ -1628,7 +1633,7 @@ class SinkParser:
                 dt = None
                 j, s = self.strconst(argstr, i, delim)
                 lang = None
-                if argstr[j] == "@":  # Language?
+                if j < len(argstr) and argstr[j] == "@":  # Language?
                     m = langcode.match(argstr, j + 1)
                     if m is None:
                         raise BadSyntax(
