@@ -5,9 +5,10 @@ Code for carrying out Update Operations
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from itertools import chain
 from typing import TYPE_CHECKING, Any
 
-from rdflib.graph import Graph
+from rdflib.graph import Dataset, Graph
 from rdflib.plugins.sparql.evaluate import evalBGP, evalPart
 from rdflib.plugins.sparql.evalutils import _fillTemplate, _join
 from rdflib.plugins.sparql.parserutils import CompValue
@@ -33,11 +34,57 @@ def _resolve_triples(
     ]
 
 
+def _defaultGraph(ctx: QueryContext) -> Graph | None:
+    # With a union default graph, ctx.graph is the Dataset itself, which has no
+    # name. DEFAULT in an update operation means the Dataset's default graph.
+    if isinstance(ctx.graph, Dataset):
+        return ctx.graph.default_graph
+    return ctx.graph
+
+
 def _graphOrDefault(ctx: QueryContext, g: str) -> Graph | None:
     if g == "DEFAULT":
-        return ctx.graph
+        return _defaultGraph(ctx)
     else:
         return ctx.dataset.get_context(_resolve_term(ctx, g))
+
+
+def _removeGraph(ctx: QueryContext, g: Graph) -> None:
+    # Dataset.remove_graph keeps the default graph registered, emptied.
+    if isinstance(ctx.dataset, Dataset):
+        ctx.dataset.remove_graph(g)
+    else:
+        ctx.dataset.store.remove_graph(g)
+
+
+def _transfer(ctx: QueryContext, src: Graph, dst: Graph, *, clear: bool) -> bool:
+    """Copy triples, returning False for a missing or identical source."""
+    if src.identifier == dst.identifier:
+        return False
+
+    if not isinstance(ctx.dataset, Dataset):
+        # A ConjunctiveGraph source can include the destination itself.
+        if clear:
+            dst.remove((None, None, None))
+        dst += src
+        return True
+
+    # Avoid counting the entire graph or enumerating contexts for a nonempty
+    # source. A missing source must leave the destination unchanged.
+    triples = iter(src)
+    first = next(triples, None)
+    if first is None and ctx.dataset.get_graph(src.identifier) is None:
+        return False
+
+    if clear:
+        dst.remove((None, None, None))
+
+    if first is not None:
+        dst += chain((first,), triples)
+    elif ctx.dataset.get_graph(dst.identifier) is None:
+        # BerkeleyDB unregisters a graph when it is cleared.
+        ctx.dataset.store.add_graph(dst)
+    return True
 
 
 def _graphAll(ctx: QueryContext, g: str) -> Sequence[Graph]:
@@ -46,16 +93,17 @@ def _graphAll(ctx: QueryContext, g: str) -> Sequence[Graph]:
     """
     if g == "DEFAULT":
         # type error: List item 0 has incompatible type "Optional[Graph]"; expected "Graph"
-        return [ctx.graph]  # type: ignore[list-item]
+        return [_defaultGraph(ctx)]  # type: ignore[list-item]
     elif g == "NAMED":
+        default = _defaultGraph(ctx)
         return [
             # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
             c
-            for c in ctx.dataset.contexts()
-            if c.identifier != ctx.graph.identifier  # type: ignore[union-attr]
+            for c in ctx.dataset.graphs()
+            if c.identifier != default.identifier  # type: ignore[union-attr]
         ]
     elif g == "ALL":
-        return list(ctx.dataset.contexts())
+        return list(ctx.dataset.graphs())
     else:
         return [ctx.dataset.get_context(_resolve_term(ctx, g))]
 
@@ -88,8 +136,21 @@ def evalClear(ctx: QueryContext, u: CompValue) -> None:
     """
     http://www.w3.org/TR/sparql11-update/#clear
     """
+    # ctx.dataset raises for CLEAR DEFAULT on a standalone Graph.
+    dataset = ctx._dataset
     for g in _graphAll(ctx, u.graphiri):
+        # An explicit IRI can refer to a missing graph. Leave both missing
+        # and already empty graphs alone instead of creating a new one.
+        if (
+            isinstance(dataset, Dataset)
+            and u.graphiri not in ("DEFAULT", "NAMED", "ALL")
+            and next(iter(g), None) is None
+        ):
+            continue
         g.remove((None, None, None))
+        if isinstance(dataset, Dataset):
+            # BerkeleyDB unregisters the graph on wildcard removal.
+            dataset.store.add_graph(g)
 
 
 def evalDrop(ctx: QueryContext, u: CompValue) -> None:
@@ -98,7 +159,7 @@ def evalDrop(ctx: QueryContext, u: CompValue) -> None:
     """
     if ctx.dataset.store.graph_aware:
         for g in _graphAll(ctx, u.graphiri):
-            ctx.dataset.store.remove_graph(g)
+            _removeGraph(ctx, g)
     else:
         evalClear(ctx, u)
 
@@ -238,12 +299,7 @@ def evalAdd(ctx: QueryContext, u: CompValue) -> None:
     srcg = _graphOrDefault(ctx, src)
     dstg = _graphOrDefault(ctx, dst)
 
-    # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
-    if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
-        return
-
-    # type error: Unsupported left operand type for + ("None")
-    dstg += srcg  # type: ignore[operator]
+    _transfer(ctx, srcg, dstg, clear=False)  # type: ignore[arg-type]
 
 
 def evalMove(ctx: QueryContext, u: CompValue) -> None:
@@ -261,19 +317,12 @@ def evalMove(ctx: QueryContext, u: CompValue) -> None:
     srcg = _graphOrDefault(ctx, src)
     dstg = _graphOrDefault(ctx, dst)
 
-    # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
-    if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
+    if not _transfer(ctx, srcg, dstg, clear=True):  # type: ignore[arg-type]
         return
 
-    # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
-    dstg.remove((None, None, None))  # type: ignore[union-attr]
-
-    # type error: Unsupported left operand type for + ("None")
-    dstg += srcg  # type: ignore[operator]
-
     if ctx.dataset.store.graph_aware:
-        # type error: Argument 1 to "remove_graph" of "Store" has incompatible type "Optional[Graph]"; expected "Graph"
-        ctx.dataset.store.remove_graph(srcg)  # type: ignore[arg-type]
+        # type error: Argument 1 has incompatible type "Optional[Graph]"; expected "Graph"
+        _removeGraph(ctx, srcg)  # type: ignore[arg-type]
     else:
         # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
         srcg.remove((None, None, None))  # type: ignore[union-attr]
@@ -293,15 +342,7 @@ def evalCopy(ctx: QueryContext, u: CompValue) -> None:
     srcg = _graphOrDefault(ctx, src)
     dstg = _graphOrDefault(ctx, dst)
 
-    # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
-    if srcg.identifier == dstg.identifier:  # type: ignore[union-attr]
-        return
-
-    # type error: Item "None" of "Optional[Graph]" has no attribute "remove"
-    dstg.remove((None, None, None))  # type: ignore[union-attr]
-
-    # type error: Unsupported left operand type for + ("None")
-    dstg += srcg  # type: ignore[operator]
+    _transfer(ctx, srcg, dstg, clear=True)  # type: ignore[arg-type]
 
 
 def evalUpdate(
