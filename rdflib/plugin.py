@@ -97,6 +97,15 @@ _OPTIONAL_PACKAGE_EXTRAS = {
 }
 
 
+# Formats whose plugins are supplied by an optional package's own entry points.
+# When that package is absent the format is not registered at all, so ``get``
+# names the extra instead of reporting an unknown format.
+_OPTIONAL_FORMAT_EXTRAS = {
+    "jelly": ("pyjelly", "jelly"),
+    "application/x-jelly-rdf": ("pyjelly", "jelly"),
+}
+
+
 class Plugin(Generic[PluginT]):
     def __init__(
         self, name: str, kind: type[PluginT], module_path: str, class_name: str
@@ -153,6 +162,13 @@ def get(name: str, kind: type[PluginT]) -> type[PluginT]:
     try:
         p: Plugin[PluginT] = _plugins[(name, kind)]
     except KeyError:
+        optional = _OPTIONAL_FORMAT_EXTRAS.get(name)
+        if optional is not None:
+            package, extra = optional
+            raise PluginDependencyException(
+                f"The {name!r} plugin needs the optional package {package!r}. "
+                f"Install it with: pip install rdflib[{extra}]"
+            ) from None
         raise PluginException("No plugin registered for (%s, %s)" % (name, kind))
     return p.getClass()
 

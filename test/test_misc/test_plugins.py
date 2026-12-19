@@ -216,18 +216,15 @@ def test_parse_does_not_guess_another_format_when_extra_is_missing(
     """
     monkeypatch.setitem(sys.modules, "pyjelly", None)
     monkeypatch.delitem(sys.modules, "pyjelly.integrations.rdflib.parse", raising=False)
-    monkeypatch.setattr(
-        rdflib.plugin,
-        "_plugins",
-        {
-            **rdflib.plugin._plugins,
-            ("jelly", Parser): rdflib.plugin.Plugin(
-                "jelly",
-                Parser,
-                "pyjelly.integrations.rdflib.parse",
-                "RDFLibJellyParser",
-            ),
-        },
+    monkeypatch.setitem(
+        rdflib.plugin._plugins,
+        ("jelly", Parser),
+        rdflib.plugin.Plugin(
+            "jelly",
+            Parser,
+            "pyjelly.integrations.rdflib.parse",
+            "RDFLibJellyParser",
+        ),
     )
     # Stands in for a URL such as https://example.org/data.rdf, whose suffix
     # would otherwise make parse() fall back to RDF/XML.
@@ -237,3 +234,27 @@ def test_parse_does_not_guess_another_format_when_extra_is_missing(
     with pytest.raises(rdflib.plugin.PluginDependencyException) as exc_info:
         rdflib.Graph().parse(source, format="jelly")
     assert "pip install rdflib[jelly]" in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [Parser, Serializer],
+)
+@pytest.mark.parametrize("name", ["jelly", "application/x-jelly-rdf"])
+def test_unregistered_jelly_format_names_the_extra(
+    monkeypatch: pytest.MonkeyPatch, name: str, kind: type
+) -> None:
+    """
+    Without pyjelly its entry points are absent, so the format is simply not
+    registered; the error must still say which extra provides it.
+    """
+    monkeypatch.delitem(rdflib.plugin._plugins, (name, kind), raising=False)
+    with pytest.raises(rdflib.plugin.PluginDependencyException) as exc_info:
+        rdflib.plugin.get(name, kind)
+    assert "pip install rdflib[jelly]" in str(exc_info.value)
+
+
+def test_unregistered_unknown_format_is_still_a_plain_plugin_error() -> None:
+    with pytest.raises(rdflib.plugin.PluginException) as exc_info:
+        rdflib.plugin.get("no-such-format", Parser)
+    assert not isinstance(exc_info.value, rdflib.plugin.PluginDependencyException)
