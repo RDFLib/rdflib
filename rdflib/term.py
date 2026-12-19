@@ -1633,8 +1633,6 @@ class Literal(Identifier):
         elif self.datatype == _XSD_BOOLEAN:
             if lexical in ("true", "false"):
                 return lexical
-        else:
-            return lexical
         return None
 
     def _literal_n3(
@@ -2084,7 +2082,6 @@ _PLAIN_LITERAL_TYPES: tuple[URIRef, ...] = (
     _XSD_BOOLEAN,
     _XSD_DOUBLE,
     _XSD_DECIMAL,
-    _OWL_RATIONAL,
 )
 
 # these have special INF and NaN XSD representations
