@@ -93,3 +93,13 @@ def test_vocab_property_index_skips_keyword_values() -> None:
         (BASE.S, VOCAB.p, BASE.a),
         (BASE.a, VOCAB.name, Literal("thing")),
     }
+
+
+def test_jsonld_10_expands_defined_keyword_shaped_type() -> None:
+    doc = {
+        "@context": {**CONTEXT, "@foo": str(VOCAB.Thing)},
+        "@id": "S",
+        "@type": "@foo",
+    }
+    graph = Graph().parse(data=json.dumps(doc), format="json-ld", version=1.0)
+    assert set(graph) == {(BASE.S, RDF.type, VOCAB.Thing)}

@@ -546,11 +546,12 @@ class Parser:
                 graph.add((subj, pred, obj))
 
     @staticmethod
-    def _is_vocab_keyword(term: Term, value: Any) -> bool:
+    def _is_vocab_keyword(context: Context, term: Term, value: Any) -> bool:
         return (
             term.type == VOCAB
             and isinstance(value, str)
             and _KEYWORD_FORM.fullmatch(value) is not None
+            and (context.version >= 1.1 or value not in context.terms)
         )
 
     def _parse_container(
@@ -629,7 +630,7 @@ class Parser:
                 )
                 for k, values in obj.items()
                 for o in (values if isinstance(values, list) else [values])
-                if not self._is_vocab_keyword(term, o)
+                if not self._is_vocab_keyword(context, term, o)
             ]
 
         elif INDEX in term.container:
@@ -639,7 +640,7 @@ class Parser:
                     nodes = [nodes]
                 for node in nodes:
                     if v11 and term.index and key not in context.get_keys(NONE):
-                        if self._is_vocab_keyword(term, node):
+                        if self._is_vocab_keyword(context, term, node):
                             continue
                         if not isinstance(node, dict):
                             node = {ID: node}
@@ -703,7 +704,7 @@ class Parser:
                 # IRI expansion returns a keyword as is and drops a
                 # keyword-shaped string (JSON-LD 1.1 API, section 5.2.2,
                 # steps 1 and 2); neither is an IRI, so no triple follows.
-                if self._is_vocab_keyword(term, node):
+                if self._is_vocab_keyword(context, term, node):
                     return None
                 node = {ID: context.expand(node) or context.resolve_iri(node)}
             elif term and term.type and term.type not in (ID, VOCAB, NONE):
