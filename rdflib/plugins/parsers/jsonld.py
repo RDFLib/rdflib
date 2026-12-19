@@ -484,6 +484,12 @@ class Parser:
             term = context.terms.get(key)
             if term and term.id is None:
                 return
+            # JSON-LD 1.1 Expansion step 14: a @nest value is expanded in the
+            # active context of its containing node, with the nesting term's
+            # property-scoped context layered on top if it has one. The
+            # containing node's type-scoped context is already active here;
+            # get_context_for_term applies the nesting term's scoped context.
+            subcontext = context.get_context_for_term(term)
             objs = obj if isinstance(obj, list) else [obj]
             for obj in objs:
                 if not isinstance(obj, dict):
@@ -492,9 +498,7 @@ class Parser:
                     # NOTE: we've already captured subject
                     if nkey in context.get_keys(ID):
                         continue
-                    subcontext = context.get_context_for_type(obj)
-                    # type error: Argument 3 to "_key_to_graph" of "Parser" has incompatible type "Optional[Context]"; expected "Context"
-                    self._key_to_graph(dataset, graph, subcontext, subj, nkey, nobj)  # type: ignore[arg-type]
+                    self._key_to_graph(dataset, graph, subcontext, subj, nkey, nobj)
             return
 
         pred_uri = term.id if term else context.expand(key)
