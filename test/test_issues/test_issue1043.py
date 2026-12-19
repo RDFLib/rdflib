@@ -10,7 +10,7 @@ def test_issue_1043():
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 <http://example.org/number>
-    rdfs:label 4e-08 ;
+    rdfs:label "4e-08"^^xsd:decimal ;
 .
 
 """
