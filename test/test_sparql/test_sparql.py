@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import datetime
+import itertools
 import logging
+import types
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -246,6 +249,93 @@ def test_named_filter_graph_query():
             initNs={"ex": ex},
         )
     ) == [(Literal("Susan"),)]
+
+
+@pytest.mark.parametrize("graph", ["ex:g", "?g"])
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "BIND(EXISTS { ?s ex:p ?o } AS ?e)",
+        "FILTER EXISTS { ?s ex:p ?o } BIND(true AS ?e)",
+    ],
+    ids=["bind", "filter"],
+)
+def test_exists_inside_graph_block(graph: str, pattern: str) -> None:
+    """
+    This is issue https://github.com/RDFLib/rdflib/issues/3585
+
+    The solutions of the join with the sub-select share one context. Once
+    the first one left the GRAPH block, EXISTS ran on the default graph for
+    the others.
+    """
+    ex = Namespace("https://ex.com/")
+    ds = Dataset()
+    for s in (ex.s1, ex.s2, ex.s3):
+        ds.graph(ex.g).add((s, ex.p, ex.o))
+
+    result = ds.query(
+        f"""
+        SELECT ?s ?e WHERE {{ GRAPH {graph} {{
+            {{ SELECT DISTINCT ?o WHERE {{ ?x ex:p ?o }} }}
+            ?s ex:p ?o .
+            {pattern}
+        }} }}
+        """,
+        initNs={"ex": ex},
+    )
+
+    assert sorted(result) == [
+        (ex.s1, Literal(True)),
+        (ex.s2, Literal(True)),
+        (ex.s3, Literal(True)),
+    ]
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "GRAPH ex:g { BIND(NOW() AS ?inner) } BIND(NOW() AS ?outer)",
+        "GRAPH ?g { BIND(NOW() AS ?inner) } BIND(NOW() AS ?outer)",
+        "BIND(NOW() AS ?outer) { SELECT (NOW() AS ?inner) WHERE {} }",
+    ],
+    ids=["graph", "graph-variable", "subselect"],
+)
+def test_now_is_one_time_per_query(monkeypatch: MonkeyPatch, where: str) -> None:
+    """
+    Every NOW() in one query execution returns the same time, also inside a
+    GRAPH block or a sub-select, which evaluate on contexts of their own.
+    https://www.w3.org/TR/sparql11-query/#func-now
+
+    The clock moves on by a second at each reading, so a context that reads it
+    again gets a different time.
+    """
+    seconds = itertools.count()
+    start = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+
+    class Clock:
+        @staticmethod
+        def now(tz: datetime.tzinfo | None = None) -> datetime.datetime:
+            return start + datetime.timedelta(seconds=next(seconds))
+
+    monkeypatch.setattr(
+        sparql, "datetime", types.SimpleNamespace(datetime=Clock, UTC=datetime.UTC)
+    )
+
+    ex = Namespace("https://ex.com/")
+    ds = Dataset()
+    ds.graph(ex.g).add((ex.s, ex.p, ex.o))
+
+    result = list(
+        ds.query(
+            f"SELECT ?inner ?outer WHERE {{ {where} }}",
+            initNs={"ex": ex},
+        )
+    )
+
+    assert len(result) == 1
+    row = result[0]
+    assert isinstance(row, ResultRow)
+    assert row.inner == row.outer == Literal(start)
 
 
 def test_txtresult():
