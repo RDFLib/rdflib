@@ -109,3 +109,21 @@ def test_jsonld_10_expands_unknown_terms_but_skips_keywords() -> None:
     doc = {"@context": CONTEXT, "@id": "S", "@type": ["@foo", "@id"]}
     graph = Graph().parse(data=json.dumps(doc), format="json-ld", version=1.0)
     assert set(graph) == {(BASE.S, RDF.type, VOCAB["@foo"])}
+
+
+@pytest.mark.parametrize("local_context", [None, {}])
+def test_jsonld_10_preserves_version_when_resetting_context(
+    local_context: dict[str, Any] | None,
+) -> None:
+    doc = {
+        "@id": str(BASE.S),
+        str(BASE.p): {
+            "@context": local_context,
+            "@id": str(BASE.T),
+            "@type": ["@foo", "@id", "Thing"],
+        },
+    }
+    graph = Graph().parse(
+        data=json.dumps(doc), format="json-ld", version=1.0, publicID=str(BASE)
+    )
+    assert set(graph.objects(BASE.T, RDF.type)) == {BASE["@foo"], BASE.Thing}
