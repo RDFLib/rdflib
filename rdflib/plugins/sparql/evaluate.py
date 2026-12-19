@@ -147,10 +147,16 @@ def evalLazyJoin(
     essentially doing the join implicitly
     hopefully evaluating much fewer triples
     """
+    outer = ctx.solution()
     for a in evalPart(ctx, join.p1):
+        if outer:
+            if not outer.compatible(a):
+                continue
+            a = a.merge(outer)
         c = ctx.thaw(a)
         for b in evalPart(c, join.p2):
-            yield b.merge(a)  # merge, as some bindings may have been forgotten
+            if b.compatible(a):
+                yield b.merge(a)  # merge, as some bindings may have been forgotten
 
 
 def evalJoin(ctx: QueryContext, join: CompValue) -> Generator[FrozenDict, None, None]:
@@ -161,7 +167,7 @@ def evalJoin(ctx: QueryContext, join: CompValue) -> Generator[FrozenDict, None, 
         return evalLazyJoin(ctx, join)
     else:
         a = evalPart(ctx, join.p1)
-        b = set(evalPart(ctx, join.p2))
+        b = list(evalPart(ctx, join.p2))
         return _join(a, b)
 
 
@@ -184,25 +190,45 @@ def evalLeftJoin(
     ctx: QueryContext, join: CompValue
 ) -> Generator[FrozenBindings, None, None]:
     # import pdb; pdb.set_trace()
-    for a in evalPart(ctx, join.p1):
+    outer = ctx.solution()
+    p1_vars = join.p1._vars
+    p2_vars = join.p2._vars
+    for a_raw in evalPart(ctx, join.p1):
+        if outer:
+            if not outer.compatible(a_raw):
+                continue
+            a = a_raw.merge(outer)
+        else:
+            a = a_raw
+        local_vars = (
+            None
+            if p1_vars is None or p2_vars is None
+            else (set(a_raw.keys()) & p1_vars) | p2_vars
+        )
         ok = False
         c = ctx.thaw(a)
         for b in evalPart(c, join.p2):
-            if _ebv(join.expr, b.forget(ctx)):
+            if not b.compatible(a):
+                continue
+            merged = b.merge(a)
+            if _ebv(join.expr, merged.forget(ctx, _except=local_vars)):
                 ok = True
-                yield b.merge(a)
+                yield merged
         if not ok:
             # we've cheated, the ctx above may contain
             # vars bound outside our scope
             # before we yield a solution without the OPTIONAL part
             # check that we would have had no OPTIONAL matches
             # even without prior bindings...
-            p1_vars = join.p1._vars
-            if p1_vars is None or not any(
-                _ebv(join.expr, b)
-                for b in evalPart(ctx.thaw(a.remember(p1_vars)), join.p2)
-            ):
+            if not outer or p1_vars is None:
                 yield a
+            else:
+                a_p1 = a_raw.remember(p1_vars)
+                if not any(
+                    b.compatible(a_p1) and _ebv(join.expr, b.merge(a_p1))
+                    for b in evalPart(ctx.thaw(a_p1), join.p2)
+                ):
+                    yield a
 
 
 def evalFilter(
@@ -271,7 +297,11 @@ def evalMultiset(ctx: QueryContext, part: CompValue):
     if part.p.name == "values":
         return evalValues(ctx, part)
 
-    return evalPart(ctx, part.p)
+    outer = ctx.solution()
+    res = evalPart(ctx.clean(), part.p)
+    if outer:
+        return (row for row in res if outer.compatible(row))
+    return res
 
 
 def evalPart(ctx: QueryContext, part: CompValue) -> Any:

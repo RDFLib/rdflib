@@ -1359,3 +1359,613 @@ def test_order_by_expression_erroring_for_every_solution(order_by: str) -> None:
     query = f"SELECT ?o WHERE {{ VALUES ?o {{ 1 2 }} }} ORDER BY {order_by}"
     rows = [row for row in Graph().query(query)]
     assert sorted(rows) == [(Literal(1),), (Literal(2),)]
+
+
+@pytest.mark.parametrize(
+    "query_str",
+    [
+        """
+        PREFIX ex: <http://example.org/>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?s ?label WHERE {
+            { ?s a ex:Wanted }
+            { ?s ex:colour ?colour }
+            { ?s rdfs:label ?label }
+        }
+        """,
+        """
+        PREFIX ex: <http://example.org/>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?s ?label WHERE {
+            ?s a ex:Wanted .
+            ?s ex:colour ?colour .
+            VALUES ?predicate { rdfs:label }
+            ?s ?predicate ?label .
+        }
+        """,
+    ],
+    ids=["three-group-patterns", "values-between-bgps"],
+)
+def test_nested_join_lazy_propagation(query_str: str) -> None:
+    """Nested joins over pushable patterns stay lazy and push bindings into the final BGP."""
+    query = translateQuery(parseQuery(query_str))
+
+    joins: list[CompValue] = []
+
+    def collect_joins(node: Any) -> None:
+        if isinstance(node, CompValue) and node.name == "Join":
+            joins.append(node)
+
+    rdflib.plugins.sparql.algebra.traverse(query.algebra, visitPost=collect_joins)
+    assert len(joins) == 2
+    assert all(join.lazy is True for join in joins)
+
+    g = Graph()
+    ex = Namespace("http://example.org/")
+    for i in range(50):
+        s = ex[f"item{i}"]
+        if i < 2:
+            g.add((s, RDF.type, ex.Wanted))
+        g.add((s, ex.colour, Literal(f"col{i % 3}")))
+        g.add((s, RDFS.label, Literal(f"label{i}")))
+
+    patterns_seen: list[tuple[Any, Any, Any]] = []
+    orig_triples = g.triples
+
+    def tracking_triples(triple: tuple[Any, Any, Any]):
+        patterns_seen.append(triple)
+        return orig_triples(triple)
+
+    g.triples = tracking_triples  # type: ignore[method-assign]
+    rows = sorted(g.query(query))
+    assert rows == [
+        (ex.item0, Literal("label0")),
+        (ex.item1, Literal("label1")),
+    ]
+    # Because the outer join is lazy, the final triple pattern receives ?s bound
+    # rather than scanning all triples or all rdfs:label triples in the graph.
+    assert (None, None, None) not in patterns_seen
+    assert (None, RDFS.label, None) not in patterns_seen
+
+
+def test_join_lazy_respects_non_pushable_rhs() -> None:
+    """Subqueries, aggregates, slices, BIND, OPTIONAL, and MINUS on the RHS must not be lazily joined."""
+    g = Graph()
+    ex = Namespace("http://example.org/")
+    g.add((ex.a, ex.p, Literal(1)))
+    g.add((ex.a, ex.q, Literal(10)))
+    g.add((ex.b, ex.p, Literal(2)))
+    g.add((ex.b, ex.q, Literal(20)))
+    g.add((ex.c, ex.p, Literal(3)))
+
+    # Subquery with COUNT sharing unprojected variable ?s: pushing outer ?s would
+    # evaluate COUNT(?s) as 1 per row instead of 3 across the graph.
+    count_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?cnt WHERE {
+        { ?s ex:p ?x }
+        { ?s ex:q ?y }
+        { SELECT (COUNT(?s) AS ?cnt) WHERE { ?s ex:p ?z } }
+    }
+    """
+    compiled_count = translateQuery(parseQuery(count_query))
+    outer_join = compiled_count.algebra.p.p
+    assert outer_join.name == "Join"
+    assert outer_join.lazy is False
+    assert sorted(g.query(compiled_count)) == [
+        (ex.a, Literal(3)),
+        (ex.b, Literal(3)),
+    ]
+
+    # Subquery with LIMIT on RHS must apply LIMIT globally, not per LHS row.
+    limit_rhs_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?y WHERE {
+        ?s ex:p ?x .
+        { SELECT ?s ?y WHERE { ?s ex:q ?y } ORDER BY ?s LIMIT 1 }
+    }
+    """
+    compiled_limit_rhs = translateQuery(parseQuery(limit_rhs_query))
+    assert compiled_limit_rhs.algebra.p.p.lazy is False
+    assert list(g.query(compiled_limit_rhs)) == [(ex.a, Literal(10))]
+
+    # Subquery with LIMIT on LHS can still lazily push its bounded results into a BGP RHS.
+    limit_lhs_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?y WHERE {
+        { SELECT ?s WHERE { ?s ex:p ?x } ORDER BY ?s LIMIT 2 }
+        ?s ex:q ?y .
+    }
+    """
+    compiled_limit_lhs = translateQuery(parseQuery(limit_lhs_query))
+    assert compiled_limit_lhs.algebra.p.p.lazy is True
+    assert sorted(g.query(compiled_limit_lhs)) == [
+        (ex.a, Literal(10)),
+        (ex.b, Literal(20)),
+    ]
+
+    empty = Graph()
+
+    # Nested BIND with conflicting variable value must not be overwritten by LHS.
+    bind_conflict_query = "SELECT ?x WHERE { VALUES ?x { 1 } { VALUES ?y { 2 } VALUES ?z { 4 } BIND(3 AS ?x) } }"
+    compiled_bind = translateQuery(parseQuery(bind_conflict_query))
+    assert compiled_bind.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_bind)) == []
+
+    # Nested OPTIONAL with FILTER referencing inner variable must keep valid rows.
+    opt_filter_query = (
+        "SELECT ?x ?y ?z WHERE { VALUES ?x { 1 } "
+        "{ VALUES ?x { 1 } VALUES ?y { 2 } OPTIONAL { VALUES ?z { 3 } FILTER(?x = 1) } } }"
+    )
+    compiled_opt = translateQuery(parseQuery(opt_filter_query))
+    assert compiled_opt.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_opt)) == [(Literal(1), Literal(2), Literal(3))]
+
+    # Non-lazy join with plain subquery preserves duplicate rows (SPARQL multiset join).
+    subquery_dups_query = (
+        "SELECT ?x WHERE { VALUES ?x { 1 } { SELECT ?x WHERE { VALUES ?x { 1 1 } } } }"
+    )
+    compiled_dups = translateQuery(parseQuery(subquery_dups_query))
+    assert compiled_dups.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_dups)) == [(Literal(1),), (Literal(1),)]
+
+    # Direct nested MINUS on RHS must keep outer join non-lazy and preserve unmatched LHS rows.
+    minus_query = "SELECT ?x ?y WHERE { VALUES ?x { 1 } { VALUES ?y { 2 } MINUS { VALUES ?z { 3 } } } }"
+    compiled_minus = translateQuery(parseQuery(minus_query))
+    assert compiled_minus.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_minus)) == [(Literal(1), Literal(2))]
+
+
+def test_join_lazy_respects_nested_filter_scope() -> None:
+    """Nested FILTER groups must not receive pushed outer bindings, while same-group and LHS filters keep joins lazy."""
+    empty = Graph()
+    ex = Namespace("http://example.org/")
+    g = Graph()
+    g.add((ex.a, ex.p, Literal(1)))
+    g.add((ex.b, ex.q, Literal(2)))
+
+    not_bound_query = "SELECT ?x ?y WHERE { VALUES ?x { 1 } { VALUES ?y { 2 } VALUES ?z { 3 } FILTER(!BOUND(?x)) } }"
+    compiled_not_bound = translateQuery(parseQuery(not_bound_query))
+    assert compiled_not_bound.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_not_bound)) == [(Literal(1), Literal(2))]
+
+    bound_query = "SELECT ?x ?y WHERE { VALUES ?x { 1 } { VALUES ?y { 2 } VALUES ?z { 3 } FILTER(BOUND(?x)) } }"
+    compiled_bound = translateQuery(parseQuery(bound_query))
+    assert compiled_bound.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_bound)) == []
+
+    inner_values_eq = "SELECT ?x ?y WHERE { VALUES ?x { 1 } { VALUES ?x { 1 } VALUES ?y { 2 } FILTER(?x = 1) } }"
+    compiled_values_eq = translateQuery(parseQuery(inner_values_eq))
+    assert compiled_values_eq.algebra.p.p.lazy is False
+    assert list(empty.query(compiled_values_eq)) == [(Literal(1), Literal(2))]
+
+    union_filter_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?y WHERE {
+        VALUES ?x { ex:a }
+        {
+            { ?x ex:p ?v } UNION { ?y ex:q ?w }
+            VALUES ?z { 3 }
+            FILTER(?x = ex:a)
+        }
+    }
+    """
+    compiled_union = translateQuery(parseQuery(union_filter_query))
+    assert compiled_union.algebra.p.p.lazy is False
+    assert list(g.query(compiled_union)) == [(ex.a, None)]
+
+    exists_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?y WHERE {
+        VALUES ?x { ex:other }
+        {
+            VALUES ?y { 2 }
+            VALUES ?z { 3 }
+            FILTER(EXISTS { ?x ex:p 1 })
+        }
+    }
+    """
+    compiled_exists = translateQuery(parseQuery(exists_query))
+    assert compiled_exists.algebra.p.p.lazy is False
+    assert list(g.query(compiled_exists)) == [(ex.other, Literal(2))]
+
+    same_group_filter = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?y WHERE {
+        { ?s ex:p ?x }
+        { ?s ex:p ?y }
+        FILTER(?y = 1)
+    }
+    """
+    compiled_same_group = translateQuery(parseQuery(same_group_filter))
+    assert compiled_same_group.algebra.p.p.name == "Filter"
+    assert compiled_same_group.algebra.p.p.p.name == "Join"
+    assert compiled_same_group.algebra.p.p.p.lazy is True
+    assert list(g.query(compiled_same_group)) == [(ex.a, Literal(1))]
+
+    lhs_filter_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?y WHERE {
+        { ?s ex:p ?x FILTER(?x = 1) }
+        { ?s ex:p ?y }
+    }
+    """
+    compiled_lhs_filter = translateQuery(parseQuery(lhs_filter_query))
+    assert compiled_lhs_filter.algebra.p.p.lazy is True
+    assert list(g.query(compiled_lhs_filter)) == [(ex.a, Literal(1))]
+
+
+def test_join_lazy_respects_variable_graph_and_zero_length_paths() -> None:
+    """Variable GRAPH patterns and variable-endpoint zero-length property paths must not receive pushed bindings."""
+    ex = Namespace("http://example.org/")
+    ds = Dataset()
+    ds.default_graph.add((ex.s_def, ex.p, Literal(0)))
+    ds.graph(ex.g1).add((ex.s1, ex.p, Literal(1)))
+    ds.graph(ex.g1).add((ex.s1, ex.q, Literal(1)))
+    ds.graph(ex.g1).add((ex.s1, ex.r, Literal(1)))
+
+    for graph_term, body in [
+        ("<http://example.org/missing>", "VALUES ?z { 3 }"),
+        ("1", "VALUES ?z { 3 }"),
+        (f"<{ds.default_graph.identifier}>", "?s ?p ?o"),
+    ]:
+        q = f"SELECT ?g ?y WHERE {{ VALUES ?g {{ {graph_term} }} {{ VALUES ?y {{ 2 }} GRAPH ?g {{ {body} }} }} }}"
+        compiled = translateQuery(parseQuery(q))
+        assert compiled.algebra.p.p.lazy is False
+        assert list(ds.query(compiled)) == []
+
+    const_graph_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?v WHERE {
+        VALUES ?s { ex:s1 }
+        {
+            VALUES ?y { 2 }
+            GRAPH ex:g1 { ?s ex:p ?v }
+        }
+    }
+    """
+    compiled_const_graph = translateQuery(parseQuery(const_graph_query))
+    assert compiled_const_graph.algebra.p.p.lazy is True
+    assert list(ds.query(compiled_const_graph)) == [(ex.s1, Literal(1))]
+
+    const_graph_multi_row_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?s ?o WHERE {
+        VALUES (?s ?o) { (ex:s1 1) }
+        {
+            VALUES ?z { 1 }
+            GRAPH ex:g1 {
+                ?s (ex:p|ex:q) ?o .
+                ?s ex:r ?o .
+            }
+        }
+    }
+    """
+    compiled_const_graph_multi = translateQuery(parseQuery(const_graph_multi_row_query))
+    assert compiled_const_graph_multi.algebra.p.p.lazy is True
+    assert list(ds.query(compiled_const_graph_multi)) == [
+        (ex.s1, Literal(1)),
+        (ex.s1, Literal(1)),
+    ]
+
+    g = Graph()
+    g.add((ex.a, ex.p, ex.b))
+    g.add((ex.b, ex.q, Literal("")))
+    g.add((ex.b, ex.q, Literal("nonempty")))
+    g.add((ex.c, ex.q, Literal("other")))
+    for path_expr in ["ex:p*", "ex:p?", "(ex:q|ex:p*)"]:
+        q = (
+            f"PREFIX ex: <http://example.org/> "
+            f"SELECT ?x ?y WHERE {{ VALUES ?x {{ ex:missing }} {{ VALUES ?z {{ 1 }} ?x {path_expr} ?y }} }}"
+        )
+        compiled = translateQuery(parseQuery(q))
+        assert compiled.algebra.p.p.lazy is False
+        assert list(g.query(compiled)) == []
+
+    plus_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?y WHERE {
+        VALUES ?x { ex:a }
+        {
+            VALUES ?z { 1 }
+            ?x ex:p+ ?y
+        }
+    }
+    """
+    compiled_plus = translateQuery(parseQuery(plus_query))
+    assert compiled_plus.algebra.p.p.lazy is True
+    assert list(g.query(compiled_plus)) == [(ex.a, ex.b)]
+
+    empty_literal_path_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?o WHERE {
+        VALUES ?o { "" }
+        {
+            VALUES ?z { 1 }
+            ?x ex:q+ ?o
+        }
+    }
+    """
+    compiled_empty_lit = translateQuery(parseQuery(empty_literal_path_query))
+    assert compiled_empty_lit.algebra.p.p.lazy is True
+    assert list(g.query(compiled_empty_lit)) == [(ex.b, Literal(""))]
+
+    empty_literal_seq_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?o WHERE {
+        VALUES ?o { "" }
+        {
+            VALUES ?z { 1 }
+            ?x (ex:p/ex:q) ?o
+        }
+    }
+    """
+    compiled_empty_seq = translateQuery(parseQuery(empty_literal_seq_query))
+    assert compiled_empty_seq.algebra.p.p.lazy is True
+    assert list(g.query(compiled_empty_seq)) == [(ex.a, Literal(""))]
+
+    concrete_star_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?y WHERE {
+        VALUES ?y { ex:a }
+        {
+            VALUES ?z { 1 }
+            ex:a ex:p* ?y
+        }
+    }
+    """
+    compiled_concrete_star = translateQuery(parseQuery(concrete_star_query))
+    assert compiled_concrete_star.algebra.p.p.lazy is True
+    assert list(g.query(compiled_concrete_star)) == [(ex.a,)]
+
+
+def test_now_constant_across_graph_and_cloned_contexts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SPARQL 1.1 NOW() must return one timestamp per query across GRAPH and cloned contexts."""
+    import datetime as dt
+    import types
+
+    import rdflib.plugins.sparql.sparql as sparql_mod
+
+    tick = 0
+
+    class AdvancingDateTime:
+        @classmethod
+        def now(cls, tz: dt.tzinfo | None = None) -> dt.datetime:
+            nonlocal tick
+            tick += 1
+            return dt.datetime(2026, 1, 1, 0, 0, tick, tzinfo=tz)
+
+    monkeypatch.setattr(
+        sparql_mod,
+        "datetime",
+        types.SimpleNamespace(datetime=AdvancingDateTime, UTC=dt.UTC),
+    )
+
+    ex = Namespace("http://example.org/")
+    ds = Dataset()
+    ds.graph(ex.g1).add((ex.s1, ex.p, Literal(1)))
+    ds.graph(ex.g2).add((ex.s2, ex.p, Literal(2)))
+
+    const_graph_now = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?a ?b WHERE {
+        GRAPH ex:g1 { BIND(NOW() AS ?a) }
+        BIND(NOW() AS ?b)
+        FILTER(?a = ?b)
+    }
+    """
+    rows_const: list[Any] = list(ds.query(const_graph_now))
+    assert len(rows_const) == 1
+    assert rows_const[0][0] == rows_const[0][1]
+
+    var_graph_now = """
+    SELECT ?g ?a ?b WHERE {
+        GRAPH ?g { BIND(NOW() AS ?a) }
+        BIND(NOW() AS ?b)
+        FILTER(?a = ?b)
+    }
+    """
+    rows_var: list[Any] = list(ds.query(var_graph_now))
+    assert len(rows_var) == 2
+    assert len({row[1] for row in rows_var}) == 1
+    assert all(row[1] == row[2] for row in rows_var)
+    # Distinct queries must still read a fresh timestamp.
+    assert rows_var[0][1] != rows_const[0][0]
+
+    eager_join_now = """
+    SELECT ?a ?b WHERE {
+        VALUES ?x { 1 }
+        { VALUES ?y { 2 } BIND(NOW() AS ?a) }
+        BIND(NOW() AS ?b)
+        FILTER(?a = ?b)
+    }
+    """
+    rows_eager: list[Any] = list(ds.query(eager_join_now))
+    assert len(rows_eager) == 1
+    assert rows_eager[0][0] == rows_eager[0][1]
+
+    values_rows_now = "SELECT ?x ?a WHERE { VALUES ?x { 1 2 } BIND(NOW() AS ?a) }"
+    rows_values: list[Any] = list(ds.query(values_rows_now))
+    assert len(rows_values) == 2
+    assert rows_values[0][1] == rows_values[1][1]
+
+
+def test_lazy_join_preserves_outer_bindings_and_service_clauses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """evalLazyJoin must keep outer bindings when p1 projects/omits them, and SERVICE with LIMIT/VALUES stays eager."""
+    import rdflib.plugins.sparql.evaluate as evaluate_mod
+    from rdflib.plugins.sparql.sparql import FrozenBindings
+
+    ex = Namespace("http://example.org/")
+    g = Graph()
+    g.add((ex.z1, ex.r, Literal(1)))
+    g.add((ex.a, ex.p, Literal(2)))
+
+    opt_subselect_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?y ?s WHERE {
+        ?z ex:r ?x .
+        OPTIONAL {
+            { SELECT ?y WHERE { VALUES ?y { 2 } } LIMIT 1 }
+            ?s ex:p ?x .
+        }
+    }
+    """
+    assert list(g.query(opt_subselect_query)) == [(Literal(1), None, None)]
+
+    opt_conflict_subselect_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?s WHERE {
+        ?z ex:r ?x .
+        OPTIONAL {
+            { SELECT ?x WHERE { VALUES ?x { 2 } } LIMIT 1 }
+            ?s ex:p ?x .
+        }
+    }
+    """
+    assert list(g.query(opt_conflict_subselect_query)) == [(Literal(1), None)]
+
+    # Subquery private variables must not be compared against outer bindings.
+    empty = Graph()
+    opt_private_bind_subselect = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { SELECT ?y WHERE { BIND(2 AS ?x) VALUES ?y { 3 } } } }"
+    )
+    assert list(empty.query(opt_private_bind_subselect)) == [
+        (Literal(1), Literal(3)),
+    ]
+
+    # Conflicting projected variable in an OPTIONAL subquery leaves ?y unbound.
+    opt_projected_conflict_subselect = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?y WHERE {
+        ?z ex:r ?x .
+        OPTIONAL { SELECT ?x ?y WHERE { VALUES ?x { 2 } VALUES ?y { 3 } } }
+    }
+    """
+    assert list(g.query(opt_projected_conflict_subselect)) == [
+        (Literal(1), None),
+    ]
+
+    # Conflicting direct BIND inside OPTIONAL (not a subquery) leaves ?y unbound.
+    opt_direct_bind_conflict = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?y WHERE {
+        ?z ex:r ?x .
+        OPTIONAL { BIND(2 AS ?x) VALUES ?y { 3 } }
+    }
+    """
+    assert list(g.query(opt_direct_bind_conflict)) == [
+        (Literal(1), None),
+    ]
+
+    def fake_call_service(
+        ctx: QueryContext, service_url: str, service_query: str
+    ) -> Any:
+        yield FrozenBindings(ctx, {Variable("s"): ex.a})
+
+    monkeypatch.setattr(evaluate_mod, "_callService", fake_call_service)
+
+    service_p1_query = """
+    PREFIX ex: <http://example.org/>
+    SELECT ?x ?s WHERE {
+        VALUES ?x { 1 }
+        {
+            SERVICE <http://example.org/ep> { SELECT ?s WHERE { ?s ex:q 1 } }
+            ?s ex:p ?x .
+        }
+    }
+    """
+    assert list(g.query(service_p1_query)) == []
+
+    for clause in ["LIMIT 1", "OFFSET 1", "VALUES ?w { 2 }"]:
+        service_subselect_query = f"""
+        PREFIX ex: <http://example.org/>
+        SELECT ?y WHERE {{
+            VALUES ?y {{ 2 }}
+            {{
+                VALUES ?z {{ 1 }}
+                SERVICE <http://example.org/ep> {{
+                    SELECT ?y WHERE {{ VALUES ?y {{ 1 2 }} }} {clause}
+                }}
+            }}
+        }}
+        """
+        compiled = translateQuery(parseQuery(service_subselect_query))
+        assert compiled.algebra.p.p.lazy is False
+
+
+def test_optional_join_preserves_outer_bindings_and_filter_scope() -> None:
+    """evalLeftJoin evaluates its filter on the merged row, preserves outer bindings, and rejects conflicts."""
+    empty = Graph()
+
+    # Subquery emits only ?y; LeftJoin filter must still see left-hand ?x.
+    opt_subquery_filter = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?x ?y WHERE { VALUES ?y { 3 } } } FILTER(?x = 1) } }"
+    )
+    assert list(empty.query(opt_subquery_filter)) == [
+        (Literal(1), Literal(3)),
+    ]
+
+    # Empty subquery row inside nested OPTIONAL must not drop outer ?x = 1 or
+    # overwrite conflicting ?x = 2 from the inner OPTIONAL match.
+    g = Graph()
+    g.add((URIRef("urn:s"), URIRef("urn:p"), Literal(2)))
+    nested_opt_empty_subquery = (
+        "SELECT ?x ?s WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?y WHERE {} } OPTIONAL { ?s <urn:p> ?x } } }"
+    )
+    assert list(g.query(nested_opt_empty_subquery)) == [
+        (Literal(1), None),
+    ]
+
+    # Nested OPTIONAL where inner p1 also binds ?x keeps ?x in scope for inner FILTER.
+    nested_opt_inner_bound = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { VALUES ?x { 1 } OPTIONAL { VALUES ?y { 2 } FILTER(?x = 1) } } }"
+    )
+    assert list(empty.query(nested_opt_inner_bound)) == [
+        (Literal(1), Literal(2)),
+    ]
+
+    # Nested OPTIONAL where ?x is only bound outside must not leak ?x into inner FILTER.
+    nested_opt_outer_only = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { VALUES ?z { 10 } OPTIONAL { VALUES ?y { 2 } FILTER(?x = 1) } } }"
+    )
+    assert list(empty.query(nested_opt_outer_only)) == [
+        (Literal(1), None),
+    ]
+
+    # Conflicting subquery row with matching FILTER must not join.
+    opt_subquery_conflict = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?x ?y WHERE { VALUES (?x ?y) { (2 3) } } } FILTER(?y = 3) } }"
+    )
+    assert list(empty.query(opt_subquery_conflict)) == [
+        (Literal(1), None),
+    ]
+
+    # Projected-but-unbound ?x in an inner subquery must not inherit outer ?x = 1
+    # during the LeftJoin fallback check or inner FILTER evaluation.
+    nested_opt_projected_unbound_conflict = (
+        "SELECT ?x ?y ?s WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?x ?y WHERE { VALUES ?y { 3 } } } "
+        "OPTIONAL { ?s <urn:p> ?x } } }"
+    )
+    assert list(g.query(nested_opt_projected_unbound_conflict)) == [
+        (Literal(1), None, None),
+    ]
+
+    nested_opt_projected_unbound_filter = (
+        "SELECT ?x ?y ?z WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?x ?y WHERE { VALUES ?y { 3 } } } "
+        "OPTIONAL { VALUES ?z { 2 } FILTER(?x = 1) } } }"
+    )
+    assert list(empty.query(nested_opt_projected_unbound_filter)) == [
+        (Literal(1), Literal(3), None),
+    ]

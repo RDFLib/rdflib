@@ -301,7 +301,7 @@ class QueryContext:
     ) -> QueryContext:
         r = QueryContext(
             self._dataset if self._dataset is not None else self.graph,
-            bindings or self.bindings,
+            self.bindings if bindings is None else bindings,
             initBindings=self.initBindings,
         )
         r.prologue = self.prologue

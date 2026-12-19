@@ -584,6 +584,8 @@ def _addVars(x, children: list[set[Variable]]) -> set[Variable]:
     elif isinstance(x, CompValue):
         if x.name == "RelationalExpression":
             x["_vars"] = set()
+        elif x.name == "values":
+            x["_vars"] = {k for row in x.res for k in row}
         elif x.name == "Extend":
             # vars only used in the expr for a bind should not be included
             x["_vars"] = reduce(
@@ -876,23 +878,77 @@ def simplify(n: Any) -> CompValue | None:  # type: ignore[return]
             return n
 
 
+def _has_zero_length_path(term: Any) -> bool:
+    """Return True if term is a property path that can match zero-length paths (* or ?)."""
+    if isinstance(term, MulPath):
+        return term.zero or _has_zero_length_path(term.path)
+    if isinstance(term, InvPath):
+        return _has_zero_length_path(term.arg)
+    if isinstance(term, (SequencePath, AlternativePath)):
+        return any(_has_zero_length_path(arg) for arg in term.args)
+    return False
+
+
 def analyse(n: Any, children: Any) -> bool:
     """
     Some things can be lazily joined.
-    This propegates whether they can up the tree
-    and sets lazy flags for all joins
+    This propagates whether a subtree can safely receive pre-bound variables
+    from an outer lazy join and sets lazy flags for all joins.
     """
 
     if isinstance(n, CompValue):
         if n.name == "Join":
-            n["lazy"] = all(children)
+            keys = [k for k, v in n.items() if v is not None]
+            child_by_key = dict(zip(keys, children))
+            p1_lazy = child_by_key.get("p1", True)
+            p2_lazy = child_by_key.get("p2", True)
+            # evalLazyJoin evaluates p1 with the outer context and only pushes
+            # p1's bindings into p2, so this join can be lazy whenever p2 can
+            # safely accept pushed bindings. An outer join can push into this
+            # join only if both sides can accept pushed bindings.
+            n["lazy"] = p2_lazy
+            return p1_lazy and p2_lazy
+        elif n.name in {
+            "Slice",
+            "Distinct",
+            "Reduced",
+            "OrderBy",
+            "Project",
+            "Group",
+            "AggregateJoin",
+            "Extend",
+            "Filter",
+            "LeftJoin",
+            "Minus",
+        }:
             return False
-        elif n.name in ("Slice", "Distinct"):
+        elif n.name == "Graph" and isinstance(n.term, Variable):
+            # evalGraph skips dataset.contexts() when part.term is pre-bound,
+            # which would match nonexistent, literal, or default graph terms.
             return False
+        elif n.name == "ServiceGraphPattern":
+            # ServiceGraphPattern stores an untranslated parse tree in n.graph;
+            # evalServiceQuery pushes bindings via trailing VALUES, which alters
+            # LIMIT/OFFSET semantics and conflicts with an existing VALUES clause.
+            if isinstance(n.graph, CompValue) and n.graph.name == "SubSelect":
+                if n.graph.limitoffset is not None or n.graph.valuesClause is not None:
+                    return False
+            return True
+        elif n.name == "BGP":
+            # Zero-length property paths (* or ?) with two variable endpoints
+            # only match nodes in the graph when unbound, whereas pre-binding
+            # one endpoint yields (term, term) even if term is not in the graph.
+            return not any(
+                isinstance(p, Path)
+                and isinstance(s, (Variable, BNode))
+                and isinstance(o, (Variable, BNode))
+                and _has_zero_length_path(p)
+                for s, p, o in n.triples
+            )
         else:
             return all(children)
     else:
-        return True
+        return all(children)
 
 
 def translatePrologue(

@@ -305,9 +305,9 @@ class SequencePath(Path):
                 for s, o in eval_path(graph, (subj, paths[0], obj)):
                     yield s, o
 
-        if subj:
+        if subj is not None:
             return _eval_seq(self.args, subj, obj)
-        elif obj:
+        elif obj is not None:
             return _eval_seq_bw(self.args, subj, obj)
         else:  # no vars bound, we can start anywhere
             return _eval_seq(self.args, subj, obj)
@@ -370,12 +370,12 @@ class MulPath(Path):
         first: bool = True,
     ) -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
         if self.zero and first:
-            if subj and obj:
+            if subj is not None and obj is not None:
                 if subj == obj:
                     yield subj, obj
-            elif subj:
+            elif subj is not None:
                 yield subj, subj
-            elif obj:
+            elif obj is not None:
                 yield obj, obj
 
         def _fwd(
@@ -404,7 +404,7 @@ class MulPath(Path):
                     continue
                 if len(stack) == 1:
                     first_s = s
-                if not obj or o == obj:
+                if obj is None or o == obj:
                     yield first_s, o
                 if self.more and o not in seen:
                     seen.add(o)
@@ -436,7 +436,7 @@ class MulPath(Path):
                 if len(stack) == 1:
                     first_o = o
                     # only first hops are filtered on subj
-                    if not subj or subj == s:
+                    if subj is None or subj == s:
                         yield s, first_o
                 else:
                     yield s, first_o
@@ -475,12 +475,12 @@ class MulPath(Path):
                             yield s1, o1
 
         done = set()  # the spec does, by defn, not allow duplicates
-        if subj:
+        if subj is not None:
             for x in _fwd(subj, obj, set()):
                 if x not in done:
                     done.add(x)
                     yield x
-        elif obj:
+        elif obj is not None:
             for x in _bwd(subj, obj, set()):
                 if x not in done:
                     done.add(x)
