@@ -1633,8 +1633,6 @@ class Literal(Identifier):
         elif self.datatype == _XSD_BOOLEAN:
             if lexical in ("true", "false"):
                 return lexical
-        else:
-            return lexical
         return None
 
     def _literal_n3(
