@@ -6,6 +6,8 @@ test for https://github.com/RDFLib/rdflib/issues/3843).
 
 import json
 
+import pytest
+
 from rdflib import Graph, Literal, URIRef
 
 V = "https://example.org/v/"
@@ -67,10 +69,12 @@ def test_property_scoped_context_on_the_nest_term_applies():
     assert len(graph) == 2
 
 
-def test_nested_id_uses_the_nesting_terms_scoped_context():
+@pytest.mark.parametrize("identifier", ["ex:a", ""])
+def test_nested_id_uses_the_nesting_terms_scoped_context(identifier: str):
     doc = {
         "@context": {
             "@version": 1.1,
+            "@base": str(SUBJECT),
             "properties": {
                 "@id": "@nest",
                 "@context": {
@@ -80,7 +84,22 @@ def test_nested_id_uses_the_nesting_terms_scoped_context():
                 },
             },
         },
-        "properties": {"sid": "ex:a", "name": "Lot 1"},
+        "properties": {"sid": identifier, "name": "Lot 1"},
     }
 
     assert set(_parse(doc)) == {(SUBJECT, NAME, Literal("Lot 1"))}
+
+
+def test_nested_reverse_uses_the_nesting_terms_scoped_context():
+    doc = {
+        "@context": {
+            "@version": 1.1,
+            "properties": {
+                "@id": "@nest",
+                "@context": {"r": "@reverse", "p": V + "p"},
+            },
+        },
+        "@id": str(SUBJECT),
+        "properties": {"r": {"p": {"@id": V + "other"}}},
+    }
+    assert set(_parse(doc)) == {(URIRef(V + "other"), URIRef(V + "p"), SUBJECT)}

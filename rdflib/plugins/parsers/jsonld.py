@@ -370,7 +370,7 @@ class Parser:
 
         if id_val is None:
             nested_id = self._get_nested_id(context, node)
-            if nested_id is not None and nested_id[1]:
+            if nested_id is not None:
                 id_context, id_val = nested_id
 
         if isinstance(id_val, str):
@@ -383,9 +383,20 @@ class Parser:
         if subj is None:
             return None
 
-        # NOTE: crude way to signify that this node might represent a named graph
-        no_id = id_val is None
+        self._add_node_properties(
+            dataset, graph, context, subj, node, no_id=id_val is None
+        )
+        return subj
 
+    def _add_node_properties(
+        self,
+        dataset: Graph,
+        graph: Graph,
+        context: Context,
+        subj: Node,
+        node: dict[str, Any],
+        no_id: bool,
+    ) -> None:
         for key, obj in node.items():
             if key == CONTEXT or key in context.get_keys(ID):
                 continue
@@ -404,8 +415,6 @@ class Parser:
                     )
             else:
                 self._key_to_graph(dataset, graph, context, subj, key, obj, no_id=no_id)
-
-        return subj
 
     def _get_nested_id(
         self, context: Context, node: dict[str, Any]
@@ -496,11 +505,7 @@ class Parser:
             for obj in objs:
                 if not isinstance(obj, dict):
                     continue
-                for nkey, nobj in obj.items():
-                    # NOTE: we've already captured subject
-                    if nkey in subcontext.get_keys(ID):
-                        continue
-                    self._key_to_graph(dataset, graph, subcontext, subj, nkey, nobj)
+                self._add_node_properties(dataset, graph, subcontext, subj, obj, no_id)
             return
 
         pred_uri = term.id if term else context.expand(key)
