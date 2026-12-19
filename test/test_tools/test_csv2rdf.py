@@ -49,6 +49,8 @@ class TestCSV2RDF:
                 "pytest",
                 f"{Path(__file__).resolve()}::TestCSV2RDF::test_csv2rdf_cli",
                 "--noconftest",
+                "-p",
+                "no:cacheprovider",
                 "-o",
                 "addopts=",
                 "--cov",

@@ -3,10 +3,12 @@ from __future__ import annotations
 import base64
 import copy
 import logging
+import socket
 from collections.abc import Mapping
+from contextvars import ContextVar
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Optional
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
@@ -37,6 +39,10 @@ class SPARQLConnector:
     this class deals with nitty gritty details of talking to a SPARQL server
     """
 
+    _lossless_query: ContextVar[tuple[SPARQLConnector, str] | None] = ContextVar(
+        "sparql_lossless_query", default=None
+    )
+
     def __init__(
         self,
         query_endpoint: str | None = None,
@@ -46,10 +52,12 @@ class SPARQLConnector:
         auth: tuple[str, str] | None = None,
         **kwargs,
     ):
-        """
-        auth, if present, must be a tuple of (username, password) used for Basic Authentication
+        """Initialize a connection to a SPARQL server.
 
-        Any additional keyword arguments will be passed to to the request, and can be used to setup timeouts etc.
+        Args:
+            auth: A (username, password) tuple for HTTP Basic Authentication.
+            **kwargs: Request options. Set ``timeout`` to the socket timeout in
+                seconds. The default is the process-wide socket timeout.
         """
         self._method: str
         self.returnFormat = returnFormat
@@ -81,6 +89,9 @@ class SPARQLConnector:
 
         self._method = method
 
+    def _request_timeout(self) -> float | None:
+        return self.kwargs.get("timeout", socket.getdefaulttimeout())
+
     def query(
         self,
         query: str,
@@ -95,9 +106,26 @@ class SPARQLConnector:
         if default_graph is not None and type(default_graph) is not BNode:
             params["default-graph-uri"] = default_graph
 
-        headers = {"Accept": self.response_mime_types()}
+        accept = self.response_mime_types()
+        lossless_query = self._lossless_query.get()
+        lossless = (
+            lossless_query is not None
+            and lossless_query[0] is self
+            and lossless_query[1] in query
+        )
+        if lossless:
+            formats = [part.strip() for part in accept.split(",")]
+            if "text/csv" in formats:
+                formats.remove("text/csv")
+                accept = ", ".join(
+                    formats
+                    or RESPONSE_TABLE_FORMAT_MIMETYPE_MAP["xml"]
+                    + RESPONSE_TABLE_FORMAT_MIMETYPE_MAP["json"]
+                )
+        headers = {"Accept": accept}
 
         args = copy.deepcopy(self.kwargs)
+        timeout = self._request_timeout()
 
         # merge params/headers dicts
         args.setdefault("params", {})
@@ -110,8 +138,12 @@ class SPARQLConnector:
             args["params"].update(params)
             url = _add_query_params(self.query_endpoint, args["params"])
             try:
-                res = urlopen(Request(url, headers=args["headers"]))
-            except Exception as e:  # noqa: F841
+                res = urlopen(Request(url, headers=args["headers"]), timeout=timeout)
+            except TimeoutError:
+                raise
+            except Exception as e:
+                if isinstance(e, URLError) and isinstance(e.reason, TimeoutError):
+                    raise
                 raise ValueError(
                     "You did something wrong formulating either the URI or your SPARQL query"
                 )
@@ -125,7 +157,8 @@ class SPARQLConnector:
                         url,
                         data=query.encode(),
                         headers=args["headers"],
-                    )
+                    ),
+                    timeout=timeout,
                 )
             except HTTPError as e:
                 # type error: Incompatible return value type (got "tuple[int, str, None]", expected "Result")
@@ -139,7 +172,8 @@ class SPARQLConnector:
                         self.query_endpoint,
                         data=urlencode(args["params"]).encode(),
                         headers=args["headers"],
-                    )
+                    ),
+                    timeout=timeout,
                 )
             except HTTPError as e:
                 # type error: Incompatible return value type (got "tuple[int, str, None]", expected "Result")
@@ -181,7 +215,8 @@ class SPARQLConnector:
 
         url = _add_query_params(self.update_endpoint, args["params"])
         res = urlopen(  # noqa: F841
-            Request(url, data=query.encode(), headers=args["headers"])
+            Request(url, data=query.encode(), headers=args["headers"]),
+            timeout=self._request_timeout(),
         )
 
     def response_mime_types(self) -> str:
