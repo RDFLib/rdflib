@@ -86,6 +86,31 @@ class CoverageArtifactsTest(unittest.TestCase):
             self.assertEqual(main(self.cli_args()), 0)
         self.assertEqual(combine.call_args.args[0][-2:], list(map(str, paths)))
 
+    def test_macos_bundle_requires_each_version_before_combining(self):
+        self.workflow = load_workflow(WORKFLOW)
+        names = expected_artifacts(self.workflow)
+        self.pages = [
+            {"artifacts": [{"name": name, "expired": False} for name in names]}
+        ]
+        macos = self.directory / "coverage-all-macos-latest"
+        for name in names:
+            directory = self.directory / name
+            if directory != macos:
+                self.write_data(directory)
+        versions = self.workflow["jobs"]["validate"]["strategy"]["matrix"][
+            "python-version"
+        ]
+        for version in versions:
+            self.write_data(macos).rename(
+                macos / (".coverage.py" + version.replace(".", ""))
+            )
+        paths = coverage_files(self.workflow, self.pages, self.directory)
+        self.assertEqual(len(paths), 18)
+
+        # A fifth file from a different version must not hide a missing result.
+        (macos / ".coverage.py312").rename(macos / ".coverage.py310")
+        self.assert_rejected(".coverage.py312")
+
     def test_single_artifact_flat_and_nested_layouts(self):
         self.workflow["jobs"]["validate"]["strategy"]["matrix"]["os"] = [
             "ubuntu-latest"
@@ -106,7 +131,7 @@ class CoverageArtifactsTest(unittest.TestCase):
         remaining = "coverage-3.11-ubuntu-latest-extensive-min"
         self.pages = [{"artifacts": [{"name": remaining, "expired": False}]}]
         self.write_data(self.directory)
-        missing = sorted(expected_artifacts(self.workflow) - {remaining})
+        missing = sorted(expected_artifacts(self.workflow).keys() - {remaining})
         self.assertEqual(len(missing), 13)
         self.assert_rejected("Missing coverage artifacts: " + ", ".join(missing))
         self.assert_rejected("Rerun all jobs")
