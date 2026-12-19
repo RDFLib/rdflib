@@ -1659,6 +1659,10 @@ class Graph(Node):
                 could_not_guess_format = True
         try:
             parser = plugin.get(format, Parser)()
+        except plugin.PluginDependencyException:
+            # The format is registered but its optional package is missing;
+            # guessing another format would hide the install hint.
+            raise
         except plugin.PluginException:
             # Handle the case when a URLInputSource returns RDF but with the headers
             # as a format that does not exist in the plugin system.
