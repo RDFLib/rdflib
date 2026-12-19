@@ -64,7 +64,19 @@ class HextuplesSerializer(Serializer):
             self.graphs = list(store.graphs())
             if store.default_graph:
                 self.default_graph = store.default_graph
-                self.graphs.append(store.default_graph)
+                default_id = (
+                    store.default_graph.identifier
+                    if isinstance(store.default_graph, Graph)
+                    else store.default_graph
+                )
+                # Dataset.graphs() already yields the default graph; appending it
+                # again emitted every default-graph triple twice (issue #3887).
+                if not any(
+                    (graph.identifier if isinstance(graph, Graph) else graph)
+                    == default_id
+                    for graph in self.graphs
+                ):
+                    self.graphs.append(store.default_graph)
             else:
                 self.default_graph = None
         else:

@@ -329,6 +329,21 @@ def test_hext_dataset():
     assert all([x[0] for x in testing_lines])
 
 
+def test_hext_dataset_default_graph_emitted_once():
+    """A default-graph triple is emitted once, and once per named graph (#3887)."""
+    from rdflib import Literal, URIRef
+
+    d = Dataset()
+    triple = (URIRef("urn:s"), URIRef("urn:p"), Literal("x"))
+    d.default_graph.add(triple)
+    out = d.serialize(format="hext").splitlines()
+    assert [json.loads(line)[5] for line in out] == [""]
+
+    d.graph(URIRef("urn:g")).add(triple)
+    out = d.serialize(format="hext").splitlines()
+    assert sorted(json.loads(line)[5] for line in out) == ["", "urn:g"]
+
+
 def test_hext_json_representation():
     """Tests to see if every link in the ND-JSON Hextuple result is, in fact, JSON"""
     d = Dataset()
@@ -385,9 +400,10 @@ def test_hext_dataset_linecount():
             total_triples += 1
     assert total_triples == 18
 
-    # count the number of serialized Hextuples, should be 22, as per the original file
+    # one Hextuple per distinct triple in its graph; the fixture repeats the
+    # default-graph lines the buggy serializer used to emit (#3887)
     lc = len(d.serialize(format="hext").splitlines())
-    assert lc == 22
+    assert lc == total_triples
 
 
 def test_roundtrip():
@@ -401,7 +417,7 @@ def test_roundtrip():
     with open(
         str(Path(__file__).parent.parent / "data/test_parser_hext_multigraph.ndjson")
     ) as i:
-        ordered_input = "".join(sorted(i.readlines())).strip()
+        ordered_input = "".join(sorted(set(i.readlines()))).strip()
         normalized_ordered_input = ordered_input.replace(", ", ",")
 
     ordered_output = "\n".join(sorted(d.serialize(format="hext").split("\n"))).strip()
