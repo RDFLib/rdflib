@@ -621,6 +621,11 @@ class Parser:
                 )
                 for k, values in obj.items()
                 for o in (values if isinstance(values, list) else [values])
+                if not (
+                    term.type == VOCAB
+                    and isinstance(o, str)
+                    and _KEYWORD_FORM.fullmatch(o)
+                )
             ]
 
         elif INDEX in term.container:
@@ -789,15 +794,14 @@ class Parser:
             if node is None:
                 continue
 
-            if rest:
-                # type error: Statement is unreachable
-                graph.add((subj, RDF.rest, rest))
-                subj = rest
-
             obj = self._to_object(dataset, graph, context, term, node, inlist=True)
 
             if obj is None:
                 continue
+
+            if rest:
+                graph.add((subj, RDF.rest, rest))
+                subj = rest
 
             graph.add((subj, RDF.first, obj))
             rest = BNode()

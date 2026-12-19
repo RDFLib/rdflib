@@ -55,3 +55,26 @@ def test_keyword_value_of_a_vocab_typed_term_adds_no_triple() -> None:
 def test_strings_that_are_not_keyword_shaped_still_expand(value: str) -> None:
     doc = {"@context": CONTEXT, "@id": "S", "@type": value}
     assert _parse(doc) == {(BASE.S, RDF.type, URIRef(VOCAB + value))}
+
+
+@pytest.mark.parametrize("values", [["a", "@id", "b"], ["a", "b", "@id"]])
+def test_vocab_list_skips_keywords_without_adding_cells(values: list[str]) -> None:
+    doc = {
+        "@context": {**CONTEXT, "p": {"@type": "@vocab", "@container": "@list"}},
+        "@id": "S",
+        "p": values,
+    }
+    graph = Graph().parse(data=json.dumps(doc), format="json-ld")
+    head = graph.value(BASE.S, VOCAB.p)
+    assert head is not None
+    assert list(graph.items(head)) == [VOCAB.a, VOCAB.b]
+    assert len(graph) == 5
+
+
+def test_vocab_type_map_skips_keyword_values() -> None:
+    doc = {
+        "@context": {**CONTEXT, "p": {"@type": "@vocab", "@container": "@type"}},
+        "@id": "S",
+        "p": {"Thing": ["@id", "a"]},
+    }
+    assert _parse(doc) == {(BASE.S, VOCAB.p, VOCAB.a), (VOCAB.a, RDF.type, VOCAB.Thing)}
