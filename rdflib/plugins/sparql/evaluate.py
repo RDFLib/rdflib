@@ -190,25 +190,45 @@ def evalLeftJoin(
     ctx: QueryContext, join: CompValue
 ) -> Generator[FrozenBindings, None, None]:
     # import pdb; pdb.set_trace()
-    for a in evalPart(ctx, join.p1):
+    outer = ctx.solution()
+    p1_vars = join.p1._vars
+    p2_vars = join.p2._vars
+    for a_raw in evalPart(ctx, join.p1):
+        if outer:
+            if not outer.compatible(a_raw):
+                continue
+            a = a_raw.merge(outer)
+        else:
+            a = a_raw
+        local_vars = (
+            None
+            if p1_vars is None or p2_vars is None
+            else (set(a_raw.keys()) & p1_vars) | p2_vars
+        )
         ok = False
         c = ctx.thaw(a)
         for b in evalPart(c, join.p2):
-            if _ebv(join.expr, b.forget(ctx)):
+            if not b.compatible(a):
+                continue
+            merged = b.merge(a)
+            if _ebv(join.expr, merged.forget(ctx, _except=local_vars)):
                 ok = True
-                yield b.merge(a)
+                yield merged
         if not ok:
             # we've cheated, the ctx above may contain
             # vars bound outside our scope
             # before we yield a solution without the OPTIONAL part
             # check that we would have had no OPTIONAL matches
             # even without prior bindings...
-            p1_vars = join.p1._vars
-            if p1_vars is None or not any(
-                _ebv(join.expr, b)
-                for b in evalPart(ctx.thaw(a.remember(p1_vars)), join.p2)
-            ):
+            if not outer or p1_vars is None:
                 yield a
+            else:
+                a_p1 = a_raw.remember(p1_vars)
+                if not any(
+                    b.compatible(a_p1) and _ebv(join.expr, b.merge(a_p1))
+                    for b in evalPart(ctx.thaw(a_p1), join.p2)
+                ):
+                    yield a
 
 
 def evalFilter(
@@ -234,7 +254,9 @@ def evalGraph(
 
     ctx = ctx.clone()
     graph: Union[str, Path, None, Graph] = ctx[part.term]
-    prev_graph = ctx.graph
+    # Solutions leave the block on ctx, whose graph is the enclosing one.
+    # Changing x.ctx.graph instead would also change it for solutions that
+    # share x.ctx and are still being evaluated inside the block.
     if graph is None:
         for graph in ctx.dataset.contexts():
             # in SPARQL the default graph is NOT a named graph
@@ -245,7 +267,7 @@ def evalGraph(
             c = c.push()
             graphSolution = [{part.term: graph.identifier}]
             for x in _join(evalPart(c, part.p), graphSolution):
-                yield FrozenBindings(x.ctx.pushGraph(prev_graph), x)
+                yield FrozenBindings(ctx, x.items())
 
     else:
         if TYPE_CHECKING:
@@ -253,7 +275,7 @@ def evalGraph(
         # type error: Argument 1 to "get_context" of "ConjunctiveGraph" has incompatible type "Union[str, Path]"; expected "Union[Node, str, None]"
         c = ctx.pushGraph(ctx.dataset.get_context(graph))  # type: ignore[arg-type]
         for x in evalPart(c, part.p):
-            yield FrozenBindings(x.ctx.pushGraph(prev_graph), x)
+            yield FrozenBindings(ctx, x.items())
 
 
 def evalValues(

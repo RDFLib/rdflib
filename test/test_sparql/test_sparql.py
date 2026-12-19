@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import datetime
+import itertools
 import logging
+import types
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -246,6 +249,93 @@ def test_named_filter_graph_query():
             initNs={"ex": ex},
         )
     ) == [(Literal("Susan"),)]
+
+
+@pytest.mark.parametrize("graph", ["ex:g", "?g"])
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "BIND(EXISTS { ?s ex:p ?o } AS ?e)",
+        "FILTER EXISTS { ?s ex:p ?o } BIND(true AS ?e)",
+    ],
+    ids=["bind", "filter"],
+)
+def test_exists_inside_graph_block(graph: str, pattern: str) -> None:
+    """
+    This is issue https://github.com/RDFLib/rdflib/issues/3585
+
+    The solutions of the join with the sub-select share one context. Once
+    the first one left the GRAPH block, EXISTS ran on the default graph for
+    the others.
+    """
+    ex = Namespace("https://ex.com/")
+    ds = Dataset()
+    for s in (ex.s1, ex.s2, ex.s3):
+        ds.graph(ex.g).add((s, ex.p, ex.o))
+
+    result = ds.query(
+        f"""
+        SELECT ?s ?e WHERE {{ GRAPH {graph} {{
+            {{ SELECT DISTINCT ?o WHERE {{ ?x ex:p ?o }} }}
+            ?s ex:p ?o .
+            {pattern}
+        }} }}
+        """,
+        initNs={"ex": ex},
+    )
+
+    assert sorted(result) == [
+        (ex.s1, Literal(True)),
+        (ex.s2, Literal(True)),
+        (ex.s3, Literal(True)),
+    ]
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "GRAPH ex:g { BIND(NOW() AS ?inner) } BIND(NOW() AS ?outer)",
+        "GRAPH ?g { BIND(NOW() AS ?inner) } BIND(NOW() AS ?outer)",
+        "BIND(NOW() AS ?outer) { SELECT (NOW() AS ?inner) WHERE {} }",
+    ],
+    ids=["graph", "graph-variable", "subselect"],
+)
+def test_now_is_one_time_per_query(monkeypatch: MonkeyPatch, where: str) -> None:
+    """
+    Every NOW() in one query execution returns the same time, also inside a
+    GRAPH block or a sub-select, which evaluate on contexts of their own.
+    https://www.w3.org/TR/sparql11-query/#func-now
+
+    The clock moves on by a second at each reading, so a context that reads it
+    again gets a different time.
+    """
+    seconds = itertools.count()
+    start = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+
+    class Clock:
+        @staticmethod
+        def now(tz: datetime.tzinfo | None = None) -> datetime.datetime:
+            return start + datetime.timedelta(seconds=next(seconds))
+
+    monkeypatch.setattr(
+        sparql, "datetime", types.SimpleNamespace(datetime=Clock, UTC=datetime.UTC)
+    )
+
+    ex = Namespace("https://ex.com/")
+    ds = Dataset()
+    ds.graph(ex.g).add((ex.s, ex.p, ex.o))
+
+    result = list(
+        ds.query(
+            f"SELECT ?inner ?outer WHERE {{ {where} }}",
+            initNs={"ex": ex},
+        )
+    )
+
+    assert len(result) == 1
+    row = result[0]
+    assert isinstance(row, ResultRow)
+    assert row.inner == row.outer == Literal(start)
 
 
 def test_txtresult():
@@ -1806,3 +1896,76 @@ def test_lazy_join_preserves_outer_bindings_and_service_clauses(
         """
         compiled = translateQuery(parseQuery(service_subselect_query))
         assert compiled.algebra.p.p.lazy is False
+
+
+def test_optional_join_preserves_outer_bindings_and_filter_scope() -> None:
+    """evalLeftJoin evaluates its filter on the merged row, preserves outer bindings, and rejects conflicts."""
+    empty = Graph()
+
+    # Subquery emits only ?y; LeftJoin filter must still see left-hand ?x.
+    opt_subquery_filter = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?x ?y WHERE { VALUES ?y { 3 } } } FILTER(?x = 1) } }"
+    )
+    assert list(empty.query(opt_subquery_filter)) == [
+        (Literal(1), Literal(3)),
+    ]
+
+    # Empty subquery row inside nested OPTIONAL must not drop outer ?x = 1 or
+    # overwrite conflicting ?x = 2 from the inner OPTIONAL match.
+    g = Graph()
+    g.add((URIRef("urn:s"), URIRef("urn:p"), Literal(2)))
+    nested_opt_empty_subquery = (
+        "SELECT ?x ?s WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?y WHERE {} } OPTIONAL { ?s <urn:p> ?x } } }"
+    )
+    assert list(g.query(nested_opt_empty_subquery)) == [
+        (Literal(1), None),
+    ]
+
+    # Nested OPTIONAL where inner p1 also binds ?x keeps ?x in scope for inner FILTER.
+    nested_opt_inner_bound = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { VALUES ?x { 1 } OPTIONAL { VALUES ?y { 2 } FILTER(?x = 1) } } }"
+    )
+    assert list(empty.query(nested_opt_inner_bound)) == [
+        (Literal(1), Literal(2)),
+    ]
+
+    # Nested OPTIONAL where ?x is only bound outside must not leak ?x into inner FILTER.
+    nested_opt_outer_only = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { VALUES ?z { 10 } OPTIONAL { VALUES ?y { 2 } FILTER(?x = 1) } } }"
+    )
+    assert list(empty.query(nested_opt_outer_only)) == [
+        (Literal(1), None),
+    ]
+
+    # Conflicting subquery row with matching FILTER must not join.
+    opt_subquery_conflict = (
+        "SELECT ?x ?y WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?x ?y WHERE { VALUES (?x ?y) { (2 3) } } } FILTER(?y = 3) } }"
+    )
+    assert list(empty.query(opt_subquery_conflict)) == [
+        (Literal(1), None),
+    ]
+
+    # Projected-but-unbound ?x in an inner subquery must not inherit outer ?x = 1
+    # during the LeftJoin fallback check or inner FILTER evaluation.
+    nested_opt_projected_unbound_conflict = (
+        "SELECT ?x ?y ?s WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?x ?y WHERE { VALUES ?y { 3 } } } "
+        "OPTIONAL { ?s <urn:p> ?x } } }"
+    )
+    assert list(g.query(nested_opt_projected_unbound_conflict)) == [
+        (Literal(1), None, None),
+    ]
+
+    nested_opt_projected_unbound_filter = (
+        "SELECT ?x ?y ?z WHERE { VALUES ?x { 1 } "
+        "OPTIONAL { { SELECT ?x ?y WHERE { VALUES ?y { 3 } } } "
+        "OPTIONAL { VALUES ?z { 2 } FILTER(?x = 1) } } }"
+    )
+    assert list(empty.query(nested_opt_projected_unbound_filter)) == [
+        (Literal(1), Literal(3), None),
+    ]
