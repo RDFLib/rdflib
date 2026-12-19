@@ -444,7 +444,7 @@ def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:
         elif G.name == "Extend":
             scope.add(G.var)
 
-    if filters:
+    if filters is not None:
         G = Filter(expr=filters, p=G)
 
     # Mark this graph pattern as translated
