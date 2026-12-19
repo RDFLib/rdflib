@@ -1463,7 +1463,7 @@ class Graph(Node):
                 See also [serialize module][rdflib.plugins.parsers].
             base: The base IRI for formats that support it. For the turtle format this
                 will be used as the @base directive.
-            encoding: Encoding of output.
+            encoding: Encoding of output. Binary formats, like Jelly, ignore it.
             args: Additional arguments to pass to the Serializer that will be used.
 
         Returns:
@@ -1471,19 +1471,40 @@ class Graph(Node):
             as str if no encoding is specified, and as bytes if an encoding is specified.
 
             self (i.e. the Graph instance) if `destination` is not None.
+
+        Raises:
+            ValueError: If `destination` and `encoding` are None, but the format
+                is binary, like Jelly, so the output can't be returned as str.
         """
 
         # if base is not given as attribute use the base set for the graph
         if base is None:
             base = self.base
 
-        serializer = plugin.get(format, Serializer)(self)
+        serializer_class = plugin.get(format, Serializer)
+        if (
+            destination is None
+            and encoding is None
+            and getattr(serializer_class, "binary", False)
+        ):
+            raise ValueError(
+                f"The {format!r} format is binary. Pass a destination, "
+                "or an encoding to get bytes."
+            )
+        serializer = serializer_class(self)
         stream: IO[bytes]
         if destination is None:
             stream = BytesIO()
             if encoding is None:
                 serializer.serialize(stream, base=base, encoding="utf-8", **args)
-                return stream.getvalue().decode("utf-8")
+                try:
+                    return stream.getvalue().decode("utf-8")
+                except UnicodeDecodeError as error:
+                    raise ValueError(
+                        f"the output of the {format!r} format is not UTF-8 text, so"
+                        " it can't be returned as str. Pass a destination, or an"
+                        " encoding to get bytes."
+                    ) from error
             else:
                 serializer.serialize(stream, base=base, encoding=encoding, **args)
                 return stream.getvalue()
@@ -2364,16 +2385,7 @@ class ConjunctiveGraph(Graph):
         """Iterate over all the quads in the entire conjunctive graph"""
 
         s, p, o, c = self._spoc(triple_or_quad)
-
-        for (s, p, o), cg in self.store.triples((s, p, o), context=c):
-            if c is not None:
-                # A context was requested, so only that context is relevant;
-                # the store also reports the other contexts the triple
-                # appears in, which must not leak into the result.
-                yield s, p, o, c
-            else:
-                for ctx in cg:
-                    yield s, p, o, ctx
+        yield from self.store.quads((s, p, o), context=c)
 
     def triples_choices(
         self,

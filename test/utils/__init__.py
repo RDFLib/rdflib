@@ -10,6 +10,7 @@ from __future__ import annotations
 import enum
 import pprint
 from collections.abc import Callable, Collection, Generator, Iterable, Sequence
+from importlib.util import find_spec
 from typing import (
     Any,
     Optional,
@@ -39,6 +40,10 @@ def get_unique_plugins(
 ) -> dict[type[PluginT], set[Plugin[PluginT]]]:
     result: dict[type[PluginT], set[Plugin[PluginT]]] = {}
     for plugin in rdflib.plugin.plugins(None, _type):
+        # Skip plugins from optional packages that are not installed
+        module_path = getattr(plugin, "module_path", None)
+        if module_path is not None and find_spec(module_path.split(".")[0]) is None:
+            continue
         cls = plugin.getClass()
         plugins = result.setdefault(cls, set())
         plugins.add(plugin)
