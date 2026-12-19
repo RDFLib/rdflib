@@ -261,7 +261,7 @@ class GraphHelper:
         Assert that all graphs in the provided collections are equal,
         comparing named graphs with identically named graphs.
         """
-        cls.assert_triple_sets_equals(lhs.default_context, rhs.default_context)
+        cls.assert_triple_sets_equals(lhs.default_graph, rhs.default_graph)
         graph_names = cls.non_default_graph_names(lhs) | cls.non_default_graph_names(
             rhs
         )
@@ -386,7 +386,7 @@ class GraphHelper:
         cls, container: ConjunctiveGraph
     ) -> set[IdentifiedNode]:
         return set(context.identifier for context in container.contexts()) - {
-            container.default_context.identifier
+            container.default_graph.identifier
         }
 
     @classmethod

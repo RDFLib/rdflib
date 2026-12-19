@@ -31,6 +31,14 @@ these operations are constant-time, especially in loops over large or remote
 datasets. A dataset containing only empty named graphs has length zero and is
 false, even though those graph names remain present.
 
+## `Dataset.default_context`
+
+`Dataset.default_context`, deprecated since RDFLib 7.3, is removed. Use
+`Dataset.default_graph` instead. Reading or setting `default_context` on a
+`Dataset` raises `AttributeError`.
+
+`ConjunctiveGraph.default_context` is unchanged.
+
 ## SPARQL multiplication and division
 
 SPARQL `*` and `/` now give the result the promoted type of their operands, as

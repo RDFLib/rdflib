@@ -47,13 +47,13 @@ def test_conjunctive_graph():
 
 def test_dataset():
     ds = Dataset()
-    ds.default_context.parse(data=data, format="application/ld+json")
+    ds.default_graph.parse(data=data, format="application/ld+json")
     assert len(ds) == 3
 
-    assert len(ds.default_context) == 2
+    assert len(ds.default_graph) == 2
     print(
         "default graph (%s) contains %s triples (expected 2)"
-        % (ds.identifier, len(ds.default_context))
+        % (ds.identifier, len(ds.default_graph))
     )
     contexts = dict((ctx.identifier, ctx) for ctx in ds.contexts())
     assert len(contexts) == 2
