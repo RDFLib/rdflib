@@ -1048,6 +1048,29 @@ def test_sparql_blank_node_comma():
     assert s_count == 2, f"Found ?s as subject {s_count} times, expected 2"
 
 
+def test_blank_node_before_triple_separator() -> None:
+    """A blank node at the end of a triple is separated from the "." that
+    ends the triple, so that its label does not run on into the next triple:
+    a blank node label may contain a "."."""
+    graph = Graph().parse(
+        format="turtle",
+        data="""
+        @prefix : <http://example.org/> .
+        :x :p [ :q 1 ] , [ :q 2 ] .
+        """,
+    )
+    query_text = """
+    PREFIX : <http://example.org/>
+    SELECT ?y ?z WHERE { :x :p [ :q ?y ] , [ :q ?z ] }
+    """
+
+    query_from_algebra = translateAlgebra(
+        algebra.translateQuery(parser.parseQuery(query_text))
+    )
+
+    assert sorted(graph.query(query_from_algebra)) == sorted(graph.query(query_text))
+
+
 @pytest.mark.parametrize(
     "query_text",
     [

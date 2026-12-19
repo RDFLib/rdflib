@@ -49,7 +49,14 @@ from typing import IO, Any, Optional
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, Graph, _ObjectType
 from rdflib.namespace import RDF, XSD
 from rdflib.serializer import Serializer
-from rdflib.term import BNode, IdentifiedNode, Identifier, Literal, URIRef
+from rdflib.term import (
+    BNode,
+    IdentifiedNode,
+    Identifier,
+    Literal,
+    URIRef,
+    _escape_surrogates,
+)
 
 from ..shared.jsonld.context import UNDEF, Context, Term
 from ..shared.jsonld.keys import CONTEXT, GRAPH, ID, LANG, LIST, SET, VOCAB
@@ -149,8 +156,21 @@ class JsonLDSerializer(Serializer):
                 option |= orjson.OPT_SORT_KEYS
             if ensure_ascii:
                 warnings.warn("Cannot use ensure_ascii with orjson")
-            data_bytes = orjson.dumps(obj, option=option)
-            stream.write(data_bytes)
+            try:
+                data_bytes = orjson.dumps(obj, option=option)
+            except TypeError:
+                # orjson rejects strings containing lone surrogates outright, so fall
+                # back to the stdlib encoder, whose raw surrogate the escape below repairs
+                data = json.dumps(
+                    obj,
+                    indent=indent,
+                    separators=separators,
+                    sort_keys=sort_keys,
+                    ensure_ascii=ensure_ascii,
+                )
+                stream.write(_escape_surrogates(data).encode(encoding, "replace"))
+            else:
+                stream.write(data_bytes)
         else:
             data = json.dumps(
                 obj,
@@ -159,7 +179,7 @@ class JsonLDSerializer(Serializer):
                 sort_keys=sort_keys,
                 ensure_ascii=ensure_ascii,
             )
-            stream.write(data.encode(encoding, "replace"))
+            stream.write(_escape_surrogates(data).encode(encoding, "replace"))
 
 
 def from_rdf(
@@ -638,9 +658,11 @@ class Converter:
         A reader types a JSON number by its value (see `number_datatype`): the
         double 1.0 would come back as the integer 1. Many JSON parsers read
         numbers as doubles, so an integer beyond 2^53 - 1 in magnitude would
-        lose digits (RFC 8259, section 6). An ill-typed literal, or a number
-        that is not finite, has no such JSON form. Any of these is written
-        with its lexical form instead.
+        lose digits (RFC 8259, section 6). A JSON-LD reader rounds a double
+        to 16 significant digits, so a double that needs 17 would come back
+        as another one. An ill-typed literal, or a number that is not finite,
+        has no such JSON form. Any of these is written with its lexical form
+        instead.
         """
         if o.ill_typed:
             return False
@@ -652,7 +674,9 @@ class Converter:
                 return False
             if isinstance(value, int):
                 return abs(value) <= _MAX_INTEROPERABLE_INTEGER
-            return math.isfinite(value)
+            # A reader rounds a double to 15 digits after the point (JSON-LD
+            # 1.1 API, section 8.6), as the parser's _double_lexical does.
+            return math.isfinite(value) and float(f"{value:.15E}") == value
         return True
 
     def _list_object(

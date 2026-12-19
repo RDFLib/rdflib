@@ -6,8 +6,18 @@ import pytest
 
 from rdflib.graph import Graph
 from rdflib.namespace import RDF, RDFS
-from rdflib.parser import _create_input_source_from_location
+from rdflib.parser import Parser, StringInputSource, _create_input_source_from_location
+from rdflib.plugin import get
 from rdflib.term import Literal, URIRef
+
+
+def test_parser_plugin_options() -> None:
+    """A parser obtained from the plugin registry accepts format-specific options."""
+    parser = get("turtle", Parser)()
+    source = StringInputSource('<urn:s> <urn:p> "café" .')
+    graph = Graph()
+    parser.parse(source, graph, encoding="utf-8")
+    assert (URIRef("urn:s"), URIRef("urn:p"), Literal("café")) in graph
 
 
 class TestParser:
