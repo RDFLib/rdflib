@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from rdflib import RDF, Graph, Namespace, URIRef
+from rdflib import RDF, Graph, Literal, Namespace, URIRef
 
 BASE = Namespace("https://examples.r.us/")
 VOCAB = Namespace("https://examples.r.us/vocab#")
@@ -78,3 +78,18 @@ def test_vocab_type_map_skips_keyword_values() -> None:
         "p": {"Thing": ["@id", "a"]},
     }
     assert _parse(doc) == {(BASE.S, VOCAB.p, VOCAB.a), (VOCAB.a, RDF.type, VOCAB.Thing)}
+
+
+def test_vocab_property_index_skips_keyword_values() -> None:
+    doc = {
+        "@context": {
+            **CONTEXT,
+            "p": {"@type": "@vocab", "@container": "@index", "@index": "name"},
+        },
+        "@id": "S",
+        "p": {"thing": ["@id", str(BASE.a)]},
+    }
+    assert _parse(doc) == {
+        (BASE.S, VOCAB.p, BASE.a),
+        (BASE.a, VOCAB.name, Literal("thing")),
+    }
