@@ -65,3 +65,22 @@ def test_property_scoped_context_on_the_nest_term_applies():
     assert (SUBJECT, TYPE, PARCEL) in graph
     assert (SUBJECT, NAME, Literal("Lot 1")) in graph
     assert len(graph) == 2
+
+
+def test_nested_id_uses_the_nesting_terms_scoped_context():
+    doc = {
+        "@context": {
+            "@version": 1.1,
+            "properties": {
+                "@id": "@nest",
+                "@context": {
+                    "sid": "@id",
+                    "name": str(NAME),
+                    "ex": "https://example.org/",
+                },
+            },
+        },
+        "properties": {"sid": "ex:a", "name": "Lot 1"},
+    }
+
+    assert set(_parse(doc)) == {(SUBJECT, NAME, Literal("Lot 1"))}
