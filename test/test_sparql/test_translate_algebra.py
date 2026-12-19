@@ -1069,3 +1069,30 @@ def test_blank_node_before_triple_separator() -> None:
     )
 
     assert sorted(graph.query(query_from_algebra)) == sorted(graph.query(query_text))
+
+
+@pytest.mark.parametrize(
+    "query_text",
+    [
+        "SELECT (IF(?t, 1, 0) AS ?c) WHERE { :x :t ?t }",
+        "SELECT (SUBSTR(?s, STRLEN(?s) - 1) AS ?c) WHERE { :x :s ?s }",
+        "SELECT (SUBSTR(?s, 1, STRLEN(?s) - 1) AS ?c) WHERE { :x :s ?s }",
+    ],
+)
+def test_function_arguments(query_text: str) -> None:
+    """IF with a variable as condition and SUBSTR with expressions as start
+    and length are translated into the query text."""
+    graph = Graph().parse(
+        format="turtle",
+        data="""
+        @prefix : <http://example.org/> .
+        :x :t true ; :n 1 ; :s "abc" .
+        """,
+    )
+    query_text = "PREFIX : <http://example.org/>\n" + query_text
+
+    query_from_algebra = translateAlgebra(
+        algebra.translateQuery(parser.parseQuery(query_text))
+    )
+
+    assert list(graph.query(query_from_algebra)) == list(graph.query(query_text))
