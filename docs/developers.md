@@ -243,8 +243,8 @@ We have enabled [https://pre-commit.ci/](https://pre-commit.ci/) and this can be
 RDFLib has a [tox](https://tox.wiki/en/latest/index.html) config file that makes it easier to run validation on all supported python versions.
 
 ```bash
-# Install tox.
-pip install tox
+# Install tox and uv (tox environments use uv to check locks and sync dependencies).
+pip install tox uv
 
 # List the tox environments that run by default.
 tox list -d
@@ -352,6 +352,61 @@ We used GitHub Actions for CI, see: [https://github.com/RDFLib/rdflib/actions](h
 If you make a pull-request to RDFLib on GitHub, GitHub Actions will automatically test your code and we will only merge code passing all tests.
 
 Please do *not* commit tests you know will fail, even if you're just pointing out a bug. If you commit such tests, flag them as expecting to fail.
+
+### Required CI check
+
+The `Validate` workflow reports `CI passed` on pull requests to `main` and
+`next`, including documentation-only changes. The job runs with `always()` and
+requires `success` from the validation and lint matrices, the coverage job, and
+the Docker image build. A failed, cancelled, or unexpectedly skipped job makes
+the check fail. GitHub returns a result for each matrix job ID, so changes to
+Python versions or runner operating systems require no ruleset updates. When
+adding a mandatory CI job, add it to `needs` and check its result in `CI passed`.
+
+The Docker build runs through a reusable workflow. On pushes and manual runs,
+`Validate` reports `Validation summary` and expects its Docker dependency to be
+skipped because the separate `Docker Images` workflow handles those builds and
+publishes images only from `main`. `Test Report` publishes diagnostics after
+validation. That workflow and external advisory checks such as Greptile are
+outside the required check. Coverage artifact validation and its existing
+Coveralls upload remain part of the required `coverage` job.
+
+Keep the pull request trigger free of path filters so GitHub can report the
+check for every change. GitHub can still defer or skip a workflow for reasons
+such as fork approval, merge conflicts, or a CI-skip commit message. Resolve the
+cause and trigger a fresh run if a pull request is waiting for the check. If a
+branch adopts a merge queue, add a `merge_group` trigger and run the same
+required jobs on it. See [GitHub's required-check troubleshooting guide][required-checks].
+
+Editing a pull request's title, description, or base branch does not start a
+new `Validate` run. After changing the base branch, push a new commit to the
+pull request branch or close and reopen the pull request. Before merging,
+confirm that the fresh run targets the new base branch and reports `CI passed`
+in the pull request's **Checks** tab.
+
+### Registering `CI passed` for auto-merge
+
+1. Land the workflow on `main` and merge it forward into `next`, resolving any
+   workflow conflicts and checking that the gate covers the mandatory jobs on
+   each branch. Before enforcing the rule, open the **Checks** tab on a pull
+   request targeting each branch. Confirm that `Validate` ran the Docker build
+   and reported a successful `CI passed`. GitHub requires a successful run in
+   the repository within the past seven days. [GitHub's check requirements][required-checks]
+2. In the repository's **Settings → Rules → Rulesets**, open the active branch
+   rulesets that apply to `main` and `next`. Under **Require status checks to
+   pass before merging**, add `CI passed` with **GitHub Actions** as the expected
+   source. Replace the individual CI checks covered by `CI passed`, retain any
+   independently required checks and other protections, and save the rulesets.
+   The pull request Docker build now appears under `Validate`, so replace any
+   requirement for its previous check name during the rollout.
+   [GitHub's ruleset documentation][editing-rulesets]
+3. In **Settings → General → Pull Requests**, enable **Allow auto-merge** if
+   needed. Maintainers can then select **Enable auto-merge** on pull requests
+   waiting for the configured merge requirements. [GitHub's auto-merge settings][auto-merge]
+
+[required-checks]: https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks
+[editing-rulesets]: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository
+[auto-merge]: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-auto-merge-for-pull-requests-in-your-repository
 
 ## Compatibility
 
