@@ -243,8 +243,8 @@ We have enabled [https://pre-commit.ci/](https://pre-commit.ci/) and this can be
 RDFLib has a [tox](https://tox.wiki/en/latest/index.html) config file that makes it easier to run validation on all supported python versions.
 
 ```bash
-# Install tox.
-pip install tox
+# Install tox and uv (tox environments use uv to check locks and sync dependencies).
+pip install tox uv
 
 # List the tox environments that run by default.
 tox list -d
