@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import unittest
 from pathlib import Path
+from typing import Any
 
 from coverage_artifacts import load_workflow
 
@@ -47,6 +48,14 @@ class CIGateTest(unittest.TestCase):
             completed.returncode,
             expected_exit_code,
             completed.stdout + completed.stderr,
+        )
+
+    def test_pull_request_triggers_exclude_edits(self) -> None:
+        # PyYAML reads the unquoted "on" key as True.
+        workflow: dict[Any, Any] = load_workflow(WORKFLOW)
+        self.assertCountEqual(
+            (workflow.get("on") or workflow[True])["pull_request"]["types"],
+            ["opened", "synchronize", "reopened"],
         )
 
     def test_check_name_is_reserved_for_pull_requests(self) -> None:
