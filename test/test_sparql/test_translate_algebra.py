@@ -1071,3 +1071,26 @@ def test_exists_in_service_in_exists_keeps_its_pattern(query: str) -> None:
         translateAlgebra(algebra.translateQuery(parser.parseQuery(translated)))
         == translated
     )
+
+
+def test_blank_node_before_triple_separator() -> None:
+    """A blank node at the end of a triple is separated from the "." that
+    ends the triple, so that its label does not run on into the next triple:
+    a blank node label may contain a "."."""
+    graph = Graph().parse(
+        format="turtle",
+        data="""
+        @prefix : <http://example.org/> .
+        :x :p [ :q 1 ] , [ :q 2 ] .
+        """,
+    )
+    query_text = """
+    PREFIX : <http://example.org/>
+    SELECT ?y ?z WHERE { :x :p [ :q ?y ] , [ :q ?z ] }
+    """
+
+    query_from_algebra = translateAlgebra(
+        algebra.translateQuery(parser.parseQuery(query_text))
+    )
+
+    assert sorted(graph.query(query_from_algebra)) == sorted(graph.query(query_text))
