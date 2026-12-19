@@ -4,9 +4,10 @@ from collections.abc import Callable
 
 import pytest
 
-from rdflib import Literal, Namespace, URIRef, Variable
+from rdflib import BNode, Literal, Namespace, URIRef, Variable
 from rdflib.compare import isomorphic
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, ConjunctiveGraph, Dataset, Graph
+from rdflib.plugins.sparql import prepareUpdate
 from test.data import TEST_DATA_DIR
 from test.utils import GraphHelper
 from test.utils.graph import GraphSource
@@ -96,6 +97,58 @@ def test_load_into_named(
         )
 
     GraphHelper.assert_collection_graphs_equal(expected_graph, actual_graph)
+
+
+def test_insert_data_preserves_bound_bnodes() -> None:
+    g = Graph()
+    bound = BNode("a")
+    g.update(
+        "INSERT DATA { ?s <urn:p> _:a . _:a <urn:q> ?o }",
+        initBindings={"s": bound, "o": bound},
+    )
+
+    fresh = g.value(bound, URIRef("urn:p"))
+    assert isinstance(fresh, BNode) and fresh != bound
+    assert (fresh, URIRef("urn:q"), bound) in g
+
+
+def test_insert_data_bnodes_are_fresh_per_operation() -> None:
+    """
+    Blank nodes in separate `INSERT DATA` operations are distinct nodes, even
+    when they share a label, and none of them is the parsed label itself.
+
+    See https://github.com/RDFLib/rdflib/issues/892
+    """
+    g = Graph()
+    g.update('INSERT DATA { _:a <urn:p> "1" }')
+    g.update('INSERT DATA { _:a <urn:p> "2" }')
+    g.update('INSERT DATA { _:a <urn:p> "3" } ; INSERT DATA { _:a <urn:p> "4" }')
+
+    subjects = set(g.subjects())
+    assert len(subjects) == 4
+    assert not subjects & {BNode("a")}
+
+
+def test_insert_data_bnode_label_is_one_node_within_operation() -> None:
+    """
+    A blank node label names the same node throughout one `INSERT DATA`
+    operation, across `GRAPH` blocks too.
+
+    See https://github.com/RDFLib/rdflib/issues/892
+    """
+    ds = Dataset()
+    ds.update(
+        'INSERT DATA { GRAPH <urn:g1> { _:a <urn:p> "1" . _:a <urn:q> _:b } '
+        'GRAPH <urn:g2> { _:a <urn:p> "2" } }'
+    )
+
+    g1 = ds.graph(URIRef("urn:g1"))
+    ((a, _, b),) = g1.triples((None, URIRef("urn:q"), None))
+    assert isinstance(a, BNode) and isinstance(b, BNode)
+    assert a != b
+    assert not {a, b} & {BNode("a"), BNode("b")}
+    assert g1.value(a, URIRef("urn:p")) == Literal("1")
+    assert set(ds.graph(URIRef("urn:g2"))) == {(a, URIRef("urn:p"), Literal("2"))}
 
 
 def test_reevaluation_between_updates_modify() -> None:
@@ -248,3 +301,21 @@ def test_inserts_in_named_graph():
     for graph in ds.graphs():
         expected_graph = expected_ds.graph(graph.identifier)
         assert isomorphic(graph, expected_graph)
+
+
+def test_reuse_prepared_insert_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION", False)
+    ds = Dataset()
+    bound = BNode("existing")
+    update = prepareUpdate(
+        "INSERT DATA { ?node <urn:p> _:a . GRAPH <urn:g> { _:a <urn:q> ?node } }"
+    )
+
+    for count in (1, 2):
+        ds.update(update, initBindings={"node": bound})
+        fresh = set(ds.default_graph.objects(bound, URIRef("urn:p")))
+        assert len(fresh) == count
+        assert all(isinstance(node, BNode) and node != bound for node in fresh)
+        assert set(ds.graph(URIRef("urn:g"))) == {
+            (node, URIRef("urn:q"), bound) for node in fresh
+        }
