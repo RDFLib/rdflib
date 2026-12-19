@@ -59,8 +59,14 @@ class Parser:
     def __init__(self):
         pass
 
-    def parse(self, source: InputSource, sink: Graph) -> None:
-        pass
+    def parse(
+        self, source: InputSource, sink: Graph, *args: Any, **kwargs: Any
+    ) -> None:
+        """Parse the source into the sink.
+
+        Graph.parse forwards extra keyword arguments to the selected parser.
+        Supported options depend on the parser implementation.
+        """
 
 
 class BytesIOWrapper(BufferedIOBase):
