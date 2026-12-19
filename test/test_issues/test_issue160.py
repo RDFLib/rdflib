@@ -122,4 +122,25 @@ def test_long_rejected_bnode_list_does_not_hit_recursion_limit() -> None:
 
     resxml = g.serialize(format="pretty-xml")
     roundtrip = Graph().parse(data=resxml, format="xml")
-    assert isomorphic(roundtrip, g)
+    # Walk this long list directly to avoid the cost of graph canonicalization.
+    assert len(roundtrip) == len(g)
+    cell = roundtrip.value(ex["holder"], foo["wraps"])
+    for i in range(1200):
+        assert isinstance(cell, BNode)
+        assert (cell, RDF.first, ex[f"item{i}"]) in roundtrip
+        if i == 1199:
+            assert (cell, foo["extra"], Literal("tail-assertion")) in roundtrip
+        cell = roundtrip.value(cell, RDF.rest, any=False)
+    assert cell == RDF.nil
+
+
+def test_collection_preserves_repeated_blank_node_item() -> None:
+    ex = Namespace("http://www.example.org/")
+    g = Graph()
+    head, item = BNode(), BNode()
+    g.add((ex.holder, ex.wraps, head))
+    g.add((item, ex.name, Literal("shared")))
+    Collection(g, head, [item, item])
+
+    xml = g.serialize(format="pretty-xml")
+    assert isomorphic(Graph().parse(data=xml, format="xml"), g)

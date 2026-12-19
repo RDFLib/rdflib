@@ -421,6 +421,13 @@ class PrettyXMLSerializer(Serializer):
                 writer.attribute(RDFVOC.parseType, "Collection")
 
                 for item in items:
+                    # subject() skips previously written blank nodes, but every
+                    # collection item needs a node element, even a repeated one.
+                    if isinstance(item, BNode) and item in self.__serialized:
+                        writer.push(RDFVOC.Description)
+                        writer.attribute(RDFVOC.nodeID, fix(item))
+                        writer.pop(RDFVOC.Description)
+                        continue
                     if isinstance(item, URIRef):
                         self.forceRDFAbout.add(item)
                     # type error: Argument 1 to "subject" of "PrettyXMLSerializer" has incompatible type "Node"; expected "Identifier"
