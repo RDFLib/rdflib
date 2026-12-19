@@ -1,7 +1,11 @@
 # Copying and combining RDFLib datasets
 
 17 December 2026 · Evidence for D3 and D4 of the [Dataset review](../docs/design/v8/dataset.md).
-These are options for review. No v8 prototypes or decisions on these two questions yet.
+
+**20 December 2026.** The [v8 design specification](../docs/design/v8/dataset.md#copying-and-quad-operators)
+now records the agreed approach. A copy preserves empty graph declarations.
+Operators combine quads and in-place operations retain the destination's
+existing names. The options below document the earlier review.
 
 **A copy must retain more than the quads.** Consider a dataset with one
 registered empty graph and a dataset with no named graphs. Both have

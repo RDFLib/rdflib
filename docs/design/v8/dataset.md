@@ -166,6 +166,54 @@ returned by the context manager. It preserves the original query settings
 and expires on exit. Existing views on the same session cannot access
 the Store until the transaction finishes.
 
+### Copying and quad operators
+
+Use `ds.copy()` for an independent, editable in-memory dataset. Copy all
+asserted quads and all graph declarations, including empty named graphs.
+Copy namespace preferences and hints, the base IRI and `default_graph_scope`
+so that later changes on either side stay local. The copy has its own
+Store and does not share the source's transaction or commit it.
+
+**Operators combine statements.** Compare all four positions of each
+asserted quad. The same triple in two different graphs gives two distinct
+quads, regardless of the SPARQL read scope. Both copying and combining
+preserve RDF terms, including the identity of a blank node shared across
+graph names, triples and nested triple terms.
+
+For two datasets `a` and `b`, each of these expressions returns a new
+independent in-memory dataset with a permanent default graph. Its named
+graphs are exactly the names that occur in the resulting quads.
+
+- `a + b` and `a | b` keep quads present in either dataset.
+- `a & b` keeps quads present in both.
+- `a - b` keeps quads present only in `a`.
+- `a ^ b` keeps quads present in exactly one dataset.
+
+The corresponding in-place operators `+=`, `|=`, `&=`, `-=` and `^=`
+produce the same quads in the existing dataset. They keep its settings
+and all its registered names, even when the last quad in a graph is
+removed. Register new names only for inserted quads. Use `remove_graph()`
+to drop a name. The [rules for Stores that cannot retain empty graphs](#working-with-graphs)
+apply before writing.
+
+For example, suppose `a` contains one quad in `ex:people` and an empty
+graph `ex:archive`. Each row starts with the original `a`.
+
+| Operation | Quads afterwards | Named graphs in the result |
+|---|---|---|
+| `a.copy()` | The original quad | `ex:people` and `ex:archive` |
+| `a + a` | The original quad | `ex:people` |
+| `a - a` or `a ^ a` | None | None |
+| `a -= a` or `a ^= a` | None | `ex:people` and `ex:archive` |
+
+`destination += source`, `destination += iter(source)` and
+`destination.add_many(source)` all add the same statements. None imports
+empty graph declarations from `source`. This keeps `+=` consistent for
+all iterables. Separate `add_dataset()` and `merge()` methods are deferred.
+
+See the [migration guide](../../migration/v8.md#dataset-operators) before
+using augmented assignment on a persistent dataset.
+
 ### RDF 1.2 data and interchange
 
 Use the RDF 1.2 data model throughout graph views, quads, comparison and
@@ -189,12 +237,11 @@ ex:survey {
 ```
 
 `parse()` appends and returns the dataset. Graph inputs go to the default
-graph. Dataset inputs retain graph membership. A single input document,
-copy or isomorphism check uses one blank-node mapping across graph names,
+graph. Dataset inputs retain graph membership. A single input document
+or isomorphism check uses one blank-node mapping across graph names,
 triples and nested terms. Independent document imports allocate fresh
-blank nodes. A complete copy includes empty names. `add_many(other.quads())`
-alone copies only statements. Dataset equality and hashing use object
-identity. Content comparison uses dataset isomorphism.
+blank nodes. Dataset equality and hashing use object identity. Content
+comparison uses dataset isomorphism.
 
 `Dataset.serialize()` defaults to TriG and accepts dataset-capable writers
 only. Reject a triple-only format before opening the destination, even for
@@ -365,6 +412,18 @@ The per-call interface is new and needs only the explicit scope.
   Verify existence and lookup before and after clearing, dropping and
   recreating the graph. Try recreation through both a saved view and a
   second handle. A saved transaction view must fail after exit.
+- Copy a dataset containing an empty graph and a blank node shared
+  across a graph name and a nested term. Verify term identity and change
+  data, bindings, base and scope on each side independently. Check that
+  copying inside a transaction leaves the source transaction open.
+- Check each operator against the corresponding set operation on quads
+  under all three read scopes. Include identical triples in different
+  graphs, distinct lexical forms and empty names on each side. Verify
+  the table above and check that new results leave both inputs unchanged.
+- Repeat in place with a saved graph view and a second reference to the
+  receiver. Check that both see the changes. Compare all three ways to
+  add a source with an empty graph. On a Store unable to retain an emptied
+  name, verify that the operation fails before any changes.
 - Exercise each legacy adapter and its warning. Import a Graph into a
   nonempty target with the same name and retain both sets of triples.
   Compare filtered `graphs(triple)` results with v7, including the default
