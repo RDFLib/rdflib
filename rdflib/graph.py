@@ -2181,11 +2181,11 @@ class ConjunctiveGraph(Graph):
     @property
     def default_graph(self) -> _ContextType:
         """Alias of default_context for compatibility with Dataset."""
-        return self._default_context
+        return self.default_context
 
     @default_graph.setter
     def default_graph(self, value: _ContextType) -> None:
-        self._default_context = value
+        self.default_context = value
 
     def __str__(self) -> str:
         pattern = (
