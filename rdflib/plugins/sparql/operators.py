@@ -267,7 +267,13 @@ def Builtin_STRDT(expr: Expr, ctx) -> Literal:
     http://www.w3.org/TR/sparql11-query/#func-strdt
     """
 
-    return Literal(str(expr.arg1), datatype=expr.arg2)
+    s = string(expr.arg1)
+    if s.language:
+        raise SPARQLError("STRDT expects a simple literal")
+    datatype = expr.arg2
+    if not isinstance(datatype, URIRef):
+        raise SPARQLError("STRDT expects an IRI as datatype")
+    return Literal(str(s), datatype=datatype)
 
 
 def Builtin_STRLANG(expr: Expr, ctx) -> Literal:
