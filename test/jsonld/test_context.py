@@ -325,6 +325,221 @@ def test_invalid_remote_context():
     ctx = Context(ctx_url)  # noqa: F841
 
 
+@pytest.mark.parametrize("version", [1.0, 1.1])
+@pytest.mark.parametrize(
+    "source",
+    [
+        {"a": "a:b"},
+        {"a": "b:x", "b": "a:y"},
+        {"a": "b", "b": "a"},
+        # W3C test toRdf/er10
+        {"term": {"@id": "term:term"}},
+        {"a": {"@id": "http://example.org/", "@type": "a:b"}},
+        # Mutual @type cycle (Create Term Definition steps 1, 12.2, 28)
+        {
+            "a": {"@id": "http://example.org/a", "@type": "b"},
+            "b": {"@id": "http://example.org/b", "@type": "a"},
+        },
+        # Terms that name each other under @vocab.
+        {"@vocab": "http://example.org/", "a": "b", "b": "a"},
+        {"@vocab": "http://example.org/", "a": "b", "b": "c", "c": "a"},
+        {"@vocab": "http://example.org/", "a": "b", "b": "c", "c": "d", "d": "a"},
+        {"@vocab": "http://example.org/", "a": {"@id": "b"}, "b": {"@id": "a"}},
+        {"@vocab": "http://example.org/", "a": {"@type": "b"}, "b": {"@id": "a"}},
+        {"ex": "http://example.org/", "a": "b", "b": "ex:c", "ex:c": "a"},
+        {"a": {"@reverse": "b"}, "b": {"@reverse": "a"}},
+        # A value that is the term's own name.
+        {"a": {"@reverse": "a"}},
+        {"ex": "http://example.org/", "ex:a": {"@type": "ex:a"}},
+        # A ring in one context, though "a" is also in an earlier one.
+        [{"@vocab": "http://example.org/", "a": "http://o/a"}, {"a": "c", "c": "a"}],
+    ],
+)
+def test_a_cyclic_term_definition_is_a_cyclic_iri_mapping(
+    source: dict[str, Any] | list[dict[str, Any] | str | None], version: float
+) -> None:
+    """Create Term Definition, step 1; the same error as pyld's."""
+    with pytest.raises(errors.JSONLDException, match="^cyclic IRI mapping$"):
+        Context(source, version=version)
+
+
+def test_a_cyclic_term_definition_in_a_document_is_an_error() -> None:
+    doc = {"@context": {"a": "a:b"}, "@id": "http://example.org/s", "a": "v"}
+    with pytest.raises(errors.JSONLDException, match="^cyclic IRI mapping$"):
+        Graph().parse(data=json.dumps(doc), format="json-ld")
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # "c" is used once for "b" and again for the IRI of "a".
+        (
+            {"c": "http://example.org/c/", "b": "c:z/", "a": "b:x"},
+            {
+                "a": "http://example.org/c/z/x",
+                "b": "http://example.org/c/z/",
+                "c": "http://example.org/c/",
+            },
+        ),
+        # Both values of "a" use "xsd".
+        (
+            {"xsd": str(XSD), "a": {"@id": "xsd:foo", "@type": "xsd:string"}},
+            {"a": f"{XSD}foo", "xsd": str(XSD)},
+        ),
+        ({"@vocab": "http://example.org/", "a": "a"}, {"a": "http://example.org/a"}),
+        # Self-alias prefix under @vocab is not a cycle (Create Term Definition step 14).
+        (
+            {"@vocab": "http://example.org/", "ex": "ex", "a": "ex:foo"},
+            {"ex": "http://example.org/ex", "a": "http://example.org/exfoo"},
+        ),
+        (
+            {
+                "@vocab": "http://v/",
+                "p": {"@id": "p", "@prefix": True},
+                "t": "p:x",
+            },
+            {"p": "http://v/p", "t": "http://v/px"},
+        ),
+    ],
+)
+def test_a_term_used_more_than_once_is_no_cycle(
+    source: dict[str, Any], expected: dict[str, str]
+) -> None:
+    """The same term IRIs as pyld's."""
+    ctx = Context(source)
+
+    assert {name: term.id for name, term in ctx.terms.items()} == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # The IRIs pyld gives.
+        (
+            {"@vocab": "http://example.org/", "a": "b", "b": "c", "c": "d"},
+            dict.fromkeys("abc", "http://example.org/d"),
+        ),
+        (
+            {"@vocab": "http://example.org/", "a": "b", "b": "c", "c": "http://o/c"},
+            dict.fromkeys("abc", "http://o/c"),
+        ),
+        (
+            {"@vocab": "http://example.org/", "a": "b", "b": "b"},
+            dict.fromkeys("ab", "http://example.org/b"),
+        ),
+        # A keyword, directly or through an alias, is no IRI.
+        (
+            {"@vocab": "http://example.org/", "a": "b", "b": "@id"},
+            dict.fromkeys("ab", "@id"),
+        ),
+        (
+            {"@vocab": "http://example.org/", "type": "@type", "a": "b", "b": "type"},
+            dict.fromkeys(["type", "a", "b"], "@type"),
+        ),
+        # A keyword alias is never used as a compact-IRI prefix.
+        (
+            {"k": "@id", "p": "k:foo"},
+            {"k": "@id", "p": "k:foo"},
+        ),
+        # Null-mapped terms under @vocab expand to None, not @vocab + term.
+        (
+            {"@vocab": "http://example.org/", "a": None, "b": "a"},
+            {"a": None, "b": None},
+        ),
+        (
+            {"@vocab": "http://example.org/", "a": {"@id": None}, "b": "a"},
+            {"a": None, "b": None},
+        ),
+        (
+            [{"@vocab": "http://example.org/", "a": None}, {"b": "a"}],
+            {"a": None, "b": None},
+        ),
+        # Compact-IRI dict term without @id resolves alias prefix chains before joining.
+        (
+            {
+                "x": "a:b",
+                "a:b": {"@type": "@id"},
+                "a": "c",
+                "c": "http://example.org/",
+            },
+            {
+                "x": "http://example.org/b",
+                "a:b": "http://example.org/b",
+                "a": "http://example.org/",
+                "c": "http://example.org/",
+            },
+        ),
+        (
+            {
+                "@vocab": "http://v/",
+                "ns": "http://example.org/",
+                "ex": "ns",
+                "ex:a": {},
+                "t": "ex:a",
+            },
+            {
+                "ns": "http://example.org/",
+                "ex": "http://example.org/",
+                "ex:a": "http://example.org/a",
+                "t": "http://example.org/a",
+            },
+        ),
+        # A term of an earlier context; a cycle across contexts is none.
+        (
+            [
+                {"@vocab": "http://example.org/", "b": "http://o/b"},
+                {"a": "c", "c": "b"},
+            ],
+            dict.fromkeys("abc", "http://o/b"),
+        ),
+        (
+            [{"@vocab": "http://example.org/", "b": "a"}, {"a": "c", "c": "b"}],
+            dict.fromkeys("abc", "http://example.org/a"),
+        ),
+        # A term of an earlier context keeps the IRI it got there (step 5).
+        (
+            [{"@vocab": "ex:", "c": "ex:c"}, {"ex": "http://o/", "a": "b", "b": "c"}],
+            {"ex": "http://o/", **dict.fromkeys("abc", "ex:c")},
+        ),
+        # A term whose value is a reverse property term has its IRI.
+        (
+            {
+                "@vocab": "http://example.org/",
+                "a": "b",
+                "b": {"@reverse": "http://o/r"},
+            },
+            dict.fromkeys("ab", "http://o/r"),
+        ),
+        # A compact IRI that a prefix expands is not read as a term (step 6.4).
+        ({"ex": "urn:", "urn:x": "ex:x"}, {"ex": "urn:", "urn:x": "urn:x"}),
+    ],
+)
+def test_a_term_whose_value_is_another_term_has_that_terms_iri(
+    source: dict[str, Any] | list[dict[str, Any] | str | None],
+    expected: dict[str, str | None],
+) -> None:
+    """IRI Expansion, step 3: the other term's definition is created first."""
+    ctx = Context(source)
+
+    assert {name: term.id for name, term in ctx.terms.items()} == expected
+
+
+def test_a_long_term_alias_chain_does_not_hit_recursion_limit() -> None:
+    """Long acyclic alias and prefix chains expand iteratively without RecursionError."""
+    depth = 400
+    source = {f"t{i}": f"t{i + 1}" for i in range(depth)}
+    source[f"t{depth}"] = "http://example.org/"
+    source["p"] = "t0:x"
+
+    ctx = Context(source)
+    assert ctx.terms["t0"].id == "http://example.org/"
+    assert ctx.terms["p"].id == "http://example.org/x"
+
+    doc = {"@context": source, "@id": "http://example.org/s", "p": "v"}
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert len(g) == 1
+
+
 def test_file_source(tmp_path: Path) -> None:
     """
     A file URI source to `Context` gets processed correctly.
