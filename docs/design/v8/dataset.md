@@ -387,10 +387,13 @@ union switch in v8. For triple operations such as `triples()`, `value()`
 or `cbd()`, select a graph first. Libraries that accept datasets must
 handle their quad interface explicitly.
 
-**Compatibility review pending.** Investigate `get_context()` callers
-before deciding its fate. The inherited method can return a writable
-handle for an absent name without registering it. Neither an optional
-lookup nor an eager creation preserves that behaviour.
+Remove the inherited `get_context()` in v8 with the
+[separation of Dataset from ConjunctiveGraph](https://github.com/RDFLib/rdflib/issues/3302).
+The old method could return a writable handle without registering a
+missing name. Use `ds.get_graph(name)` for lookup and handle `None`
+explicitly. Use `ds.get_or_create_graph(name)` when an empty graph
+should exist immediately. To defer creation until the first statement,
+add the quad directly with `ds.add((s, p, o, name))`.
 
 ### Legacy union configuration
 
@@ -427,8 +430,12 @@ The per-call interface is new and needs only the explicit scope.
 - Exercise each legacy adapter and its warning. Import a Graph into a
   nonempty target with the same name and retain both sets of triples.
   Compare filtered `graphs(triple)` results with v7, including the default
-  view. Check that removed members are absent and triple operations work
-  on explicitly selected views.
+  view. Check that removed members are absent, including `get_context`,
+  and triple operations work on explicitly selected views.
+- Start with a missing name. Verify that `get_graph` returns `None` and
+  leaves the name absent. Add a quad directly and check that the graph
+  now exists with that triple. For another missing name, check that
+  `get_or_create_graph` immediately registers an empty graph.
 
 Before release, run the two-graph example under all three read scopes
 and verify that matching and removing each pattern touch exactly the same
