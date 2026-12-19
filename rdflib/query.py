@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import itertools
 import types
 import warnings
 from collections.abc import Iterator, Mapping, MutableSequence
@@ -265,12 +264,11 @@ class Result:
             Iterator[Mapping[Variable, Identifier]],
         ],
     ) -> None:
-        if isinstance(b, (types.GeneratorType, itertools.islice)):
+        if isinstance(b, Iterator) and not isinstance(b, MutableSequence):
             self._genbindings = _ReRaisingIterator(b)
             self._bindings = []
         else:
-            # type error: Incompatible types in assignment (expression has type "Union[MutableSequence[Mapping[Variable, Identifier]], Iterator[Mapping[Variable, Identifier]]]", variable has type "MutableSequence[Mapping[Variable, Identifier]]")
-            self._bindings = b  # type: ignore[assignment]
+            self._bindings = b
             self._genbindings = None
 
     @staticmethod
@@ -397,31 +395,23 @@ class Result:
         elif self.type == "SELECT":
             # this iterates over ResultRows of variable bindings
             idx = 0
-            while idx < len(self._bindings):
-                b = self._bindings[idx]
-                idx += 1
-                if b:  # don't add a result row in case of empty binding {}
-                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
-            while self._genbindings is not None:
-                try:
-                    b = next(self._genbindings)
-                except StopIteration:
-                    self._genbindings = None
-                    break
-                if b:  # don't add a result row in case of empty binding {}
-                    self._bindings.append(b)
+            while True:
+                if idx < len(self._bindings):
+                    b = self._bindings[idx]
                     idx += 1
-                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
-            # If another consumer (e.g. len(result)) drained _genbindings while
-            # this iterator was paused, yield any remaining cached bindings.
-            while idx < len(self._bindings):
-                b = self._bindings[idx]
-                idx += 1
-                if b:
-                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+                    if b:  # don't add a result row in case of empty binding {}
+                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+                elif self._genbindings is not None:
+                    try:
+                        b = next(self._genbindings)
+                    except StopIteration:
+                        self._genbindings = None
+                        break
+                    if b:  # don't add a result row in case of empty binding {}
+                        self._bindings.append(b)
+                else:
+                    break
 
     def __getattr__(self, name: str) -> Any:
         if self.type in ("CONSTRUCT", "DESCRIBE") and self.graph is not None:

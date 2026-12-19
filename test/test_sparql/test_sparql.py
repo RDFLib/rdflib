@@ -1392,3 +1392,37 @@ def test_issue_1524_len_during_paused_iteration() -> None:
     assert len(result) == 3
     assert list(second_iter) == [(Literal(2),), (Literal(3),)]
     assert list(first_iter) == [(Literal(2),), (Literal(3),)]
+
+
+def test_issue_1524_concurrent_iterators_do_not_repeat_rows() -> None:
+    """Interleaved iterators yield each cached and generated row exactly once."""
+
+    def gen() -> Any:
+        yield {Variable("x"): Literal(1)}
+        yield {Variable("x"): Literal(2)}
+        yield {Variable("x"): Literal(3)}
+        yield {Variable("x"): Literal(4)}
+
+    result = Result("SELECT")
+    result.vars = [Variable("x")]
+    result.bindings = gen()
+
+    a = iter(result)
+    b = iter(result)
+    assert next(a) == (Literal(1),)
+    assert next(b) == (Literal(1),)
+    assert next(b) == (Literal(2),)
+    assert next(b) == (Literal(3),)
+    assert list(a) == [(Literal(2),), (Literal(3),), (Literal(4),)]
+    assert list(b) == [(Literal(4),)]
+
+
+def test_issue_1524_non_generator_iterator_bindings() -> None:
+    """Result.bindings accepts any Iterator (not only generators and islice)."""
+    result = Result("SELECT")
+    result.vars = [Variable("x")]
+    result.bindings = iter([{Variable("x"): Literal(1)}, {Variable("x"): Literal(2)}])
+
+    assert list(result) == [(Literal(1),), (Literal(2),)]
+    assert list(result) == [(Literal(1),), (Literal(2),)]
+    assert len(result) == 2
