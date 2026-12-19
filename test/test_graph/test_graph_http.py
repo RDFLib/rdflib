@@ -104,6 +104,7 @@ class ContentNegotiationHandler(BaseHTTPRequestHandler):
         pass
 
 
+@pytest.mark.usefixtures("network_timeout")
 class TestGraphHTTP:
     def test_content_negotiation(self) -> None:
         expected = Graph()

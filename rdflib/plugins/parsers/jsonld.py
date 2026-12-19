@@ -44,7 +44,7 @@ import rdflib.parser
 from rdflib.graph import Dataset, Graph
 from rdflib.namespace import RDF, XSD
 from rdflib.parser import InputSource, URLInputSource
-from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef
+from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef, _float_lexical
 
 from ..shared.jsonld.context import UNDEF, Context, Term
 from ..shared.jsonld.keys import (
@@ -92,12 +92,63 @@ def _number_literal(value: int | float) -> Literal:
     """
     if number_datatype(value) == XSD.integer:
         return Literal(int(value))
+    return Literal(_double_lexical(value), datatype=XSD.double)
+
+
+def _double_lexical(value: int | float) -> str:
+    """Return the canonical lexical form of `xsd:double` JSON-LD gives a number.
+
+    Data Round Tripping (JSON-LD 1.1 Processing Algorithms and API, section
+    8.6) rounds the mantissa to 15 digits after the decimal point, and
+    writes it with one non-zero digit before the point, at least one after
+    it and no trailing zeros, and the exponent without a plus sign or
+    leading zeros: 2.5 is `2.5E0`, 0.1 is `1.0E-1` and 10^21 is `1.0E21`.
+    The form matters under a datatype whose value is not a double, such as
+    `xsd:string`: under `xsd:double` itself, Literal normalizes it. As in
+    pyld, the rounding takes the largest doubles beyond the range of a
+    double, so they read back as `INF`.
+    """
     try:
-        return Literal(float(value), datatype=XSD.double)
+        value = float(value)
     except OverflowError:
         # An integer beyond the range of a double, which a JavaScript reader
         # would also read as infinity.
-        return Literal(math.inf if value > 0 else -math.inf, datatype=XSD.double)
+        return "INF" if value > 0 else "-INF"
+    if not math.isfinite(value):
+        return _float_lexical(value)
+    mantissa, exponent = f"{value:.15E}".split("E")
+    mantissa = mantissa.rstrip("0")
+    if mantissa.endswith("."):
+        mantissa += "0"
+    return f"{mantissa}E{int(exponent)}"
+
+
+def _typed_literal(value: Any, datatype: str | None) -> Literal:
+    """Return the literal for a JSON-LD value with a datatype.
+
+    Object to RDF Conversion (JSON-LD 1.1 Processing Algorithms and API,
+    section 8.2.2) turns a native value into a string before it applies the
+    datatype: a boolean into `true` or `false` (step 9); a number with a
+    non-zero fractional part or an absolute value of 10^21 or more, or any
+    number under `xsd:double`, into the canonical form of an `xsd:double`
+    (step 10, see `_double_lexical`); and any other number into an
+    `xsd:integer` (step 11). The literal is built from that
+    string, so its value follows the datatype: `1` under `xsd:float` is the
+    float 1.0, not the integer 1.
+    """
+    if datatype is None:
+        # The datatype did not expand to an IRI; keep the literal as before.
+        return Literal(value)
+    if isinstance(value, bool):
+        return Literal("true" if value else "false", datatype=datatype)
+    if isinstance(value, (int, float)):
+        # context.expand() gives a str, and a URIRef never equals a str.
+        if URIRef(datatype) == XSD.double or number_datatype(value) == XSD.double:
+            lexical = _double_lexical(value)
+        else:
+            lexical = str(int(value))
+        return Literal(lexical, datatype=datatype)
+    return Literal(value, datatype=datatype)
 
 
 class _ContextAwareGraph(Graph):
@@ -260,6 +311,7 @@ class Parser:
             else ALLOW_LISTS_OF_LISTS
         )
         self.invalid_uri_to_bnode: dict[str, BNode] = {}
+        self.bnodes: dict[str, BNode] = {}
 
     def parse(self, data: Any, context: Context, dataset: Graph) -> Graph:
         topcontext = False
@@ -400,6 +452,9 @@ class Parser:
             if term.type == JSON:
                 obj_nodes = [self._to_typed_json_value(obj)]
             elif LIST in term.container:
+                # Expansion drops a null value (step 13.10) before it makes a list.
+                if obj is None:
+                    return
                 obj_nodes = [self._expand_nested_list(obj_nodes)]
             elif isinstance(obj, dict):
                 obj_nodes = self._parse_container(context, term, obj)
@@ -477,9 +532,7 @@ class Parser:
         if bid:
             if not self.generalized_rdf:
                 return
-            pred = BNode(bid)
-            if self.skolemize:
-                pred = pred.skolemize()
+            pred = self._to_bnode(bid)
         else:
             pred = URIRef(pred_uri)
 
@@ -501,10 +554,14 @@ class Parser:
                 if not isinstance(values, list):
                     values = [values]
                 if lang in context.get_keys(NONE):
-                    obj_nodes += values
+                    # A string under @none is a value object without a language,
+                    # so neither the default language nor term coercion applies.
+                    # Other (invalid) items keep their old handling.
+                    obj_nodes += [
+                        (v, None) if isinstance(v, str) else v for v in values
+                    ]
                 else:
-                    for v in values:
-                        obj_nodes.append((v, lang))
+                    obj_nodes += [(v, lang) for v in values]
             return obj_nodes
 
         v11 = context.version >= 1.1
@@ -671,7 +728,7 @@ class Parser:
                     return  # type: ignore[return-value]
                 return Literal(value, lang=lang)
             elif datatype:
-                return Literal(value, datatype=context.expand(datatype))
+                return _typed_literal(value, context.expand(datatype))
             elif isinstance(value, (int, float)) and not isinstance(value, bool):
                 return _number_literal(value)
             else:
@@ -682,10 +739,7 @@ class Parser:
     def _to_rdf_id(self, context: Context, id_val: str) -> IdentifiedNode | None:
         bid = self._get_bnodeid(id_val)
         if bid:
-            b = BNode(bid)
-            if self.skolemize:
-                return b.skolemize()
-            return b
+            return self._to_bnode(bid)
         else:
             uri = context.resolve(id_val)
             if not self.generalized_rdf and ":" not in uri:
@@ -696,6 +750,15 @@ class Parser:
                     self.invalid_uri_to_bnode[id_val] = BNode(secrets.token_urlsafe(20))
                 node = self.invalid_uri_to_bnode[id_val]
             return node
+
+    def _to_bnode(self, bid: str) -> IdentifiedNode:
+        if self.skolemize:
+            # Skolem IRIs keep the label, as in the N-Triples family of parsers.
+            return BNode(bid).skolemize()
+        # Otherwise a label only has meaning inside the document that uses it.
+        if bid not in self.bnodes:
+            self.bnodes[bid] = BNode()
+        return self.bnodes[bid]
 
     def _get_bnodeid(self, ref: str) -> str | None:
         if not ref.startswith("_:"):

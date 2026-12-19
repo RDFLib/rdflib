@@ -11,7 +11,6 @@ http://www.w3.org/TR/sparql11-results-csv-tsv/
 from __future__ import annotations
 
 import codecs
-import math
 import typing
 from io import BufferedIOBase, TextIOBase
 from typing import IO, Optional, Union, cast
@@ -24,6 +23,7 @@ from pyparsing import (
 )
 from pyparsing import Optional as PypOptional
 
+from rdflib.namespace import XSD
 from rdflib.plugins.sparql.parser import (
     BLANK_NODE_LABEL,
     IRIREF,
@@ -37,13 +37,13 @@ from rdflib.plugins.sparql.parser import (
 from rdflib.plugins.sparql.parserutils import Comp, CompValue, Param
 from rdflib.query import Result, ResultParser, ResultSerializer
 from rdflib.term import (
-    _NUMERIC_INF_NAN_LITERAL_TYPES,
-    _PLAIN_LITERAL_TYPES,
     BNode,
     Identifier,
     URIRef,
 )
 from rdflib.term import Literal as RDFLiteral
+
+_XSD_DOUBLE = XSD.double
 
 String = STRING_LITERAL1 | STRING_LITERAL2
 
@@ -158,44 +158,23 @@ def _tsv_quote_encode(s: str) -> str:
 
 
 def _serialize_literal(literal: RDFLiteral) -> str:
-    """Serialize an RDF Literal to its TSV representation.
-
-    Uses abbreviated (plain) syntax for xsd:integer, xsd:decimal, xsd:double,
-    xsd:boolean, and owl:rational when the literal has a valid parsed value.
-    Falls back to full quoted syntax with TSV-safe escaping for all other
-    literals, including inf/NaN doubles and ill-typed numerics.
-    """
-    # Attempt abbreviated form for numeric/boolean types.
-    # These produce bare values like 123, 3.14, 1.5e+02, true, false
-    # that contain no quotes, tabs, or newlines.
-    if literal.datatype in _PLAIN_LITERAL_TYPES and literal.value is not None:
-        # inf and NaN have no abbreviated representation -- they require
-        # the full quoted form with a datatype annotation.
-        if literal.datatype in _NUMERIC_INF_NAN_LITERAL_TYPES:
-            try:
-                v = float(literal)
-                if math.isinf(v) or math.isnan(v):
-                    # Fall through to full quoted encoding below
-                    pass
-                else:
-                    return literal._literal_n3(use_plain=True)
-            except (ValueError, TypeError):
-                # Ill-formed numeric lexical value; fall through
-                pass
-        else:
-            # xsd:integer, xsd:boolean, owl:rational -- always safe
-            return literal._literal_n3(use_plain=True)
+    """Serialize a literal with shorthand or TSV-safe quoted text."""
+    plain = literal._plain_literal_n3()
+    # SPARQL parses a leading sign separately, losing the double's lexical form.
+    if plain is not None and not (
+        plain.startswith(("+", "-")) and literal.datatype == _XSD_DOUBLE
+    ):
+        return plain
 
     # Full encoding: TSV-safe quoted lexical form + language or datatype suffix.
     encoded = _tsv_quote_encode(str(literal))
 
     if literal.language:
         return f"{encoded}@{literal.language}"
-    elif literal.datatype:
-        # Always include the datatype annotation if present.  Even xsd:string
-        # is included explicitly to ensure round-trip fidelity -- the TSV parser
-        # distinguishes "foo" (datatype=None) from "foo"^^<xsd:string>.
-        return f"{encoded}^^<{literal.datatype}>"
+    elif literal._written_datatype:
+        # An xsd:string literal is written as a simple literal, which reads
+        # back as the same literal.
+        return f"{encoded}^^<{literal._written_datatype}>"
     else:
         return encoded
 
