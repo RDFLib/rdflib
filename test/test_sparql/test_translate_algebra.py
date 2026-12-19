@@ -801,6 +801,17 @@ def test_dataset_clause_round_trips(query: str) -> None:
     assert dataset(query_from_algebra) == dataset(query)
 
 
+def test_dataset_iri_preserves_aggregate_variable_text() -> None:
+    """A FROM IRI may contain the name of a HAVING aggregate placeholder."""
+    query = (
+        "SELECT (COUNT(?o) AS ?n) FROM <urn:g?__agg_2__> "
+        "WHERE { ?s ?p ?o } HAVING (COUNT(?o) > 1)"
+    )
+    translated = translateAlgebra(algebra.translateQuery(parser.parseQuery(query)))
+    assert "FROM <urn:g?__agg_2__>" in translated
+    assert translated.count("COUNT(?o)") == 2
+
+
 def test_group_by_stays_on_its_subquery_after_service() -> None:
     """A GROUP BY must not move to an earlier sibling subquery that only has a SERVICE."""
     query = """

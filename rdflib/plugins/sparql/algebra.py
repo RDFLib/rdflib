@@ -1425,13 +1425,17 @@ class _AlgebraTranslator:
                 if node.p.name == "OrderBy":
                     order_by_pattern = "ORDER BY {OrderConditions}"
                 # A subquery cannot have a dataset clause.
-                dataset_clause = "" if self._select_ids else self._dataset_clause
+                has_dataset_clause = not self._select_ids and bool(self._dataset_clause)
                 self._select_ids.append(id(node))
                 self._replace(
                     "{Project}",
                     # SELECT * with no variables in scope projects none.
                     (" ".join(project_variables) or "*")
-                    + dataset_clause
+                    + (
+                        self._clause_placeholder("Dataset")
+                        if has_dataset_clause
+                        else ""
+                    )
                     + "{{"
                     + node.p.name
                     + "}}"
@@ -1454,6 +1458,12 @@ class _AlgebraTranslator:
                 self._replace(self._clause_placeholder("GroupBy"), "")
                 self._replace(self._clause_placeholder("Having"), "")
                 self._replace(self._clause_placeholder("Values"), "")
+                # Insert dataset IRIs only after aggregate replacements, since
+                # their query strings may contain names such as ?__agg_1__.
+                if has_dataset_clause:
+                    self._replace(
+                        self._clause_placeholder("Dataset"), self._dataset_clause
+                    )
                 self._select_ids.pop()
                 return node
             elif node.name == "Distinct":
