@@ -64,7 +64,9 @@ def test_serialize_canon_surrogate_is_escaped():
     # https://github.com/RDFLib/rdflib/issues/2590
     g = Graph()
     g.add((URIRef("foo"), URIRef("foo"), Literal("a\ud800b")))
+    g.add((URIRef("foo"), URIRef("foo"), Literal("az")))
     s = g.serialize(format="nt", canon=True)
+    assert s.splitlines() == sorted(s.splitlines())
     assert "\\uD800" in s
     assert "\ud800" not in s
 

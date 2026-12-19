@@ -69,8 +69,12 @@ class NTSerializer(Serializer):
             # rows mean identical statements.
             # The registered "_rdflib_nt_escape" handler renders surrogates
             # (unencodable in UTF-8) as \uXXXX escapes instead of raising.
-            for row in sorted(_nt_row(t) for t in to_canonical_graph(triples)):
-                stream.write(row.encode("utf-8", "_rdflib_nt_escape"))
+            rows = (
+                _nt_row(t).encode("utf-8", "_rdflib_nt_escape")
+                for t in to_canonical_graph(triples)
+            )
+            for row in sorted(rows):
+                stream.write(row)
             return
 
         for triple in self.store:

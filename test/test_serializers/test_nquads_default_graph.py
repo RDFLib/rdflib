@@ -73,6 +73,17 @@ def test_nquads_serializes_lone_surrogate_escaped():
     assert '"?"' not in s
 
 
+def test_nquads_dataset_surrogate() -> None:
+    ds = Dataset()
+    triple = (URIRef("urn:s"), URIRef("urn:p"), Literal("\ud800"))
+    ds.add(triple)
+    ds.graph(URIRef("urn:g")).add(triple)
+    assert set(ds.serialize(format="nquads").strip().splitlines()) == {
+        '<urn:s> <urn:p> "\\uD800" .',
+        '<urn:s> <urn:p> "\\uD800" <urn:g> .',
+    }
+
+
 def test_trix_serializes_plain_graph():
     """TriX must accept a non-context-aware Graph (issue #1892)."""
     g = Graph()
