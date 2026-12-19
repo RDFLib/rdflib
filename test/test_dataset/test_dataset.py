@@ -41,7 +41,8 @@ for s in plugin.plugins(None, Store):
         from urllib.request import urlopen
 
         try:
-            assert len(urlopen(HOST).read()) > 0
+            with urlopen(HOST, timeout=5) as response:
+                assert len(response.read()) > 0
         except Exception:
             continue
 
@@ -54,6 +55,8 @@ for s in plugin.plugins(None, Store):
 )
 def get_dataset(request):
     store = request.param
+    if store == "SPARQLUpdateStore":
+        request.getfixturevalue("network_timeout")
 
     try:
         dataset = Dataset(store=store)  # noqa: F841
@@ -362,10 +365,8 @@ def test_not_union(get_dataset):
 
 
 def test_iter(get_dataset):
-    store, d = get_dataset
+    _, d = get_dataset
     """PR 1382: adds __iter__ to Dataset"""
-    if store == "SPARQLUpdateStore":
-        pytest.skip("SPARQLUpdateStore does not expose contexts through triples()")
 
     uri_a = URIRef("https://example.com/a")
     uri_b = URIRef("https://example.com/b")

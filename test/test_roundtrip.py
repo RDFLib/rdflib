@@ -25,6 +25,7 @@ import enum
 import logging
 import os.path
 from collections.abc import Callable, Iterable
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Union
 from xml.sax import SAXParseException
@@ -137,25 +138,14 @@ XFAILS = {
         reason="results in invalid xml element name: <ns1:name(s)/>",
         raises=SAXParseException,
     ),
-    ("n3", "data/suites/w3c/n3/N3Tests/cwm_syntax/decimal.n3"): pytest.mark.xfail(
-        raises=AssertionError,
-        reason="""double mismatch
-    -            (rdflib.term.Literal('1.328435e+55', datatype=rdflib.term.URIRef('http://www.w3.org/2001/XMLSchema#double')),
-    +            (rdflib.term.Literal('1.3284347025749857e+55', datatype=rdflib.term.URIRef('http://www.w3.org/2001/XMLSchema#double')),
-    """,
-    ),
-    ("n3", "data/suites/w3c/n3/N3Tests/cwm_syntax/decimal-ref.n3"): pytest.mark.xfail(
-        raises=AssertionError,
-        reason="""double mismatch
-    -            (rdflib.term.Literal('1.328435e+55', datatype=rdflib.term.URIRef('http://www.w3.org/2001/XMLSchema#double')),
-    +            (rdflib.term.Literal('1.32843470257e+55', datatype=rdflib.term.URIRef('http://www.w3.org/2001/XMLSchema#double')),
-    """,
-    ),
     (
         "n3",
         "data/suites/w3c/n3/N3Tests/cwm_syntax/neg-single-quote.n3",
     ): pytest.mark.xfail(raises=BadSyntax, reason="no support for single quotes"),
 }
+
+# Formats whose serialization is binary
+BINARY_FORMATS = {"jelly"}
 
 # This is for files which can only be represented properly in one format
 CONSTRAINED_FORMAT_MAP = {
@@ -201,7 +191,12 @@ def roundtrip(
     else:
         g1.parse(source, format=infmt)
 
-    s = g1.serialize(format=testfmt)
+    s: str | bytes
+    if testfmt in BINARY_FORMATS:
+        # Graph.serialize returns str unless an encoding is given
+        s = g1.serialize(format=testfmt, encoding="utf-8")
+    else:
+        s = g1.serialize(format=testfmt)
 
     if logger.isEnabledFor(logging.DEBUG):
         logger.debug(
@@ -251,6 +246,8 @@ def get_formats() -> set[str]:
         _formats = {
             format for format in parsers.intersection(serializers) if "/" not in format
         }
+        if find_spec("pyjelly") is None:
+            _formats -= BINARY_FORMATS
     return _formats
 
 
