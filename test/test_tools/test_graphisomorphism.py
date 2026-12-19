@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from rdflib import URIRef
 from rdflib.tools.graphisomorphism import IsomorphicTestableGraph
 
 
@@ -20,10 +21,28 @@ def test_isomorphic_testable_graph_parse_and_compare() -> None:
     assert not (g1 != g2)
     assert g1 != g3
     assert isinstance(hash(g1), int)
-    assert hash(g1) == hash(g2)
-    assert {g1: "matched"}[g2] == "matched"
-    assert len({g1, g2}) == 1
-    assert len({g1, g2, g3}) == 2
+
+
+def test_isomorphic_testable_graph_hash_stable_across_mutations() -> None:
+    g = IsomorphicTestableGraph()
+    initial_hash = hash(g)
+    cache = {g: "tracked"}
+
+    g.add((URIRef("urn:ex:s1"), URIRef("urn:ex:p"), URIRef("urn:ex:o1")))
+    g.add((URIRef("urn:ex:s2"), URIRef("urn:ex:p"), URIRef("urn:ex:o2")))
+
+    assert hash(g) == initial_hash
+    assert cache[g] == "tracked"
+    assert list(g.store.contexts()) == [g]
+
+    g.store.remove_graph(g)
+    assert list(g.store.contexts()) == []
+
+
+def test_isomorphic_testable_graph_parses_mixed_bnode_and_uri_triples() -> None:
+    nt = "_:a <urn:p> _:a .\n_:a <urn:p> _:b .\n<urn:s> <urn:p> <urn:o> .\n"
+    g = IsomorphicTestableGraph().parse(data=nt, format="nt")
+    assert len(g) == 3
 
 
 def test_graphisomorphism_cli_isomorphic_files(tmp_path: Path) -> None:

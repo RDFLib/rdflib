@@ -64,7 +64,10 @@ class IsomorphicTestableGraph(Graph):
         return not self.__eq__(G)
 
     def __hash__(self):
-        return self.internal_hash()
+        # Match IsomorphicGraph.__hash__: keep Graph's identifier-based hash
+        # invariant across triple mutations so Memory.__all_contexts stays
+        # consistent and parsing does not invoke internal_hash() per triple.
+        return super().__hash__()
 
 
 def main():
