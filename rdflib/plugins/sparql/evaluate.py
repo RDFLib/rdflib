@@ -572,10 +572,6 @@ def evalAggregateJoin(
     for aggregator in res.values():
         yield FrozenBindings(ctx, aggregator.get_bindings())
 
-    # there were no matches
-    if len(res) == 0:
-        yield FrozenBindings(ctx)
-
 
 def _order_key(v: Any) -> tuple[Any, ...]:
     """Sort key for an ORDER BY condition.

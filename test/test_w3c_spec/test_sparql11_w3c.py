@@ -155,9 +155,6 @@ MARK_DICT: MarksDictType = {
         reason="STRDT does not check that its first argument is a simple literal, "
         "so it gives a result for numbers, dates and language-tagged strings."
     ),
-    f"{REMOTE_BASE_IRI}property-path/manifest#pp37": pytest.mark.xfail(
-        reason="RDFLib produces one extra row"
-    ),
     f"{REMOTE_BASE_IRI}service/manifest#service1": pytest.mark.skip(
         reason="need custom handling"
     ),
