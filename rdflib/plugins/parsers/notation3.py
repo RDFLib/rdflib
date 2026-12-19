@@ -1702,10 +1702,12 @@ class SinkParser:
 
             m = interesting.search(argstr, j)  # was argstr[j:].
             # Note for pos param to work, MUST be compiled  ... re bug?
-            assert m, "Quote expected in string at ^ in %s^%s" % (
-                argstr[j - 20 : j],
-                argstr[j : j + 20],
-            )  # at least need a quote
+            if not m:
+                # Ran off the end of the input without finding a closing quote:
+                # the string literal is unterminated. Raise BadSyntax rather
+                # than asserting, since an assert is the wrong error type for
+                # malformed input and is skipped entirely under `python -O`.
+                self.BadSyntax(argstr, j, "unterminated string literal")
 
             i = m.start()
             try:
