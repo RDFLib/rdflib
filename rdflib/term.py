@@ -47,7 +47,7 @@ from collections import defaultdict
 from collections.abc import Callable, Generator
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from re import compile, sub
+from re import compile
 from types import GeneratorType
 from typing import (
     TYPE_CHECKING,
@@ -1614,6 +1614,27 @@ class Literal(Identifier):
         else:
             return self._literal_n3()
 
+    def _plain_literal_n3(self) -> str | None:
+        """Return a shorthand spelling that preserves the term, if available."""
+        if self.datatype not in _PLAIN_LITERAL_TYPES or self.value is None:
+            return None
+        lexical = str(self)
+        if self.datatype == _XSD_DOUBLE:
+            if "e" in lexical.lower() and _XSD_DOUBLE_LEXICAL.fullmatch(lexical):
+                return lexical
+        elif self.datatype == _XSD_DECIMAL:
+            if str(self.value) == lexical and re.fullmatch(
+                r"[+-]?[0-9]*\.[0-9]+", lexical
+            ):
+                return lexical
+        elif self.datatype == _XSD_INTEGER:
+            if str(self.value) == lexical and re.fullmatch(r"[+-]?[0-9]+", lexical):
+                return lexical
+        elif self.datatype == _XSD_BOOLEAN:
+            if lexical in ("true", "false"):
+                return lexical
+        return None
+
     def _literal_n3(
         self,
         use_plain: bool = False,
@@ -1635,7 +1656,7 @@ class Literal(Identifier):
             '1'
 
             >>> Literal(1.0)._literal_n3(use_plain=True)
-            '1e+00'
+            '"1.0"^^<http://www.w3.org/2001/XMLSchema#double>'
 
             >>> Literal(1.0, datatype=XSD.decimal)._literal_n3(use_plain=True)
             '1.0'
@@ -1655,15 +1676,15 @@ class Literal(Identifier):
             'false'
 
             >>> Literal(1.91)._literal_n3(use_plain=True)
-            '1.91e+00'
+            '"1.91"^^<http://www.w3.org/2001/XMLSchema#double>'
 
             ```
 
-            Only limited precision available for floats:
+            Preserving the lexical form of a double:
 
             ```python
             >>> Literal(0.123456789)._literal_n3(use_plain=True)
-            '1.234568e-01'
+            '"0.123456789"^^<http://www.w3.org/2001/XMLSchema#double>'
 
             >>> Literal('0.123456789', datatype=XSD.decimal)._literal_n3(use_plain=True)
             '0.123456789'
@@ -1678,32 +1699,10 @@ class Literal(Identifier):
 
             ```
         """
-        if use_plain and self.datatype in _PLAIN_LITERAL_TYPES:
-            if self.value is not None:
-                # If self is inf or NaN, we need a datatype
-                # (there is no plain representation)
-                if self.datatype in _NUMERIC_INF_NAN_LITERAL_TYPES:
-                    try:
-                        v = float(self)
-                        if math.isinf(v) or math.isnan(v):
-                            return self._literal_n3(False, qname_callback)
-                    except ValueError:
-                        return self._literal_n3(False, qname_callback)
-
-                # this is a bit of a mess -
-                # we try to produce "pretty" output
-                # that is compatible with n3 (turtle) notation
-                if self.datatype == _XSD_DOUBLE:
-                    return sub("\\.?0*e", "e", f"{float(self):e}")
-                elif self.datatype == _XSD_DECIMAL:
-                    s = f"{self}"  # f"{self}" is faster than "%s" % self and str(self)
-                    if "." not in s and "e" not in s and "E" not in s:
-                        s += ".0"
-                    return s
-                elif self.datatype == _XSD_BOOLEAN:
-                    return f"{self}".lower()
-                else:
-                    return f"{self}"
+        if use_plain:
+            plain = self._plain_literal_n3()
+            if plain is not None:
+                return plain
 
         encoded: str = self._quote_encode()
 
@@ -1758,8 +1757,12 @@ class Literal(Identifier):
             if '"""' in self:
                 # is this ok?
                 encoded = encoded.replace('"""', '\\"\\"\\"')
-            if encoded[-1] == '"' and encoded[-2] != "\\":
-                encoded = encoded[:-1] + "\\" + '"'
+            if encoded[-1] == '"':
+                # Backslashes are doubled above, so the final quote is only
+                # escaped already if an odd number of backslashes precede it.
+                head = encoded[:-1]
+                if (len(head) - len(head.rstrip("\\"))) % 2 == 0:
+                    encoded = head + "\\" + '"'
             # TODO: Replace usage of %s here with fstrings
             # when we have ability to escape \r and \n inside
             # f-string inline function calls
@@ -2083,7 +2086,6 @@ _PLAIN_LITERAL_TYPES: tuple[URIRef, ...] = (
     _XSD_BOOLEAN,
     _XSD_DOUBLE,
     _XSD_DECIMAL,
-    _OWL_RATIONAL,
 )
 
 # these have special INF and NaN XSD representations

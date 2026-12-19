@@ -8,16 +8,12 @@ touch network, file or remote-endpoint access, also read
 ## Before starting a change
 
 Search open issues, open PRs, and recently merged PRs for the behavior and API
-you plan to change. Read the closest matches. For a bug fix, reproduce the
-remaining problem on the intended target branch. If a PR is related, explain
-what it covers and what your change adds. Build on it if your fix depends on it.
-
-This command finds open PRs by file path:
-
-```bash
-gh pr list --repo RDFLib/rdflib --state open --limit 300 --json number,title,files \
-  --jq '.[] | select(any(.files[]; .path | test("PATH_REGEX"))) | "#\(.number) \(.title)"'
-```
+you plan to change (`gh pr list --json files` caps at 100 files per PR, so any
+PR returning 100 files may be truncated; check its files with
+`gh api --paginate "repos/RDFLib/rdflib/pulls/<NUMBER>/files" --jq '.[].filename'`).
+Read the closest matches. For a bug fix, reproduce the remaining problem on the
+intended target branch. If a PR is related, explain what it covers and what
+your change adds. Build on it if your fix depends on it.
 
 ## Checks
 
@@ -26,23 +22,27 @@ gh pr list --repo RDFLib/rdflib --state open --limit 300 --json number,title,fil
   and passes with the fix. When the fix distinguishes two similar cases, test
   the closest case that should keep its existing behavior. If a dependency,
   store, or service affects which code runs, test the relevant configurations.
-- For a standards-conformance fix, cite the specification section or official
-  test case. If an existing conformance test now passes, remove its
-  expected-failure marker. Assert the observable RDF or SPARQL result. When
-  testing that a serializer preserves data, parse its output and compare the
-  relevant RDF terms, triples, or named graphs.
-- Run the tests for the area you changed with `uv run pytest <paths>`:
-  - `rdflib/plugins/sparql/`: `test/test_sparql`, plus
-    `test/test_w3c_spec/test_sparql10_w3c.py`, `test_sparql11_w3c.py` and
-    `test_sparql_rdflib.py`.
-  - Parsers and serializers: `test/test_parsers`, `test/test_serializers` and
-    the matching `test/test_w3c_spec/test_*_w3c.py`.
-- Static checks: `task validate:static` (Ruff linting and formatting, and mypy), then
-  `uv lock --check`.
+
+- For standards-conformance fixes, cite the specification section or official
+  test case, remove expected-failure markers that now pass, and assert the
+  observable RDF or SPARQL result (round-trip parsing serializer output to
+  compare RDF terms, triples, or named graphs).
+- Run the tests for the area you changed with `uv run --locked pytest <paths>`
+  (or `uv run --locked --extra jelly pytest <paths>` for Jelly changes):
+  - `rdflib/plugins/sparql/`: `test/test_sparql`,
+    `test/test_w3c_spec/test_sparql10_w3c.py`,
+    `test/test_w3c_spec/test_sparql11_w3c.py`, and
+    `test/test_w3c_spec/test_sparql_rdflib.py`.
+  - Parsers and serializers: `test/test_parsers`, `test/test_serializers`,
+    `test/jsonld` (for JSON-LD), and the matching
+    `test/test_w3c_spec/test_*_w3c.py`.
+- Static checks: `task validate:static`, then `uv lock --check`.
 - Test runs rewrite the tracked EARL reports in `test_reports/*-HEAD.ttl`, and
-  a partial run leaves a partial report. Restore them with
-  `git checkout -- test_reports/` before committing, unless your change is
-  meant to alter test outcomes.
+  a partial run leaves a partial report. For routine runs, pass
+  `--earl-output-dir /tmp/rdflib-earl` to `pytest` (for example,
+  `uv run --locked pytest --earl-output-dir /tmp/rdflib-earl <paths>`) so
+  tracked reports stay untouched. When a change intentionally updates test
+  outcomes, run the full affected suite without overriding `--earl-output-dir`.
 
 ## Commit messages
 

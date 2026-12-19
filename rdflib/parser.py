@@ -59,8 +59,14 @@ class Parser:
     def __init__(self):
         pass
 
-    def parse(self, source: InputSource, sink: Graph) -> None:
-        pass
+    def parse(
+        self, source: InputSource, sink: Graph, *args: Any, **kwargs: Any
+    ) -> None:
+        """Parse the source into the sink.
+
+        Graph.parse forwards extra keyword arguments to the selected parser.
+        Supported options depend on the parser implementation.
+        """
 
 
 class BytesIOWrapper(BufferedIOBase):
@@ -564,6 +570,8 @@ class URLInputSource(InputSource):
             myheaders["Accept"] = "application/trig, */*;q=0.1"
         elif format == "trix":
             myheaders["Accept"] = "application/trix, */*;q=0.1"
+        elif format in ("jelly", "application/x-jelly-rdf"):
+            myheaders["Accept"] = "application/x-jelly-rdf"
         elif format == "json-ld":
             myheaders["Accept"] = (
                 "application/ld+json, application/json;q=0.9, */*;q=0.1"

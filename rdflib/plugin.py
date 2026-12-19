@@ -376,19 +376,18 @@ register(
     "PatchSerializer",
 )
 
-# Register Jelly-RDF Serializers, from pyjelly
-register(
-    "application/x-jelly-rdf",
-    Serializer,
-    "pyjelly.integrations.rdflib.serialize",
-    "RDFLibJellySerializer",
-)
-register(
-    "jelly",
-    Serializer,
-    "pyjelly.integrations.rdflib.serialize",
-    "RDFLibJellySerializer",
-)
+# pyjelly supplies its own entry points. Adapt its graph serializer when installed.
+for name in ("jelly", "application/x-jelly-rdf"):
+    jelly_serializer = _plugins.get((name, Serializer))
+    if isinstance(
+        jelly_serializer, PKGPlugin
+    ) and jelly_serializer.ep.module.startswith("pyjelly."):
+        register(
+            name,
+            Serializer,
+            "rdflib.plugins.serializers.jelly",
+            "RDFLibJellySerializer",
+        )
 
 # Register Triple Parsers
 register(
@@ -528,20 +527,6 @@ register(
     "RDFPatchParser",
 )
 
-# Register Jelly-RDF Parsers, from pyjelly
-register(
-    "application/x-jelly-rdf",
-    Parser,
-    "pyjelly.integrations.rdflib.parse",
-    "RDFLibJellyParser",
-)
-register(
-    "jelly",
-    Parser,
-    "pyjelly.integrations.rdflib.parse",
-    "RDFLibJellyParser",
-)
-
 # Register SPARQL Processors
 register(
     "sparql",
@@ -618,26 +603,6 @@ register(
     "TSVResultSerializer",
 )
 
-# Register Jelly-SPARQL Result Serializers, from pyjelly
-register(
-    "jelly",
-    ResultSerializer,
-    "pyjelly.integrations.rdflib.sparql",
-    "RDFLibJellySparqlSerializer",
-)
-register(
-    "jellys",
-    ResultSerializer,
-    "pyjelly.integrations.rdflib.sparql",
-    "RDFLibJellySparqlSerializer",
-)
-register(
-    "application/x-jelly-sparql",
-    ResultSerializer,
-    "pyjelly.integrations.rdflib.sparql",
-    "RDFLibJellySparqlSerializer",
-)
-
 # Register SPARQL Result Parsers
 register(
     "xml",
@@ -686,26 +651,6 @@ register(
     ResultParser,
     "rdflib.plugins.sparql.results.tsvresults",
     "TSVResultParser",
-)
-
-# Register Jelly-SPARQL Result Parsers, from pyjelly
-register(
-    "jelly",
-    ResultParser,
-    "pyjelly.integrations.rdflib.sparql",
-    "RDFLibJellySparqlParser",
-)
-register(
-    "jellys",
-    ResultParser,
-    "pyjelly.integrations.rdflib.sparql",
-    "RDFLibJellySparqlParser",
-)
-register(
-    "application/x-jelly-sparql",
-    ResultParser,
-    "pyjelly.integrations.rdflib.sparql",
-    "RDFLibJellySparqlParser",
 )
 
 graph_parsers = {parser.name for parser in plugins(kind=Parser)}
