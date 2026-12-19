@@ -307,6 +307,9 @@ class QueryContext:
         r.prologue = self.prologue
         r.graph = self.graph
         r.bnodes = self.bnodes
+        # NOW() returns one time for the whole query execution, so a clone
+        # shares it instead of reading the clock again.
+        r._now = self.now
         return r
 
     @property
