@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 import pytest
 
@@ -198,6 +198,14 @@ def test_function(expression: str, expected_result: Identifier | type) -> None:
         assert isinstance(actual_result, expected_result)
     else:
         assert actual_result == expected_result
+
+
+def test_round_preserves_decimal_precision() -> None:
+    with localcontext() as context:
+        context.prec = 3
+        result = Graph().query("SELECT (ROUND(999.5) AS ?rounded) WHERE {}")
+        assert list(result) == [(Literal("1000", datatype=XSD.decimal),)]
+        assert context.prec == 3
 
 
 @pytest.mark.parametrize(
