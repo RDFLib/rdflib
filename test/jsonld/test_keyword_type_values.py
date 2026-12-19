@@ -103,3 +103,9 @@ def test_jsonld_10_expands_defined_keyword_shaped_type() -> None:
     }
     graph = Graph().parse(data=json.dumps(doc), format="json-ld", version=1.0)
     assert set(graph) == {(BASE.S, RDF.type, VOCAB.Thing)}
+
+
+def test_jsonld_10_expands_unknown_terms_but_skips_keywords() -> None:
+    doc = {"@context": CONTEXT, "@id": "S", "@type": ["@foo", "@id"]}
+    graph = Graph().parse(data=json.dumps(doc), format="json-ld", version=1.0)
+    assert set(graph) == {(BASE.S, RDF.type, VOCAB["@foo"])}

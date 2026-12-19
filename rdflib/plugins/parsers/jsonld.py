@@ -48,6 +48,8 @@ from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef, _float_lex
 
 from ..shared.jsonld.context import UNDEF, Context, Term
 from ..shared.jsonld.keys import (
+    BASE,
+    CONTAINER,
     CONTEXT,
     GRAPH,
     ID,
@@ -78,7 +80,24 @@ __all__ = ["JsonLDParser", "to_rdf"]
 
 TYPE_TERM = Term(str(RDF.type), TYPE, VOCAB)
 
-# A keyword, or a string with the form of one: "@" followed by ASCII letters.
+# JSON-LD 1.0 reserves only its actual keywords.
+_KEYWORDS_1_0 = {
+    BASE,
+    CONTAINER,
+    CONTEXT,
+    GRAPH,
+    ID,
+    INDEX,
+    LANG,
+    LIST,
+    REV,
+    SET,
+    TYPE,
+    VALUE,
+    VOCAB,
+}
+
+# JSON-LD 1.1 reserves any string with the form of a keyword: "@" followed by ASCII letters.
 _KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
 
 ALLOW_LISTS_OF_LISTS = True  # NOTE: Not allowed in JSON-LD 1.0
@@ -547,12 +566,11 @@ class Parser:
 
     @staticmethod
     def _is_vocab_keyword(context: Context, term: Term, value: Any) -> bool:
-        return (
-            term.type == VOCAB
-            and isinstance(value, str)
-            and _KEYWORD_FORM.fullmatch(value) is not None
-            and (context.version >= 1.1 or value not in context.terms)
-        )
+        if term.type != VOCAB or not isinstance(value, str):
+            return False
+        if context.version < 1.1:
+            return value in _KEYWORDS_1_0
+        return _KEYWORD_FORM.fullmatch(value) is not None
 
     def _parse_container(
         self, context: Context, term: Term, obj: dict[str, Any]
