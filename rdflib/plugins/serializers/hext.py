@@ -25,6 +25,22 @@ except ImportError:
 
 __all__ = ["HextuplesSerializer"]
 
+if _HAS_ORJSON:
+    # Built once so concurrent serializers share the same objects; the fallback
+    # path matches them by identity.
+    _STR_LOCAL_ID: Any = orjson.Fragment(b'"localId"')
+    _STR_GLOBAL_ID: Any = orjson.Fragment(b'"globalId"')
+    _EMPTY: Any = orjson.Fragment(b'""')
+    _LANG_STR: Any = orjson.Fragment(b'"' + RDF.langString.encode("utf-8") + b'"')
+    _XSD_STRING: Any = orjson.Fragment(b'"' + XSD.string.encode("utf-8") + b'"')
+    _FRAGMENT_PLAIN: list[tuple[Any, str]] = [
+        (_STR_LOCAL_ID, "localId"),
+        (_STR_GLOBAL_ID, "globalId"),
+        (_EMPTY, ""),
+        (_LANG_STR, str(RDF.langString)),
+        (_XSD_STRING, str(XSD.string)),
+    ]
+
 
 class HextuplesSerializer(Serializer):
     """
@@ -36,15 +52,12 @@ class HextuplesSerializer(Serializer):
 
     def __new__(cls, store: Graph | Dataset | ConjunctiveGraph):
         if _HAS_ORJSON:
-            cls.str_local_id: str | Any = orjson.Fragment(b'"localId"')
-            cls.str_global_id: str | Any = orjson.Fragment(b'"globalId"')
-            cls.empty: str | Any = orjson.Fragment(b'""')
-            cls.lang_str: str | Any = orjson.Fragment(
-                b'"' + RDF.langString.encode("utf-8") + b'"'
-            )
-            cls.xsd_string: str | Any = orjson.Fragment(
-                b'"' + XSD.string.encode("utf-8") + b'"'
-            )
+            cls.str_local_id: str | Any = _STR_LOCAL_ID
+            cls.str_global_id: str | Any = _STR_GLOBAL_ID
+            cls.empty: str | Any = _EMPTY
+            cls.lang_str: str | Any = _LANG_STR
+            cls.xsd_string: str | Any = _XSD_STRING
+            cls.orjson_fragment_plain: list[tuple[Any, str]] = _FRAGMENT_PLAIN
         else:
             cls.str_local_id = "localId"
             cls.str_global_id = "globalId"
@@ -101,26 +114,27 @@ class HextuplesSerializer(Serializer):
         context: Graph | IdentifiedNode
         context_str: bytes | str
         for context in self.graphs:
+            context_str_plain = (
+                "" if self.graph_type is Graph else self._context_str(context)
+            )
+            context_str = cast(
+                Union[str, bytes],
+                (
+                    self.empty
+                    if self.graph_type is Graph
+                    else (
+                        orjson.Fragment('"' + context_str_plain + '"')
+                        if _HAS_ORJSON
+                        else context_str_plain
+                    )
+                ),
+            )
             for triple in context:
-                # Generate context string just once, because it doesn't change
-                # for every triple in this context
-                context_str = cast(
-                    Union[str, bytes],
-                    (
-                        self.empty
-                        if self.graph_type is Graph
-                        else (
-                            orjson.Fragment('"' + self._context_str(context) + '"')
-                            if _HAS_ORJSON
-                            else self._context_str(context)
-                        )
-                    ),
-                )
-                hl = self._hex_line(triple, context_str)
+                hl = self._hex_line(triple, context_str, context_str_plain)
                 if hl is not None:
                     stream.write(hl if _HAS_ORJSON else hl.encode())
 
-    def _hex_line(self, triple, context_str: bytes | str):
+    def _hex_line(self, triple, context_str: bytes | str, context_str_plain=None):
         if isinstance(
             triple[0], (URIRef, BNode)
         ):  # exclude QuotedGraph and other objects
@@ -166,7 +180,24 @@ class HextuplesSerializer(Serializer):
             ]
             outline: str | bytes
             if _HAS_ORJSON:
-                outline = orjson.dumps(line_list, option=orjson.OPT_APPEND_NEWLINE)
+                try:
+                    outline = orjson.dumps(line_list, option=orjson.OPT_APPEND_NEWLINE)
+                except TypeError:
+                    # orjson rejects strings containing lone surrogates, so fall back to
+                    # the stdlib encoder, which escapes them. Its pre-encoded Fragments
+                    # have to be swapped for their plain counterparts first.
+                    plain = []
+                    for item in line_list:
+                        for fragment, text in self.orjson_fragment_plain:
+                            if item is fragment:
+                                item = text
+                                break
+                        if item is context_str:
+                            item = context_str_plain
+                        elif isinstance(item, bytes):
+                            item = item.decode()
+                        plain.append(item)
+                    outline = (json.dumps(plain) + "\n").encode()
             else:
                 outline = json.dumps(line_list) + "\n"
             return outline
