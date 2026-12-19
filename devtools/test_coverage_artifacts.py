@@ -107,7 +107,7 @@ class CoverageArtifactsTest(unittest.TestCase):
         self.pages = [{"artifacts": [{"name": remaining, "expired": False}]}]
         self.write_data(self.directory)
         missing = sorted(expected_artifacts(self.workflow) - {remaining})
-        self.assertEqual(len(missing), 17)
+        self.assertEqual(len(missing), 13)
         self.assert_rejected("Missing coverage artifacts: " + ", ".join(missing))
         self.assert_rejected("Rerun all jobs")
 
@@ -210,7 +210,7 @@ class MatrixTest(unittest.TestCase):
     def test_real_matrix_and_upload_template(self):
         workflow = load_workflow(WORKFLOW)
         names = expected_artifacts(workflow)
-        self.assertEqual(len(names), 18)
+        self.assertEqual(len(names), 14)
         self.assertIn("coverage-3.11-ubuntu-latest-extensive-min", names)
         self.assertIn("coverage-3.11-ubuntu-latest", names)
         self.assertIn("coverage-3.15-ubuntu-latest", names)
@@ -227,7 +227,54 @@ class MatrixTest(unittest.TestCase):
         )
         upload["with"]["name"] += "-new"
         self.assertIn("coverage-3.16-windows-latest-new", expected_artifacts(changed))
-        self.assertEqual(len(expected_artifacts(changed)), 21)
+        self.assertEqual(len(expected_artifacts(changed)), 16)
+
+    def test_one_macos_job_covers_every_python_version(self):
+        job = load_workflow(WORKFLOW)["jobs"]["validate"]
+        matrix = job["strategy"]["matrix"]
+        (mac,) = [row for row in expand_matrix(matrix) if row["os"] == "macos-latest"]
+        self.assertEqual(mac["versions"].splitlines(), matrix["python-version"])
+
+    def test_macos_requires_results_for_each_version(self):
+        job = load_workflow(WORKFLOW)["jobs"]["validate"]
+        versions = job["strategy"]["matrix"]["python-version"]
+        step = next(s for s in job["steps"] if s.get("name") == "Run macOS validation")
+        # Exercise the actual workflow checks without installing five interpreters.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "test_reports").mkdir()
+            for version in versions:
+                env = "py" + version.replace(".", "")
+                (root / f".coverage.{env}").write_bytes(b"coverage")
+                for tool in ("mypy", "pytest"):
+                    (root / f"test_reports/{env}-{tool}-junit.xml").write_text(
+                        "<testsuite/>"
+                    )
+            script = 'task() { :; }\ntox() { echo "$@"; }\n' + step["run"]
+
+            def run():
+                return subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", script],
+                    cwd=root,
+                    env={"VERSIONS": "\n".join(versions)},
+                    capture_output=True,
+                    text=True,
+                )
+
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            envs = ",".join("py" + v.replace(".", "") for v in versions)
+            self.assertIn(
+                f"run-parallel -p 2 -e {envs} --skip-missing-interpreters false",
+                result.stdout,
+            )
+            for missing in (".coverage.py312", "test_reports/py313-pytest-junit.xml"):
+                with self.subTest(missing=missing):
+                    (root / missing).unlink()
+                    result = run()
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(missing, result.stdout)
+                    (root / missing).write_bytes(b"restored")
 
     def test_documented_include_semantics(self):
         self.assertEqual(
