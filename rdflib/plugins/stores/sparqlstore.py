@@ -20,7 +20,7 @@ from typing import (
 from pyparsing import ParseException
 
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, Graph
-from rdflib.plugins.sparql.parser import Prologue
+from rdflib.plugins.sparql.parser import Prologue, expandUnicodeEscapes
 from rdflib.plugins.stores.regexmatching import NATIVE_REGEX
 from rdflib.store import Store
 from rdflib.term import BNode, Identifier, Node, URIRef, Variable
@@ -247,13 +247,15 @@ class SPARQLStore(SPARQLConnector, Store):
         bindings = dict(self.nsBindings)
         bindings.update(extra_bindings)
         try:
-            prologue = Prologue.parse_string(query, parse_all=False)[0]
+            prologue = Prologue.parse_string(
+                expandUnicodeEscapes(query), parse_all=False
+            )[0]
             declared_prefixes = {
                 getattr(decl, "prefix", "") or ""
                 for decl in prologue
                 if decl.name == "PrefixDecl"
             }
-        except ParseException:
+        except (ParseException, ValueError):
             declared_prefixes = set()
         for prefix in declared_prefixes:
             bindings.pop(prefix, None)

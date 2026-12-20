@@ -636,6 +636,18 @@ class TestSPARQLMock:
         )
         assert minimal_store._inject_prefixes(already_declared, {}) == already_declared
 
+        # Unicode escapes in prologue declarations are recognized while preserving the original query.
+        escaped_query = (
+            "PREFIX ex: <http://example.org/\\u0061/>\nSELECT * WHERE { ?s ex:p ?o }"
+        )
+        assert minimal_store._inject_prefixes(escaped_query, {}) == escaped_query
+        escaped_with_extra = minimal_store._inject_prefixes(
+            escaped_query, {"other": "http://example.org/other#"}
+        )
+        assert escaped_with_extra.count("PREFIX ex:") == 1
+        assert escaped_with_extra.endswith(escaped_query)
+        assert "PREFIX other: <http://example.org/other#>" in escaped_with_extra
+
     def test_query_with_existing_xml_prefix_no_duplicate(self) -> None:
         response = MockHTTPResponse(
             200,
