@@ -49,6 +49,7 @@ from rdflib.term import (
     _XSD_TIME,
     Literal,
     URIRef,
+    Variable,
     _reset_bindings,
     bind,
 )
@@ -89,6 +90,27 @@ xmlns:foo="http://example.org/foo#">
     a = rdflib.Literal("a\\b")
     b = list(g.objects())[0]
     assert a == b
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        'x\n"',
+        'x\n""',
+        'x\n\\"',
+        'x\n\\\\"',
+        'x\n\\"""',
+        "x\n\\",
+    ],
+)
+def test_n3_long_literal_ending_in_quote(value: str) -> None:
+    """
+    A multi-line literal is written in triple quotes, so a quote at the end
+    has to be escaped, also when a backslash comes right before it.
+    """
+    literal = rdflib.Literal(value)
+    result = rdflib.Graph().query(f"SELECT ?x WHERE {{ BIND({literal.n3()} AS ?x) }}")
+    assert [b[Variable("x")] for b in result.bindings] == [literal]
 
 
 def test_literal_from_bool() -> None:
@@ -796,7 +818,7 @@ def test_no_dangling_point() -> None:
     """confirms the fix for https://github.com/RDFLib/rdflib/issues/237"""
     vv = Literal("0.88", datatype=_XSD_DOUBLE)
     out = vv._literal_n3(use_plain=True)
-    assert out in ["8.8e-01", "0.88"], out
+    assert out == '"0.88"^^<http://www.w3.org/2001/XMLSchema#double>'
 
 
 def test_true_boolean() -> None:
