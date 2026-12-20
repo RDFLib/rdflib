@@ -164,6 +164,92 @@ def test_turtle_private_list_still_uses_collection_syntax():
     assert isomorphic(g, g2)
 
 
+@pytest.mark.parametrize("format", ["turtle", "longturtle"])
+def test_turtle_list_with_bnodes_round_trips(format: str) -> None:
+    """
+    Regression test for https://github.com/RDFLib/rdflib/issues/802.
+
+    When a subject referencing an rdf:List is itself referenced multiple times,
+    ``order_subjects()`` can serialize a later list cell before an earlier one.
+    ``is_valid_list()`` must reject any chain containing an already-serialized
+    cell so ``do_list()`` does not re-emit the tail as duplicate triples.
+    """
+    g = Graph()
+    ex = Namespace("http://www.ex.org/")
+    p1 = BNode("p1")
+    p2 = BNode("p2")
+    # Force the tail cell c4 to sort before c1, while c2 and c3 sort after c1.
+    c1 = BNode("b_cell1")
+    c2 = BNode("c_cell2")
+    c3 = BNode("d_cell3")
+    c4 = BNode("a_cell4")
+    items = [BNode(f"i{i}") for i in range(1, 5)]
+
+    g.add((ex.a, ex.x, p1))
+    g.add((ex.a, ex.x, p2))
+    g.add((p2, ex.z, p1))
+    g.add((p1, ex.y, c1))
+    cells = [c1, c2, c3, c4]
+    for idx, (cell, item) in enumerate(zip(cells, items)):
+        g.add((cell, RDF.first, item))
+        g.add((cell, RDF.rest, cells[idx + 1] if idx + 1 < len(cells) else RDF.nil))
+
+    ttl_dump = g.serialize(format=format)
+    g2 = Graph()
+    g2.parse(data=ttl_dump, format="turtle")
+    assert len(g2) == len(g) == 12
+    assert isomorphic(g, g2)
+
+
+def test_turtle_cyclic_list_terminates_and_round_trips() -> None:
+    """A cyclic rdf:rest chain without external references must not loop or drop triples."""
+    g = Graph()
+    c1 = BNode("c1")
+    c2 = BNode("c2")
+    g.add((c1, RDF.first, Literal("a")))
+    g.add((c1, RDF.rest, c2))
+    g.add((c2, RDF.first, Literal("b")))
+    g.add((c2, RDF.rest, c1))
+
+    ttl_dump = g.serialize(format="turtle")
+    g2 = Graph()
+    g2.parse(data=ttl_dump, format="turtle")
+    assert len(g2) == len(g) == 4
+    assert isomorphic(g, g2)
+
+
+def test_turtle_uri_and_non_list_tail_cell_round_trips() -> None:
+    """List chains with a URIRef cell or non-list tail node must not inline as ()."""
+    ex = Namespace("http://www.ex.org/")
+    g_uri = Graph()
+    c1 = BNode()
+    c2 = ex.cell2
+    g_uri.add((ex.s, ex.p, c1))
+    g_uri.add((c1, RDF.first, Literal("a")))
+    g_uri.add((c1, RDF.rest, c2))
+    g_uri.add((c2, RDF.first, Literal("b")))
+    g_uri.add((c2, RDF.rest, RDF.nil))
+
+    parsed_uri = Graph().parse(data=g_uri.serialize(format="turtle"), format="turtle")
+    assert len(parsed_uri) == len(g_uri) == 5
+    assert isomorphic(g_uri, parsed_uri)
+
+    g_bad_tail = Graph()
+    h = BNode()
+    tail = BNode()
+    g_bad_tail.add((ex.s, ex.p, h))
+    g_bad_tail.add((h, RDF.first, Literal("a")))
+    g_bad_tail.add((h, RDF.rest, tail))
+    g_bad_tail.add((tail, ex.k1, Literal("v1")))
+    g_bad_tail.add((tail, ex.k2, Literal("v2")))
+
+    parsed_bad_tail = Graph().parse(
+        data=g_bad_tail.serialize(format="turtle"), format="turtle"
+    )
+    assert len(parsed_bad_tail) == len(g_bad_tail) == 5
+    assert isomorphic(g_bad_tail, parsed_bad_tail)
+
+
 def test_turtle_namespace():
     graph = Graph()
     graph.bind("OBO", "http://purl.obolibrary.org/obo/")

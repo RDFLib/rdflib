@@ -299,22 +299,33 @@ class TurtleSerializer(RecursiveSerializer):
         """
         Checks if l is a valid RDF list, i.e. no nodes have other properties,
         and no node in the list (including the head) is the object of more
-        than one statement.
+        than one statement or has already been serialized.
 
         The second condition matters because ``( … )`` collection syntax
         inlines the whole chain at a single reference: if some other
         statement also points at one of the list's cells, that statement
         would be left referring to a node that the inline form never writes
-        out on its own, and the serialization would not round-trip.
+        out on its own, and the serialization would not round-trip. Similarly,
+        if any cell in the chain has already been serialized (e.g. because
+        subject ordering visited a tail cell first), inlining the chain would
+        re-emit that cell as fresh blank nodes.
         """
         try:
             if self.store.value(l_, RDF.first) is None:
                 return False
         except Exception:
             return False
+        seen: set[Node] = set()
         while l_:
             if l_ != RDF.nil:
-                if len(list(self.store.predicate_objects(l_))) != 2:
+                if not isinstance(l_, BNode) or l_ in seen or self.is_done(l_):
+                    return False
+                seen.add(l_)
+                pred_objs = list(self.store.predicate_objects(l_))
+                if len(pred_objs) != 2 or {p for p, _ in pred_objs} != {
+                    RDF.first,
+                    RDF.rest,
+                }:
                     return False
                 if len(list(self.store.subject_predicates(l_))) != 1:
                     return False
@@ -330,8 +341,8 @@ class TurtleSerializer(RecursiveSerializer):
                     self.write(self.indent(1))
                 else:
                     self.write("\n" + self.indent(1))
-                self.path(item, OBJECT, newline=True)
                 self.subject_done(l_)
+                self.path(item, OBJECT, newline=True)
             l_ = self.store.value(l_, RDF.rest)
             i += 1
 
