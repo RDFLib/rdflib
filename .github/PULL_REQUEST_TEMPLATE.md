@@ -44,9 +44,9 @@ against this summary to ensure that the PR does not include unintended changes.
 Please also explicitly state if the PR makes any changes that are not backwards
 compatible.
 
-For a bug fix, show a short example before and after the change. Which
-boundary case or alternative input did you test? What else could be affected,
-including performance? Link related work and explain what this PR adds.
+For bug fixes, include a short before-and-after example where practical.
+Describe any relevant edge cases or performance implications. Link related
+work where applicable.
 -->
 
 # Checklist
