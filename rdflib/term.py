@@ -1945,10 +1945,10 @@ def _well_formed_by_value(lexical: str | bytes, value: Any) -> bool:
     return value is not None
 
 
-_XSD_INTEGER_RE = re.compile(r"^[+-]?[0-9]+$")
-_XSD_LANGUAGE_RE = re.compile(r"^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$")
+_XSD_INTEGER_RE = re.compile(r"[+-]?[0-9]+")
+_XSD_LANGUAGE_RE = re.compile(r"[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*")
 _XSD_DATETIME_RE = re.compile(
-    r"^-?[0-9]{4,}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})?$"
+    r"-?[0-9]{4,}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(?:Z|([+-])([0-9]{2}):([0-9]{2}))?"
 )
 
 
@@ -1958,7 +1958,7 @@ def _lexical_str(lexical: str | bytes) -> str:
 
 def _well_formed_integer(lexical: str | bytes, value: Any) -> bool:
     s = _lexical_str(lexical)
-    return isinstance(value, int) and bool(_XSD_INTEGER_RE.match(s))
+    return isinstance(value, int) and bool(_XSD_INTEGER_RE.fullmatch(s))
 
 
 def _well_formed_long(lexical: str | bytes, value: Any) -> bool:
@@ -1981,7 +1981,7 @@ def _well_formed_token(lexical: str | bytes, value: Any) -> bool:
 
 
 def _well_formed_language(lexical: str | bytes, value: Any) -> bool:
-    return bool(_XSD_LANGUAGE_RE.match(_lexical_str(lexical)))
+    return bool(_XSD_LANGUAGE_RE.fullmatch(_lexical_str(lexical)))
 
 
 def _well_formed_base64binary(lexical: str | bytes, value: Any) -> bool:
@@ -1991,14 +1991,24 @@ def _well_formed_base64binary(lexical: str | bytes, value: Any) -> bool:
     if len(s) % 4 != 0:
         return False
     try:
-        b64decode(s.encode("ascii"), validate=True)
-        return True
+        decoded = b64decode(s.encode("ascii"), validate=True)
+        return b64encode(decoded).decode("ascii") == s
     except Exception:
         return False
 
 
 def _well_formed_datetime(lexical: str | bytes, value: Any) -> bool:
-    return value is not None and bool(_XSD_DATETIME_RE.match(_lexical_str(lexical)))
+    if value is None:
+        return False
+    m = _XSD_DATETIME_RE.fullmatch(_lexical_str(lexical))
+    if not m:
+        return False
+    if m.group(2) is not None:
+        tz_h = int(m.group(3))
+        tz_m = int(m.group(4))
+        if tz_m >= 60 or tz_h > 14 or (tz_h == 14 and tz_m != 0):
+            return False
+    return True
 
 
 def _well_formed_unsignedlong(lexical: str | bytes, value: Any) -> bool:
