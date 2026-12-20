@@ -1817,12 +1817,15 @@ class Graph(Node):
         """Return an n3 identifier for the Graph"""
         return "[%s]" % self.identifier.n3(namespace_manager=namespace_manager)
 
-    def __reduce__(self) -> tuple[type[Graph], tuple[Store, _ContextIdentifierType]]:
+    def __reduce__(self) -> tuple[type[Graph], tuple[Any, ...]]:
         return (
             Graph,
             (
                 self.store,
                 self.identifier,
+                None,
+                None,
+                self._bind_namespaces,
             ),
         )
 
@@ -2458,6 +2461,7 @@ class ConjunctiveGraph(Graph):
             identifier=identifier,
             namespace_manager=self.namespace_manager,
             base=base,
+            bind_namespaces=self._bind_namespaces,
         )
 
     def remove_context(self, context: _ContextType) -> None:
@@ -2546,8 +2550,11 @@ class ConjunctiveGraph(Graph):
         context.parse(source, publicID=publicID, format=format, **args)
         return self
 
-    def __reduce__(self) -> tuple[type[Graph], tuple[Store, _ContextIdentifierType]]:
-        return ConjunctiveGraph, (self.store, self.identifier)
+    def __reduce__(self) -> tuple[type[Graph], tuple[Any, ...]]:
+        return (
+            ConjunctiveGraph,
+            (self.store, self.identifier, None, self._bind_namespaces),
+        )
 
 
 DATASET_DEFAULT_GRAPH_ID = URIRef("urn:x-rdflib:default")
@@ -2783,10 +2790,11 @@ class Dataset(ConjunctiveGraph):
         """
         return self.store.quad_count()
 
-    # type error: Return type "tuple[type[Dataset], tuple[Store, bool]]" of "__reduce__" incompatible with return type "tuple[type[Graph], tuple[Store, IdentifiedNode]]" in supertype "ConjunctiveGraph"
-    # type error: Return type "tuple[type[Dataset], tuple[Store, bool]]" of "__reduce__" incompatible with return type "tuple[type[Graph], tuple[Store, IdentifiedNode]]" in supertype "Graph"
-    def __reduce__(self) -> tuple[type[Dataset], tuple[Store, bool]]:  # type: ignore[override]
-        return (type(self), (self.store, self.default_union))
+    def __reduce__(self) -> tuple[type[Dataset], tuple[Any, ...]]:
+        return (
+            type(self),
+            (self.store, self.default_union, None, self._bind_namespaces),
+        )
 
     def __getstate__(self) -> tuple[Store, _ContextIdentifierType, _ContextType, bool]:
         return self.store, self.identifier, self.default_graph, self.default_union

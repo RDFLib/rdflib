@@ -1,3 +1,6 @@
+import copy
+import pickle
+
 import pytest
 
 from rdflib import ConjunctiveGraph, Dataset, Graph, Literal
@@ -499,3 +502,41 @@ def test_trig_named_graphs_with_rebound_prefixes():
         set(Graph().parse(data=second.serialize(format="xml"), format="xml"))
         == expected
     )
+
+
+def pickle_round_trip(graph):
+    return pickle.loads(pickle.dumps(graph))
+
+
+@pytest.mark.parametrize("copy_graph", [copy.copy, copy.deepcopy, pickle_round_trip])
+@pytest.mark.parametrize("graph_type", [Graph, ConjunctiveGraph, Dataset])
+@pytest.mark.parametrize("bindings", ["none", "core", "rdflib"])
+@pytest.mark.filterwarnings("ignore:ConjunctiveGraph is deprecated:DeprecationWarning")
+def test_copies_keep_namespace_bindings(copy_graph, graph_type, bindings):
+    graph = graph_type(bind_namespaces=bindings)
+    graph.parse(
+        data="@prefix local: <urn:example:> . local:s local:p local:o .",
+        format="turtle",
+    )
+    expected = dict(graph.namespaces())
+    assert dict(copy_graph(graph).namespaces()) == expected
+    assert dict(graph.namespaces()) == expected
+
+
+@pytest.mark.parametrize("copy_graph", [copy.deepcopy, pickle_round_trip])
+@pytest.mark.parametrize("graph_type", [ConjunctiveGraph, Dataset])
+@pytest.mark.filterwarnings("ignore:ConjunctiveGraph is deprecated:DeprecationWarning")
+def test_copied_named_graphs_keep_namespace_bindings(copy_graph, graph_type):
+    local = Namespace("urn:example:")
+    dataset = graph_type(bind_namespaces="none")
+    dataset.parse(
+        data="@prefix local: <urn:example:> . local:g { local:s local:p local:o . }",
+        format="trig",
+    )
+    dataset.get_context(local.h).add((local.s, local.p, local.o))
+    copied = copy_graph(dataset)
+    graphs = {graph.identifier: graph for graph in copied.graphs()}
+    expected = {"local": URIRef(local)}
+    assert dict(graphs[local.g].namespaces()) == expected
+    assert dict(graphs[local.h].namespaces()) == expected
+    assert dict(copied.namespaces()) == expected
