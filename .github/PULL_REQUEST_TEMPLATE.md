@@ -43,6 +43,10 @@ against this summary to ensure that the PR does not include unintended changes.
 
 Please also explicitly state if the PR makes any changes that are not backwards
 compatible.
+
+For a bug fix, show a short example before and after the change. Which
+boundary case or alternative input did you test? What else could be affected,
+including performance? Link related work and explain what this PR adds.
 -->
 
 # Checklist
@@ -54,8 +58,7 @@ If, for some reason, you can't check some items on the checklist, or you are
 unsure about them, submit your PR as is and ask for help.
 -->
 
-- [ ] Checked that there aren't other open pull requests for
-  the same change.
+- [ ] Rechecked open and recently merged pull requests for the same change.
 - [ ] Checked that all tests and type checking passes.
 - If the change adds new features or changes the RDFLib public API:
   <!-- This can be removed if no new features are added and the RDFLib public API is
