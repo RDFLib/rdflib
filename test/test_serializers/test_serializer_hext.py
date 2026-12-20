@@ -1,7 +1,10 @@
 import json
 from pathlib import Path
 
-from rdflib import Dataset, Graph
+import pytest
+
+from rdflib import Dataset, Graph, Literal, URIRef
+from rdflib.plugins.serializers.hext import HextuplesSerializer
 
 
 def test_hext_graph():
@@ -327,6 +330,60 @@ def test_hext_dataset():
                 test[0] = True
 
     assert all([x[0] for x in testing_lines])
+
+
+def test_hext_graph_lone_surrogate():
+    """Lone surrogates in a Literal must be escaped, not raise (issue #3701)"""
+    g = Graph()
+    g.add(
+        (
+            URIRef("http://example.com/s1"),
+            URIRef("http://example.com/p1"),
+            Literal("\ud800"),
+        )
+    )
+    out = g.serialize(format="hext")
+    assert r"\ud800" in out.lower()
+    assert "?" not in out
+
+
+def test_hext_dataset_lone_surrogate():
+    """Lone surrogates via a Dataset named graph (per-context string path)"""
+    d = Dataset()
+    g = d.graph(URIRef("http://example.com/g1"))
+    g.add(
+        (
+            URIRef("http://example.com/s1"),
+            URIRef("http://example.com/p1"),
+            Literal("\ud800"),
+        )
+    )
+    out = d.serialize(format="hext")
+    assert r"\ud800" in out.lower()
+    assert "?" not in out
+
+
+def test_hext_dataset_lone_surrogate_graph_names():
+    """The fallback encoder must not add quotes around the graph name"""
+    d = Dataset()
+    s, p = URIRef("http://example.com/s1"), URIRef("http://example.com/p1")
+    d.graph(URIRef("http://example.com/g1")).add((s, p, Literal("\ud800")))
+    d.add((s, p, Literal("\udead")))  # default graph
+
+    lines = d.serialize(format="hext").splitlines()
+    graph_by_value = {json.loads(line)[2]: json.loads(line)[5] for line in lines}
+    assert graph_by_value["\ud800"] == "http://example.com/g1"
+    assert graph_by_value["\udead"] == ""
+
+
+def test_hext_serializers_share_fragments():
+    """Creating a serializer must not replace the fragments another one relies on"""
+    pytest.importorskip("orjson")
+    first = HextuplesSerializer(Graph())
+    before = (first.empty, first.str_local_id, first.lang_str)
+    HextuplesSerializer(Graph())
+    after = (first.empty, first.str_local_id, first.lang_str)
+    assert all(a is b for a, b in zip(before, after))
 
 
 def test_hext_json_representation():
