@@ -1945,6 +1945,62 @@ def _well_formed_by_value(lexical: str | bytes, value: Any) -> bool:
     return value is not None
 
 
+_XSD_INTEGER_RE = re.compile(r"^[+-]?[0-9]+$")
+_XSD_LANGUAGE_RE = re.compile(r"^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$")
+_XSD_DATETIME_RE = re.compile(
+    r"^-?[0-9]{4,}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})?$"
+)
+
+
+def _lexical_str(lexical: str | bytes) -> str:
+    return lexical.decode("utf-8", "replace") if isinstance(lexical, bytes) else lexical
+
+
+def _well_formed_integer(lexical: str | bytes, value: Any) -> bool:
+    s = _lexical_str(lexical)
+    return isinstance(value, int) and bool(_XSD_INTEGER_RE.match(s))
+
+
+def _well_formed_long(lexical: str | bytes, value: Any) -> bool:
+    return (
+        _well_formed_integer(lexical, value)
+        and -9223372036854775808 <= value <= 9223372036854775807
+    )
+
+
+def _well_formed_normalized_string(lexical: str | bytes, value: Any) -> bool:
+    s = _lexical_str(lexical)
+    return not any(ch in s for ch in ("\r", "\n", "\t"))
+
+
+def _well_formed_token(lexical: str | bytes, value: Any) -> bool:
+    s = _lexical_str(lexical)
+    if not _well_formed_normalized_string(s, value):
+        return False
+    return not s.startswith(" ") and not s.endswith(" ") and "  " not in s
+
+
+def _well_formed_language(lexical: str | bytes, value: Any) -> bool:
+    return bool(_XSD_LANGUAGE_RE.match(_lexical_str(lexical)))
+
+
+def _well_formed_base64binary(lexical: str | bytes, value: Any) -> bool:
+    if value is None:
+        return False
+    s = _lexical_str(lexical).replace(" ", "")
+    if len(s) % 4 != 0:
+        return False
+    try:
+        b64decode(s.encode("ascii"), validate=True)
+        return True
+    except Exception:
+        return False
+
+
+def _well_formed_datetime(lexical: str | bytes, value: Any) -> bool:
+    return value is not None and bool(_XSD_DATETIME_RE.match(_lexical_str(lexical)))
+
+
 def _well_formed_unsignedlong(lexical: str | bytes, value: Any) -> bool:
     """
     xsd:unsignedInteger and xsd:unsignedLong must not be negative
@@ -2275,6 +2331,13 @@ else:
 
 _check_well_formed_types: dict[URIRef, Callable[[str | bytes, Any], bool]] = {
     URIRef(_XSD_PFX + "boolean"): _well_formed_boolean,
+    URIRef(_XSD_PFX + "integer"): _well_formed_integer,
+    URIRef(_XSD_PFX + "long"): _well_formed_long,
+    URIRef(_XSD_PFX + "normalizedString"): _well_formed_normalized_string,
+    URIRef(_XSD_PFX + "token"): _well_formed_token,
+    URIRef(_XSD_PFX + "language"): _well_formed_language,
+    URIRef(_XSD_PFX + "base64Binary"): _well_formed_base64binary,
+    URIRef(_XSD_PFX + "dateTime"): _well_formed_datetime,
     URIRef(_XSD_PFX + "nonPositiveInteger"): _well_formed_non_positive_integer,
     URIRef(_XSD_PFX + "nonNegativeInteger"): _well_formed_non_negative_integer,
     URIRef(_XSD_PFX + "negativeInteger"): _well_formed_negative_integer,
