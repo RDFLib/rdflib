@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 env:
@@ -25,11 +25,20 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         # This is used for injecting additional tests for a specific python
         # version and OS.
         suffix: [""]
         include:
+          - python-version: "all"
+            os: macos-latest
+            suffix: ""
+            versions: |-
+              3.11
+              3.12
+              3.13
+              3.14
+              3.15
           - python-version: "3.11"
             os: ubuntu-latest
             extensive-tests: true
@@ -62,7 +71,7 @@ jobs:
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: ${{ matrix.versions || matrix.python-version }}
       - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-java@v6
         if: ${{ matrix.extensive-tests }}
@@ -86,7 +95,34 @@ jobs:
           if [ -z "${{ matrix.TOX_PYTEST_EXTRA_ARGS }}" ]; then
             echo "TOX_PYTEST_EXTRA_ARGS=-m 'not testcontainer'" >> $GITHUB_ENV
           fi
+      - name: Run macOS validation
+        if: ${{ matrix.os == 'macos-latest' }}
+        shell: bash
+        env:
+          VERSIONS: ${{ matrix.versions }}
+          TOX_JUNIT_XML_PREFIX: "{envname}-"
+          TOX_PYTEST_EXTRA_ARGS: >-
+            -m 'not testcontainer' --earl-output-dir={envdir}/earl -o cache_dir={envdir}/pytest-cache
+        run: |
+          task install:tox
+          envs=()
+          for version in $VERSIONS; do
+            envs+=("py${version/./}")
+          done
+          IFS=,
+          tox run-parallel -p 2 -e "${envs[*]}" --skip-missing-interpreters false
+
+          # A single artifact now contains the results of every macOS environment.
+          for env in "${envs[@]}"; do
+            for file in ".coverage.$env" "test_reports/$env-"{mypy,pytest}-junit.xml; do
+              if [[ ! -s "$file" ]]; then
+                echo "::error::Missing or empty $file"
+                exit 1
+              fi
+            done
+          done
       - name: Run validation
+        if: ${{ matrix.os != 'macos-latest' }}
         shell: bash
         run: |
           task \
@@ -115,12 +151,12 @@ jobs:
         if: ${{ (success() || failure()) }}
         with:
           name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-mypy-junit-xml
-          path: test_reports/${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-mypy-junit.xml
+          path: test_reports/*-mypy-junit.xml
       - uses: actions/upload-artifact@v7
         if: ${{ (success() || failure()) }}
         with:
           name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-pytest-junit-xml
-          path: test_reports/${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-pytest-junit.xml
+          path: test_reports/*-pytest-junit.xml
   extra-tasks:
     permissions:
       contents: read

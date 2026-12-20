@@ -176,9 +176,6 @@ MARK_DICT: MarksDictType = {
     f"{REMOTE_BASE_IRI}grouping/manifest#group07": pytest.mark.xfail(
         reason="Parses sucessfully instead of failing."
     ),
-    f"{REMOTE_BASE_IRI}property-path/manifest#pp37": pytest.mark.xfail(
-        reason="RDFLib produces one extra row"
-    ),
     f"{REMOTE_BASE_IRI}service/manifest#service1": pytest.mark.skip(
         reason="need custom handling"
     ),
@@ -204,21 +201,6 @@ MARK_DICT: MarksDictType = {
         reason="Parses sucessfully instead of failing."
     ),
     f"{REMOTE_BASE_IRI}syntax-query/manifest#test_44": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_45": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_60": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_61a": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_62a": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_65": pytest.mark.xfail(
         reason="Parses sucessfully instead of failing."
     ),
     f"{REMOTE_BASE_IRI}syntax-update-1/manifest#test_43": pytest.mark.xfail(
