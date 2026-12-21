@@ -1144,6 +1144,31 @@ def test_sparql_blank_node_comma():
     assert s_count == 2, f"Found ?s as subject {s_count} times, expected 2"
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * WHERE { ?x ?y ?z FILTER EXISTS"
+        " { SERVICE <http://example.org/sparql> { FILTER EXISTS { ?s ?p ?o } } } }",
+        "SELECT * WHERE { ?x ?y ?z BIND(EXISTS"
+        " { SERVICE <http://example.org/sparql> { ?a ?b ?c FILTER NOT EXISTS { ?a ?p ?o } } }"
+        " AS ?e) }",
+        "SELECT * WHERE { ?x ?y ?z FILTER EXISTS"
+        " { SERVICE <http://example.org/sparql> { ?a ?b ?c"
+        " FILTER EXISTS { SELECT ?a WHERE { ?a ?p ?o } } } } }",
+    ],
+)
+def test_exists_in_service_in_exists_keeps_its_pattern(query: str) -> None:
+    """An EXISTS in a SERVICE body inside another EXISTS keeps its graph
+    pattern when translated back to a query."""
+    translated = translateAlgebra(algebra.translateQuery(parser.parseQuery(query)))
+    assert "EXISTS {}" not in translated
+    assert "?a ?p ?o" in translated or "?s ?p ?o" in translated
+    assert (
+        translateAlgebra(algebra.translateQuery(parser.parseQuery(translated)))
+        == translated
+    )
+
+
 def test_blank_node_before_triple_separator() -> None:
     """A blank node at the end of a triple is separated from the "." that
     ends the triple, so that its label does not run on into the next triple:
