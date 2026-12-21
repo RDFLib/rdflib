@@ -105,6 +105,7 @@ class TurtleSerializer(RecursiveSerializer):
         self._shortNames: dict[None, None] = {}
         self._started = False
         self._ns_rewrite = {}
+        self._invalid_lists: set[Node] = set()
         self.canonize()
 
     def serialize(
@@ -284,6 +285,8 @@ class TurtleSerializer(RecursiveSerializer):
             self.depth -= 2
             self.do_list(node)
             self.write("\n" + self.indent() + ")")
+        elif self.depth >= self.max_depth:
+            return False
         else:
             # this is a Blank Node
             self.subject_done(node)
@@ -316,25 +319,32 @@ class TurtleSerializer(RecursiveSerializer):
         except Exception:
             return False
         seen: set[Node] = set()
-        while l_:
-            if l_ != RDF.nil:
-                if not isinstance(l_, BNode) or l_ in seen or self.is_done(l_):
-                    return False
-                seen.add(l_)
-                pred_objs = list(self.store.predicate_objects(l_))
-                if len(pred_objs) != 2 or {p for p, _ in pred_objs} != {
-                    RDF.first,
-                    RDF.rest,
-                }:
-                    return False
-                if len(list(self.store.subject_predicates(l_))) != 1:
-                    return False
+        while l_ != RDF.nil:
+            if (
+                not isinstance(l_, BNode)
+                or l_ in seen
+                or l_ in self._invalid_lists
+                or self.is_done(l_)
+            ):
+                self._invalid_lists.update(seen)
+                return False
+            seen.add(l_)
+            pred_objs = list(self.store.predicate_objects(l_))
+            if len(pred_objs) != 2 or {p for p, _ in pred_objs} != {
+                RDF.first,
+                RDF.rest,
+            }:
+                self._invalid_lists.update(seen)
+                return False
+            if len(list(self.store.subject_predicates(l_))) != 1:
+                self._invalid_lists.update(seen)
+                return False
             l_ = self.store.value(l_, RDF.rest)
         return True
 
     def do_list(self, l_):
         i = 0
-        while l_:
+        while l_ and l_ != RDF.nil:
             item = self.store.value(l_, RDF.first)
             if item is not None:
                 if i == 0:

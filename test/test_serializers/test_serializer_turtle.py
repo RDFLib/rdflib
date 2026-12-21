@@ -164,40 +164,46 @@ def test_turtle_private_list_still_uses_collection_syntax():
     assert isomorphic(g, g2)
 
 
+def _make_list_graph_with_tail_sorting_first(cell_count: int) -> Graph:
+    """Build a graph whose list tail BNode sorts before the remaining cells."""
+    g = Graph()
+    ex = Namespace("http://www.ex.org/")
+    p1 = BNode("p1")
+    p2 = BNode("p2")
+    # Force the tail cell to sort before earlier cells while other cells stay in chain order.
+    cells = [BNode(f"b_cell{i:04d}") for i in range(1, cell_count)] + [
+        BNode(f"a_cell{cell_count}")
+    ]
+    items = [BNode(f"i{i}") for i in range(1, cell_count + 1)]
+
+    g.add((ex.a, ex.x, p1))
+    g.add((ex.a, ex.x, p2))
+    g.add((p2, ex.z, p1))
+    g.add((p1, ex.y, cells[0]))
+    for idx, (cell, item) in enumerate(zip(cells, items)):
+        g.add((cell, RDF.first, item))
+        g.add((cell, RDF.rest, cells[idx + 1] if idx + 1 < len(cells) else RDF.nil))
+    return g
+
+
 @pytest.mark.parametrize("format", ["turtle", "longturtle"])
-def test_turtle_list_with_bnodes_round_trips(format: str) -> None:
+@pytest.mark.parametrize("cell_count", [4, 300])
+def test_turtle_list_with_bnodes_round_trips(format: str, cell_count: int) -> None:
     """
     Regression test for https://github.com/RDFLib/rdflib/issues/802.
 
     When a subject referencing an rdf:List is itself referenced multiple times,
     ``order_subjects()`` can serialize a later list cell before an earlier one.
     ``is_valid_list()`` must reject any chain containing an already-serialized
-    cell so ``do_list()`` does not re-emit the tail as duplicate triples.
+    cell so ``do_list()`` does not re-emit the tail as duplicate triples, and
+    falling back to blank-node serialization must respect ``max_depth`` so
+    long rejected chains do not hit ``RecursionError``.
     """
-    g = Graph()
-    ex = Namespace("http://www.ex.org/")
-    p1 = BNode("p1")
-    p2 = BNode("p2")
-    # Force the tail cell c4 to sort before c1, while c2 and c3 sort after c1.
-    c1 = BNode("b_cell1")
-    c2 = BNode("c_cell2")
-    c3 = BNode("d_cell3")
-    c4 = BNode("a_cell4")
-    items = [BNode(f"i{i}") for i in range(1, 5)]
-
-    g.add((ex.a, ex.x, p1))
-    g.add((ex.a, ex.x, p2))
-    g.add((p2, ex.z, p1))
-    g.add((p1, ex.y, c1))
-    cells = [c1, c2, c3, c4]
-    for idx, (cell, item) in enumerate(zip(cells, items)):
-        g.add((cell, RDF.first, item))
-        g.add((cell, RDF.rest, cells[idx + 1] if idx + 1 < len(cells) else RDF.nil))
-
+    g = _make_list_graph_with_tail_sorting_first(cell_count)
     ttl_dump = g.serialize(format=format)
     g2 = Graph()
     g2.parse(data=ttl_dump, format="turtle")
-    assert len(g2) == len(g) == 12
+    assert len(g2) == len(g) == 4 + 2 * cell_count
     assert isomorphic(g, g2)
 
 
@@ -248,6 +254,18 @@ def test_turtle_uri_and_non_list_tail_cell_round_trips() -> None:
     )
     assert len(parsed_bad_tail) == len(g_bad_tail) == 5
     assert isomorphic(g_bad_tail, parsed_bad_tail)
+
+    g_empty_str_rest = Graph()
+    cell = BNode()
+    g_empty_str_rest.add((ex.s, ex.p, cell))
+    g_empty_str_rest.add((cell, RDF.first, Literal("a")))
+    g_empty_str_rest.add((cell, RDF.rest, Literal("")))
+
+    parsed_empty_str_rest = Graph().parse(
+        data=g_empty_str_rest.serialize(format="turtle"), format="turtle"
+    )
+    assert len(parsed_empty_str_rest) == len(g_empty_str_rest) == 3
+    assert isomorphic(g_empty_str_rest, parsed_empty_str_rest)
 
 
 def test_turtle_namespace():
