@@ -11,6 +11,17 @@ RDFLib 8 requires Python 3.11 or later. Python 3.10 reached end of life on
 The optional `lxml` dependency now requires version 4.9.1 or later for
 Python 3.11 compatibility.
 
+## Dataset.contexts
+
+`Dataset.contexts()` was deprecated in RDFLib 7 and is now removed. Use
+[`Dataset.graphs()`][rdflib.graph.Dataset.graphs], which takes the same
+optional triple argument and yields the same graphs, including the default
+graph.
+
+Accessing `contexts` on a `Dataset` now raises `AttributeError`, rather than
+falling back to the inherited `ConjunctiveGraph.contexts()`.
+`ConjunctiveGraph.contexts()` is unchanged.
+
 ## Dataset length
 
 `len(dataset)` now counts quads: identical triples in different graphs count
@@ -155,6 +166,11 @@ type. JSON-LD compaction, as in pyld, chooses the same.
 In SPARQL, `STRLANG` accepts an `xsd:string` literal. The W3C tests
 `strlang03-rdf11`, `distinct-2` and `distinct-9`, which were updated for
 RDF 1.1, pass.
+
+## `evalPath`
+
+`rdflib.paths.evalPath` is removed. Use `rdflib.paths.eval_path`, which takes the
+same arguments.
 
 ## Turtle serialization
 

@@ -34,6 +34,7 @@ Example:
 from __future__ import annotations
 
 import math
+import re
 import secrets
 import warnings
 from collections.abc import Iterable
@@ -47,6 +48,8 @@ from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef, _float_lex
 
 from ..shared.jsonld.context import UNDEF, Context, Term
 from ..shared.jsonld.keys import (
+    BASE,
+    CONTAINER,
     CONTEXT,
     GRAPH,
     ID,
@@ -76,6 +79,26 @@ from ..shared.jsonld.util import (
 __all__ = ["JsonLDParser", "to_rdf"]
 
 TYPE_TERM = Term(str(RDF.type), TYPE, VOCAB)
+
+# JSON-LD 1.0 reserves only its actual keywords.
+_KEYWORDS_1_0 = {
+    BASE,
+    CONTAINER,
+    CONTEXT,
+    GRAPH,
+    ID,
+    INDEX,
+    LANG,
+    LIST,
+    REV,
+    SET,
+    TYPE,
+    VALUE,
+    VOCAB,
+}
+
+# JSON-LD 1.1 reserves any string with the form of a keyword: "@" followed by ASCII letters.
+_KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
 
 ALLOW_LISTS_OF_LISTS = True  # NOTE: Not allowed in JSON-LD 1.0
 
@@ -360,7 +383,7 @@ class Parser:
             if local_context:
                 context = context.subcontext(local_context)
             else:
-                context = Context(base=context.doc_base)
+                context = Context(base=context.doc_base, version=context.version)
 
         # type error: Incompatible types in assignment (expression has type "Optional[Context]", variable has type "Context")
         context = context.get_context_for_type(node)  # type: ignore[assignment]
@@ -541,6 +564,14 @@ class Parser:
             else:
                 graph.add((subj, pred, obj))
 
+    @staticmethod
+    def _is_vocab_keyword(context: Context, term: Term, value: Any) -> bool:
+        if term.type != VOCAB or not isinstance(value, str):
+            return False
+        if context.version < 1.1:
+            return value in _KEYWORDS_1_0
+        return _KEYWORD_FORM.fullmatch(value) is not None
+
     def _parse_container(
         self, context: Context, term: Term, obj: dict[str, Any]
     ) -> list[Any]:
@@ -617,6 +648,7 @@ class Parser:
                 )
                 for k, values in obj.items()
                 for o in (values if isinstance(values, list) else [values])
+                if not self._is_vocab_keyword(context, term, o)
             ]
 
         elif INDEX in term.container:
@@ -626,6 +658,8 @@ class Parser:
                     nodes = [nodes]
                 for node in nodes:
                     if v11 and term.index and key not in context.get_keys(NONE):
+                        if self._is_vocab_keyword(context, term, node):
+                            continue
                         if not isinstance(node, dict):
                             node = {ID: node}
                         values = node.get(term.index, [])
@@ -685,6 +719,11 @@ class Parser:
             elif term and term.type == ID and isinstance(node, str):
                 node = {ID: context.resolve(node)}
             elif term and term.type == VOCAB and isinstance(node, str):
+                # IRI expansion returns a keyword as is and drops a
+                # keyword-shaped string (JSON-LD 1.1 API, section 5.2.2,
+                # steps 1 and 2); neither is an IRI, so no triple follows.
+                if self._is_vocab_keyword(context, term, node):
+                    return None
                 node = {ID: context.expand(node) or context.resolve_iri(node)}
             elif term and term.type and term.type not in (ID, VOCAB, NONE):
                 node = {TYPE: term.type, VALUE: node}
@@ -780,15 +819,14 @@ class Parser:
             if node is None:
                 continue
 
-            if rest:
-                # type error: Statement is unreachable
-                graph.add((subj, RDF.rest, rest))
-                subj = rest
-
             obj = self._to_object(dataset, graph, context, term, node, inlist=True)
 
             if obj is None:
                 continue
+
+            if rest:
+                graph.add((subj, RDF.rest, rest))
+                subj = rest
 
             graph.add((subj, RDF.first, obj))
             rest = BNode()
