@@ -2791,6 +2791,9 @@ class Dataset(ConjunctiveGraph):
         return self.store.quad_count()
 
     def __reduce__(self) -> tuple[type[Dataset], tuple[Any, ...]]:
+        # Subclasses may still use the constructor without bind_namespaces.
+        if self._bind_namespaces == "rdflib":
+            return type(self), (self.store, self.default_union)
         return (
             type(self),
             (self.store, self.default_union, None, self._bind_namespaces),

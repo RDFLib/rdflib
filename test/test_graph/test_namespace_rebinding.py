@@ -540,3 +540,15 @@ def test_copied_named_graphs_keep_namespace_bindings(copy_graph, graph_type):
     assert dict(graphs[local.g].namespaces()) == expected
     assert dict(graphs[local.h].namespaces()) == expected
     assert dict(copied.namespaces()) == expected
+
+
+class LegacyDataset(Dataset):
+    def __init__(self, store="default", default_union=False, default_graph_base=None):
+        super().__init__(store, default_union, default_graph_base)
+
+
+@pytest.mark.parametrize("copy_graph", [copy.copy, copy.deepcopy, pickle_round_trip])
+def test_copy_dataset_with_legacy_constructor(copy_graph):
+    copied = copy_graph(LegacyDataset(default_union=True))
+    assert isinstance(copied, LegacyDataset)
+    assert copied.default_union
