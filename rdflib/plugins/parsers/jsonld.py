@@ -368,8 +368,11 @@ class Parser:
         id_context = context
         id_val = context.get_id(node)
 
+        # The ID search and property expansion visit the same @nest terms.
+        # Reuse their scoped contexts only within this node.
+        nested_contexts: dict[tuple[Context, str], Context] = {}
         if id_val is None:
-            nested_id = self._get_nested_id(context, node)
+            nested_id = self._get_nested_id(context, node, nested_contexts)
             if nested_id is not None:
                 id_context, id_val = nested_id
 
@@ -384,7 +387,7 @@ class Parser:
             return None
 
         self._add_node_properties(
-            dataset, graph, context, subj, node, no_id=id_val is None
+            dataset, graph, context, subj, node, nested_contexts, no_id=id_val is None
         )
         return subj
 
@@ -395,6 +398,7 @@ class Parser:
         context: Context,
         subj: Node,
         node: dict[str, Any],
+        nested_contexts: dict[tuple[Context, str], Context],
         no_id: bool,
     ) -> None:
         for key, obj in node.items():
@@ -410,14 +414,27 @@ class Parser:
                         subj,
                         rkey,
                         robj,
+                        nested_contexts,
                         reverse=True,
                         no_id=no_id,
                     )
             else:
-                self._key_to_graph(dataset, graph, context, subj, key, obj, no_id=no_id)
+                self._key_to_graph(
+                    dataset,
+                    graph,
+                    context,
+                    subj,
+                    key,
+                    obj,
+                    nested_contexts,
+                    no_id=no_id,
+                )
 
     def _get_nested_id(
-        self, context: Context, node: dict[str, Any]
+        self,
+        context: Context,
+        node: dict[str, Any],
+        nested_contexts: dict[tuple[Context, str], Context],
     ) -> tuple[Context, str] | None:
         for key, obj in node.items():
             if context.version >= 1.1 and key in context.get_keys(NEST):
@@ -425,6 +442,7 @@ class Parser:
                 if term and term.id is None:
                     continue
                 subcontext = context.get_context_for_term(term)
+                nested_contexts[context, key] = subcontext
                 objs = obj if isinstance(obj, list) else [obj]
                 for obj in objs:
                     if not isinstance(obj, dict):
@@ -432,7 +450,7 @@ class Parser:
                     id_val = subcontext.get_id(obj)
                     if isinstance(id_val, str):
                         return subcontext, id_val
-                    nested_id = self._get_nested_id(subcontext, obj)
+                    nested_id = self._get_nested_id(subcontext, obj, nested_contexts)
                     if nested_id is not None:
                         return nested_id
         return None
@@ -445,6 +463,7 @@ class Parser:
         subj: Node,
         key: str,
         obj: Any,
+        nested_contexts: dict[tuple[Context, str], Context],
         reverse: bool = False,
         no_id: bool = False,
     ) -> None:
@@ -500,12 +519,16 @@ class Parser:
             # property-scoped context layered on top if it has one. The
             # containing node's type-scoped context is already active here;
             # get_context_for_term applies the nesting term's scoped context.
-            subcontext = context.get_context_for_term(term)
+            subcontext = nested_contexts.get((context, key))
+            if subcontext is None:
+                subcontext = context.get_context_for_term(term)
             objs = obj if isinstance(obj, list) else [obj]
             for obj in objs:
                 if not isinstance(obj, dict):
                     continue
-                self._add_node_properties(dataset, graph, subcontext, subj, obj, no_id)
+                self._add_node_properties(
+                    dataset, graph, subcontext, subj, obj, nested_contexts, no_id
+                )
             return
 
         pred_uri = term.id if term else context.expand(key)

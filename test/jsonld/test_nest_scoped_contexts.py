@@ -103,3 +103,29 @@ def test_nested_reverse_uses_the_nesting_terms_scoped_context():
         "properties": {"r": {"p": {"@id": V + "other"}}},
     }
     assert set(_parse(doc)) == {(URIRef(V + "other"), URIRef(V + "p"), SUBJECT)}
+
+
+def test_nested_id_and_properties_share_scoped_context(monkeypatch):
+    from rdflib.plugins.shared.jsonld.context import Context
+
+    original = Context.get_context_for_term
+    calls = []
+
+    def count(self, term):
+        result = original(self, term)
+        if result is not self:
+            calls.append(term.name)
+        return result
+
+    monkeypatch.setattr(Context, "get_context_for_term", count)
+    doc = {
+        "@context": {
+            "properties": {
+                "@id": "@nest",
+                "@context": {"sid": "@id", "name": str(NAME)},
+            },
+        },
+        "properties": {"sid": str(SUBJECT), "name": "Lot 1"},
+    }
+    assert set(_parse(doc)) == {(SUBJECT, NAME, Literal("Lot 1"))}
+    assert calls == ["properties"]
