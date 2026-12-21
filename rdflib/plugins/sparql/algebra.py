@@ -983,7 +983,7 @@ def translateUpdate1(u: CompValue, prologue: Prologue) -> CompValue:
     if u.name in ("Load", "Clear", "Drop", "Create"):
         pass  # no translation needed
     elif u.name in ("Add", "Move", "Copy"):
-        _store_exists_graphs(u.where)
+        pass
     elif u.name in ("InsertData", "DeleteData", "DeleteWhere"):
         t, q = translateQuads(u.quads)
         u["quads"] = q
