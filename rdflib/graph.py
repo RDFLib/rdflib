@@ -2369,6 +2369,7 @@ class ConjunctiveGraph(Graph):
         """
 
         s, p, o, c = self._spoc(triple_or_quad)
+        # An empty Graph is falsy, so test for None rather than truthiness.
         context = self._graph(context if context is not None else c)
 
         if self.default_union:
