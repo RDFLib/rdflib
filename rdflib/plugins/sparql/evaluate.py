@@ -232,9 +232,9 @@ def evalGraph(
     # Changing x.ctx.graph instead would also change it for solutions that
     # share x.ctx and are still being evaluated inside the block.
     if graph is None:
-        for graph in ctx.dataset.contexts():
+        for graph in ctx.dataset.graphs():
             # in SPARQL the default graph is NOT a named graph
-            if graph == ctx.dataset.default_context:
+            if graph == ctx.dataset.default_graph:
                 continue
 
             c = ctx.pushGraph(graph)
@@ -531,6 +531,19 @@ def evalGroup(ctx: QueryContext, group: CompValue):
     return evalPart(ctx, group.p)
 
 
+def _group_key(expr: Any, row: FrozenBindings) -> Any:
+    """Evaluate a GROUP BY expression to a hashable group key component.
+
+    Any evaluation error (including an unbound variable) maps to ``None`` so
+    all erroring solutions share one group, per SPARQL 1.1 section 18.5.
+    """
+    try:
+        v = _eval(expr, row, False)
+    except SPARQLError:
+        return None
+    return None if isinstance(v, SPARQLError) else v
+
+
 def evalAggregateJoin(
     ctx: QueryContext, agg: CompValue
 ) -> Generator[FrozenBindings, None, None]:
@@ -552,16 +565,12 @@ def evalAggregateJoin(
     else:
         for row in p:
             # determine right group aggregator for row
-            k = tuple(_eval(e, row, False) for e in group_expr)
+            k = tuple(_group_key(e, row) for e in group_expr)
             res[k].update(row)
 
     # all rows are done; yield aggregated values
     for aggregator in res.values():
         yield FrozenBindings(ctx, aggregator.get_bindings())
-
-    # there were no matches
-    if len(res) == 0:
-        yield FrozenBindings(ctx)
 
 
 def _order_key(v: Any) -> tuple[Any, ...]:

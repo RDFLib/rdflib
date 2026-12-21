@@ -51,11 +51,11 @@ def _graphAll(ctx: QueryContext, g: str) -> Sequence[Graph]:
         return [
             # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
             c
-            for c in ctx.dataset.contexts()
+            for c in ctx.dataset.graphs()
             if c.identifier != ctx.graph.identifier  # type: ignore[union-attr]
         ]
     elif g == "ALL":
-        return list(ctx.dataset.contexts())
+        return list(ctx.dataset.graphs())
     else:
         return [ctx.dataset.get_context(_resolve_term(ctx, g))]
 
@@ -206,20 +206,16 @@ def evalModify(ctx: QueryContext, u: CompValue) -> None:
         # TODO: Make this more intentional and without the weird type checking logic
         #       once ConjunctiveGraph is removed and Dataset no longer inherits from
         #       Graph.
-        dg = ctx.graph if type(ctx.graph) is Graph else ctx.dataset.default_context
+        dg = ctx.graph if type(ctx.graph) is Graph else ctx.dataset.default_graph
         if u.delete:
-            # type error: Unsupported left operand type for - ("None")
-            # type error: Unsupported operand types for - ("Graph" and "Generator[tuple[Identifier, Identifier, Identifier], None, None]")
-            dg -= _fillTemplate(u.delete.triples, c)  # type: ignore[operator]
+            dg -= _fillTemplate(u.delete.triples, c)
 
             for g, q in u.delete.quads.items():
                 cg = ctx.dataset.get_context(c.get(g))
                 cg -= _fillTemplate(q, c)
 
         if u.insert:
-            # type error: Unsupported left operand type for + ("None")
-            # type error: Unsupported operand types for + ("Graph" and "Generator[tuple[Identifier, Identifier, Identifier], None, None]")
-            dg += _fillTemplate(u.insert.triples, c)  # type: ignore[operator]
+            dg += _fillTemplate(u.insert.triples, c)
 
             for g, q in u.insert.quads.items():
                 cg = ctx.dataset.get_context(c.get(g))

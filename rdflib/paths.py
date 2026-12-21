@@ -175,7 +175,6 @@ No vars specified:
 
 from __future__ import annotations
 
-import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator, Iterator
 from functools import total_ordering
@@ -369,13 +368,19 @@ class MulPath(Path):
         obj: Optional[_ObjectType] = None,
         first: bool = True,
     ) -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
+        # Record the zero-length pair here. The walk below can reach the
+        # same node by going around a cycle, and that pair has to be dropped.
+        done = set()  # the spec does, by defn, not allow duplicates
         if self.zero and first:
             if subj and obj:
                 if subj == obj:
+                    done.add((subj, obj))
                     yield subj, obj
             elif subj:
+                done.add((subj, subj))
                 yield subj, subj
             elif obj:
+                done.add((obj, obj))
                 yield obj, obj
 
         def _fwd(
@@ -474,7 +479,6 @@ class MulPath(Path):
                             assert s1 == s
                             yield s1, o1
 
-        done = set()  # the spec does, by defn, not allow duplicates
         if subj:
             for x in _fwd(subj, obj, set()):
                 if x not in done:
@@ -552,24 +556,6 @@ def path_sequence(self: URIRef | Path, other: URIRef | Path):
     if not isinstance(other, (URIRef, Path)):
         raise Exception("Only URIRefs or Paths can be in paths!")
     return SequencePath(self, other)
-
-
-def evalPath(  # noqa: N802
-    graph: Graph,
-    t: tuple[
-        Optional[_SubjectType],
-        Union[None, Path, _PredicateType],
-        Optional[_ObjectType],
-    ],
-) -> Iterator[tuple[_SubjectType, _ObjectType]]:
-    warnings.warn(
-        DeprecationWarning(
-            "rdflib.path.evalPath() is deprecated, use the (snake-cased) eval_path(). "
-            "The mixed-case evalPath() function name is incompatible with PEP8 "
-            "recommendations and will be replaced by eval_path() in rdflib 7.0.0."
-        )
-    )
-    return eval_path(graph, t)
 
 
 def eval_path(

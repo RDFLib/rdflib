@@ -132,7 +132,7 @@ def test_graph_parsing():
 """
     g = rdflib.Dataset()
     g.parse(data=data, format="trig")
-    assert len(list(g.contexts())) == 1
+    assert len(list(g.graphs())) == 1
 
     # should parse into single default graph context
     data = """
@@ -142,7 +142,7 @@ def test_graph_parsing():
 """
     g = rdflib.Dataset()
     g.parse(data=data, format="trig")
-    assert len(list(g.contexts())) == 1
+    assert len(list(g.graphs())) == 1
 
     # should parse into 2 contexts, one default, one named
     data = """
@@ -156,7 +156,7 @@ def test_graph_parsing():
 """
     g = rdflib.Dataset()
     g.parse(data=data, format="trig")
-    assert len(list(g.contexts())) == 2
+    assert len(list(g.graphs())) == 2
 
 
 def test_round_trips():

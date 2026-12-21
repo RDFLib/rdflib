@@ -135,12 +135,12 @@ class RDFPatchParser(NQuadsParser):
             if context:
                 self.sink.get_context(context).add((subject, predicate, obj))
             else:
-                self.sink.default_context.add((subject, predicate, obj))
+                self.sink.default_graph.add((subject, predicate, obj))
         elif operation == Operation.DeleteTripleOrQuad:
             if context:
                 self.sink.get_context(context).remove((subject, predicate, obj))
             else:
-                self.sink.default_context.remove((subject, predicate, obj))
+                self.sink.default_graph.remove((subject, predicate, obj))
 
     def add_prefix(self):
         # Extract prefix and URI from the line
