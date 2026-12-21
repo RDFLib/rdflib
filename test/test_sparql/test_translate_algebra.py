@@ -1217,3 +1217,50 @@ def test_function_arguments(query_text: str) -> None:
     )
 
     assert list(graph.query(query_from_algebra)) == list(graph.query(query_text))
+
+
+@pytest.mark.parametrize(
+    ("query_text", "expected_substr", "expected_value"),
+    [
+        (
+            'SELECT (SUBSTR("abc", 1, 0) AS ?x) WHERE {}',
+            'SUBSTR("abc", "1"^^<http://www.w3.org/2001/XMLSchema#integer>, "0"^^<http://www.w3.org/2001/XMLSchema#integer>)',
+            Literal(""),
+        ),
+        (
+            'SELECT (SUBSTR("abc", 2, 0) AS ?x) WHERE {}',
+            'SUBSTR("abc", "2"^^<http://www.w3.org/2001/XMLSchema#integer>, "0"^^<http://www.w3.org/2001/XMLSchema#integer>)',
+            Literal(""),
+        ),
+        (
+            'SELECT (SUBSTR("abc", 2, 1) AS ?x) WHERE {}',
+            'SUBSTR("abc", "2"^^<http://www.w3.org/2001/XMLSchema#integer>, "1"^^<http://www.w3.org/2001/XMLSchema#integer>)',
+            Literal("b"),
+        ),
+        (
+            'SELECT (SUBSTR("abc", 1) AS ?x) WHERE {}',
+            'SUBSTR("abc", "1"^^<http://www.w3.org/2001/XMLSchema#integer>)',
+            Literal("abc"),
+        ),
+    ],
+)
+def test_substr_length_preserved(
+    query_text: str, expected_substr: str, expected_value: Literal
+) -> None:
+    """An explicit zero length in SUBSTR is preserved instead of treated as omitted."""
+    rebuilt = translateAlgebra(algebra.translateQuery(parser.parseQuery(query_text)))
+
+    assert expected_substr in rebuilt
+    assert list(Graph().query(query_text)) == [(expected_value,)]
+    assert list(Graph().query(rebuilt)) == [(expected_value,)]
+
+
+def test_substr_zero_decimal_length_preserved() -> None:
+    """A zero decimal length literal in SUBSTR is preserved by translateAlgebra."""
+    query_text = 'SELECT (SUBSTR("abc", 1, 0.0) AS ?x) WHERE {}'
+    rebuilt = translateAlgebra(algebra.translateQuery(parser.parseQuery(query_text)))
+
+    assert (
+        'SUBSTR("abc", "1"^^<http://www.w3.org/2001/XMLSchema#integer>, "0.0"^^<http://www.w3.org/2001/XMLSchema#decimal>)'
+        in rebuilt
+    )
