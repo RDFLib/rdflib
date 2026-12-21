@@ -1116,8 +1116,7 @@ class SinkParser:
         if ch == "(":
             thing_type: Callable[[list[Any], Formula | None], set[Any] | IdentifiedNode]
             thing_type = self._store.newList
-            ch2 = argstr[i + 1]
-            if ch2 == "$":
+            if argstr.startswith("$", i + 1):
                 thing_type = self._store.newSet
                 i += 1
             j = i + 1
@@ -1752,8 +1751,7 @@ class SinkParser:
 
             elif ch == "\\":
                 j = i + 1
-                ch = argstr[j]  # Will be empty if string ends
-                if not ch:
+                if j >= len(argstr):
                     raise BadSyntax(
                         self._thisDoc,
                         startline,
@@ -1761,6 +1759,7 @@ class SinkParser:
                         i,
                         "unterminated string literal (2)",
                     )
+                ch = argstr[j]
                 k = "abfrtvn\\\"'".find(ch)
                 if k >= 0:
                     uch = "\a\b\f\r\t\v\n\\\"'"[k]
