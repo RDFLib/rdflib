@@ -148,6 +148,11 @@ In SPARQL, `STRLANG` accepts an `xsd:string` literal. The W3C tests
 `strlang03-rdf11`, `distinct-2` and `distinct-9`, which were updated for
 RDF 1.1, pass.
 
+## `evalPath`
+
+`rdflib.paths.evalPath` is removed. Use `rdflib.paths.eval_path`, which takes the
+same arguments.
+
 ## Turtle serialization
 
 `format="turtle"`, and its aliases `ttl` and `text/turtle`, now select the
