@@ -10,7 +10,6 @@ from rdflib.plugins.shared.jsonld.context import Context
 from rdflib.plugins.shared.jsonld.errors import (
     CONTEXT_OVERFLOW,
     RECURSIVE_CONTEXT_INCLUSION,
-    JSONLDException,
 )
 
 
@@ -143,7 +142,7 @@ def test_w3c_e128_diamond_and_scoped_reinclusion(tmp_path: Path) -> None:
 def test_true_context_cycles_still_raise(tmp_path: Path) -> None:
     self_uri = _write_jsonld(tmp_path / "self.jsonld", {})
     self_uri = _write_jsonld(tmp_path / "self.jsonld", {"@context": self_uri})
-    with pytest.raises(JSONLDException, match=str(RECURSIVE_CONTEXT_INCLUSION)):
+    with pytest.raises(RECURSIVE_CONTEXT_INCLUSION):
         Graph().parse(
             data=json.dumps({"@context": self_uri, "@id": "http://example.org/x"}),
             format="json-ld",
@@ -154,7 +153,7 @@ def test_true_context_cycles_still_raise(tmp_path: Path) -> None:
     a_uri = a_path.as_uri()
     b_uri = _write_jsonld(b_path, {"@context": a_uri})
     _write_jsonld(a_path, {"@context": b_uri})
-    with pytest.raises(JSONLDException, match=str(RECURSIVE_CONTEXT_INCLUSION)):
+    with pytest.raises(RECURSIVE_CONTEXT_INCLUSION):
         Graph().parse(
             data=json.dumps({"@context": a_uri, "@id": "http://example.org/x"}),
             format="json-ld",
@@ -171,7 +170,7 @@ def test_true_context_cycles_still_raise(tmp_path: Path) -> None:
         imp_a,
         {"@context": imp_b_uri},
     )
-    with pytest.raises(JSONLDException, match=str(RECURSIVE_CONTEXT_INCLUSION)):
+    with pytest.raises(RECURSIVE_CONTEXT_INCLUSION):
         Graph().parse(
             data=json.dumps({"@context": imp_a_uri, "@id": "http://example.org/x"}),
             format="json-ld",
@@ -190,7 +189,7 @@ def test_repeated_acyclic_context_expansion_hits_budget(tmp_path: Path) -> None:
             {"@context": [next_uri, next_uri]},
         )
 
-    with pytest.raises(JSONLDException, match=str(CONTEXT_OVERFLOW)):
+    with pytest.raises(CONTEXT_OVERFLOW):
         Graph().parse(
             data=json.dumps(
                 {

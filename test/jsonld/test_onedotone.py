@@ -28,8 +28,6 @@ unsupported_tests += ("fromRdf",)  # The JSON-LD 1.1 enhancement applies to pars
 known_bugs: tuple[str, ...] = (
     # TODO: Literal doesn't preserve representations
     "fromRdf/0002-in",
-    # RDflib does not print Integer with scientific notation
-    "toRdf/0035-in",
     # TODO: "http:g" should serialize to "http:g", not "//g"
     "toRdf/0120-in",
     "toRdf/0121-in",
@@ -54,9 +52,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/c018-in",
     # TODO: Bug with resolving relative context url from top-level context which is not doc_root
     "toRdf/c031-in",
-    # TODO: Nested Contexts don't quite work properly yet
-    "toRdf/c037-in",
-    "toRdf/c038-in",
     # TODO: @direction doesn't quite work properly in this implementation
     "toRdf/di09-in",
     "toRdf/di10-in",
@@ -64,8 +59,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/di12-in",
     # TODO: empty list inside a list is represented wrong?
     "toRdf/e004-in",
-    # Same problem as 0002-in
-    "toRdf/e061-in",
     # Trying to use BNode as predicate, RDFLIB doesn't support
     "toRdf/e075-in",
     # TODO: relative-iri keeps . on end of IRI?

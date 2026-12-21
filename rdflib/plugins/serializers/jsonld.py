@@ -1,5 +1,10 @@
-"""
-This serialiser will output an RDF Graph as a JSON-LD formatted document. See http://json-ld.org/
+"""This serialiser will output an RDF Graph as a JSON-LD formatted document.
+
+Implements serialization for [JSON-LD version 1.1](https://www.w3.org/TR/json-ld11/).
+For more information, see [json-ld.org](http://json-ld.org/).
+Additional `args` supported by [`Graph.serialize`][rdflib.graph.Graph.serialize]
+are described by
+[`JsonLDSerializer.serialize`][rdflib.plugins.serializers.jsonld.JsonLDSerializer.serialize].
 
 Example:
     ```python
@@ -44,7 +49,14 @@ from typing import IO, Any, Optional
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, Graph, _ObjectType
 from rdflib.namespace import RDF, XSD
 from rdflib.serializer import Serializer
-from rdflib.term import BNode, IdentifiedNode, Identifier, Literal, URIRef
+from rdflib.term import (
+    BNode,
+    IdentifiedNode,
+    Identifier,
+    Literal,
+    URIRef,
+    _escape_surrogates,
+)
 
 from ..shared.jsonld.context import UNDEF, Context, Term
 from ..shared.jsonld.keys import CONTEXT, GRAPH, ID, LANG, LIST, SET, VOCAB
@@ -54,8 +66,22 @@ __all__ = ["JsonLDSerializer", "from_rdf"]
 
 
 PLAIN_LITERAL_TYPES = {XSD.boolean, XSD.integer, XSD.double, XSD.string}
+
+"""List of RDF types, which correspond to a native JSON type."""
+
 # The largest integer that JSON parsers agree on (RFC 8259, section 6).
 _MAX_INTEROPERABLE_INTEGER = 2**53 - 1
+
+
+def _written_datatype(o: Literal) -> str | None:
+    """Return the datatype JSON-LD writes for a literal, if any.
+
+    RDF to Object Conversion (JSON-LD 1.1 Processing Algorithms and API,
+    section 8.5.2) gives a language-tagged string an `@language` and an
+    `xsd:string` literal no `@type`; only other datatypes are written.
+    """
+    dt = o._written_datatype
+    return None if dt is None else str(dt)
 
 
 class JsonLDSerializer(Serializer):
@@ -68,29 +94,55 @@ class JsonLDSerializer(Serializer):
         self,
         stream: IO[bytes],
         base: str | None = None,
-        encoding: str | None = None,
+        encoding: str | None = "utf-8",
+        context: dict[str, str] | Context | None = None,
+        use_native_types: bool = False,
+        use_rdf_type: bool = False,
+        auto_compact: bool = False,
+        indent: int = 2,
+        separators: tuple[str, str] | None = (",", ": "),
+        sort_keys: bool = True,
+        ensure_ascii: bool = False,
         **kwargs: Any,
     ) -> None:
-        # TODO: docstring w. args and return value
-        encoding = encoding or "utf-8"
-        if encoding not in ("utf-8", "utf-16"):
+        """Serialize data from connected store as JSON-LD and print it to stream.
+
+        Conforms to JSON-LD version 1.1
+
+        Args:
+            stream: Print data to this stream.
+            base: Base used for relative IRIs.
+                See [w3.org](https://www.w3.org/TR/json-ld11/#base-iri)
+                for detailed description.
+            encoding: Encoding used for stream. Use only "utf-8" or "utf-16",
+                because JSON should be encoded as unicode.
+            context: context data
+            use_native_types: Use JSON's native types instead of rdf types.
+                Transforms all Literal with one of the types
+                from [`PLAIN_LITERAL_TYPES`][rdflib.plugins.serializers.jsonld.PLAIN_LITERAL_TYPES]
+                to a native type from JSON.
+                If `context` is given as `Context`, will always be `true`, when
+                `context.active`.
+            use_rdf_type: Don't translate triples `(?x rdf:type ?class)`
+                to JSON's `@type` key.
+            auto_compact: Generate context if not given.
+            indent: Indent used for JSON document
+            separators: Separators used for JSON document.
+                Same as separators used in `json.dumps`.
+            sort_keys: Sort dictionaries by keys.
+            ensure_ascii: Escape non-ASCII characters in JSON strings.
+                Doesnt work with `orjson`.
+        """
+        if encoding is None:
+            encoding = "utf-8"
+        elif encoding not in ("utf-8", "utf-16"):
             warnings.warn(
                 f"JSON should be encoded as unicode. Given encoding was: {encoding}"
             )
 
-        context_data = kwargs.get("context")
-        use_native_types = (kwargs.get("use_native_types", False),)
-        use_rdf_type = kwargs.get("use_rdf_type", False)
-        auto_compact = kwargs.get("auto_compact", False)
-
-        indent = kwargs.get("indent", 2)
-        separators = kwargs.get("separators", (",", ": "))
-        sort_keys = kwargs.get("sort_keys", True)
-        ensure_ascii = kwargs.get("ensure_ascii", False)
-
         obj = from_rdf(
             self.store,
-            context_data,
+            context,
             base,
             use_native_types,
             use_rdf_type,
@@ -104,8 +156,21 @@ class JsonLDSerializer(Serializer):
                 option |= orjson.OPT_SORT_KEYS
             if ensure_ascii:
                 warnings.warn("Cannot use ensure_ascii with orjson")
-            data_bytes = orjson.dumps(obj, option=option)
-            stream.write(data_bytes)
+            try:
+                data_bytes = orjson.dumps(obj, option=option)
+            except TypeError:
+                # orjson rejects strings containing lone surrogates outright, so fall
+                # back to the stdlib encoder, whose raw surrogate the escape below repairs
+                data = json.dumps(
+                    obj,
+                    indent=indent,
+                    separators=separators,
+                    sort_keys=sort_keys,
+                    ensure_ascii=ensure_ascii,
+                )
+                stream.write(_escape_surrogates(data).encode(encoding, "replace"))
+            else:
+                stream.write(data_bytes)
         else:
             data = json.dumps(
                 obj,
@@ -114,16 +179,16 @@ class JsonLDSerializer(Serializer):
                 sort_keys=sort_keys,
                 ensure_ascii=ensure_ascii,
             )
-            stream.write(data.encode(encoding, "replace"))
+            stream.write(_escape_surrogates(data).encode(encoding, "replace"))
 
 
 def from_rdf(
-    graph,
-    context_data=None,
-    base=None,
-    use_native_types=False,
-    use_rdf_type=False,
-    auto_compact=False,
+    graph: Graph,
+    context_data: dict[str, str] | Context | None = None,
+    base: str | None = None,
+    use_native_types: bool = False,
+    use_rdf_type: bool = False,
+    auto_compact: bool = False,
     startnode=None,
     index=False,
 ):
@@ -342,7 +407,7 @@ class Converter:
 
         collection = None
         if isinstance(o, Literal):
-            datatype = str(o.datatype) if o.datatype else None
+            datatype = _written_datatype(o)
             language = o.language
             term = context.find_term(str(p), datatype, language=language)
         else:
@@ -434,9 +499,15 @@ class Converter:
                 or key_term.context is not UNDEF
             ):
                 p_key = p
-            if not term and p == RDF.type and not self.use_rdf_type:
-                if isinstance(o, URIRef):
-                    node = context.to_symbol(o)
+            # Only an IRI or a blank node identifier can be a value of "@type"
+            # (section 8.4.2, step 5.7.5); a literal stays under rdf:type.
+            if (
+                not term
+                and p == RDF.type
+                and not self.use_rdf_type
+                and isinstance(o, (URIRef, BNode))
+            ):
+                node = context.to_symbol(o) if isinstance(o, URIRef) else o.n3()
                 p_key = context.type_key
 
         if node is None:
@@ -445,8 +516,9 @@ class Converter:
                 node = self._list_object(graph, s, collection, nodemap)
             else:
                 node = self.to_raw_value(graph, s, o, nodemap)
-        elif isinstance(o, BNode) and term and LIST not in term.container:
-            # Coercion emits only the reference; preserve its description too.
+        elif isinstance(o, BNode) and not (term and LIST in term.container):
+            # Coercion and "@type" emit only the reference; preserve its
+            # description too.
             if any(graph.predicate_objects(o)):
                 self._pending_nodes.append(o)
 
@@ -535,7 +607,7 @@ class Converter:
                 return o
         elif coerce_type == VOCAB and isinstance(o, URIRef):
             return self.context.to_symbol(o)
-        elif isinstance(o, Literal) and str(o.datatype) == coerce_type:
+        elif isinstance(o, Literal) and _written_datatype(o) == coerce_type:
             return o
         else:
             return None
@@ -564,7 +636,7 @@ class Converter:
                 v = o.toPython()
             else:
                 v = str(o)
-            if o.datatype:
+            if _written_datatype(o):
                 if native and self.context.active:
                     return v
                 return {
@@ -586,9 +658,11 @@ class Converter:
         A reader types a JSON number by its value (see `number_datatype`): the
         double 1.0 would come back as the integer 1. Many JSON parsers read
         numbers as doubles, so an integer beyond 2^53 - 1 in magnitude would
-        lose digits (RFC 8259, section 6). An ill-typed literal, or a number
-        that is not finite, has no such JSON form. Any of these is written
-        with its lexical form instead.
+        lose digits (RFC 8259, section 6). A JSON-LD reader rounds a double
+        to 16 significant digits, so a double that needs 17 would come back
+        as another one. An ill-typed literal, or a number that is not finite,
+        has no such JSON form. Any of these is written with its lexical form
+        instead.
         """
         if o.ill_typed:
             return False
@@ -600,7 +674,9 @@ class Converter:
                 return False
             if isinstance(value, int):
                 return abs(value) <= _MAX_INTEROPERABLE_INTEGER
-            return math.isfinite(value)
+            # A reader rounds a double to 15 digits after the point (JSON-LD
+            # 1.1 API, section 8.6), as the parser's _double_lexical does.
+            return math.isfinite(value) and float(f"{value:.15E}") == value
         return True
 
     def _list_object(

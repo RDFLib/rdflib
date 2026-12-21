@@ -1503,9 +1503,12 @@ DescribeQuery = Comp(
 )
 
 # [29] Update ::= Prologue ( Update1 ( ';' Update )? )?
-Update = Forward()
-Update <<= ParamList("prologue", Prologue) + Optional(
-    ParamList("request", Update1) + Optional(";" + Update)
+# Written as a loop, not as the grammar's right recursion, which recursed once per
+# operation and overflowed the stack on a request of about a hundred of them.
+Update = ParamList("prologue", Prologue) + Optional(
+    ParamList("request", Update1)
+    + ZeroOrMore(";" + ParamList("prologue", Prologue) + ParamList("request", Update1))
+    + Optional(";" + ParamList("prologue", Prologue))
 )
 
 
@@ -1530,8 +1533,10 @@ QueryUnit.parse_with_tabs()
 UpdateUnit.parse_with_tabs()
 
 
+# \u takes exactly 4 hex digits and \U exactly 8. Only the hex digits are
+# case-insensitive: \u00a71234 is U+00A7 followed by "1234".
 expandUnicodeEscapes_re: re.Pattern = re.compile(
-    r"\\u([0-9a-f]{4}(?:[0-9a-f]{4})?)", flags=re.I
+    r"\\u([0-9A-Fa-f]{4})|\\U([0-9A-Fa-f]{8})"
 )
 
 
@@ -1542,10 +1547,11 @@ def expandUnicodeEscapes(q: str) -> str:
     """
 
     def expand(m: re.Match) -> str:
+        digits = m.group(1) or m.group(2)
         try:
-            return chr(int(m.group(1), 16))
+            return chr(int(digits, 16))
         except (ValueError, OverflowError) as e:
-            raise ValueError("Invalid unicode code point: " + m.group(1)) from e
+            raise ValueError("Invalid unicode code point: " + digits) from e
 
     return expandUnicodeEscapes_re.sub(expand, q)
 
