@@ -379,14 +379,10 @@ class Parser:
             # type error: Return value expected
             return  # type: ignore[return-value]
 
-        if not topcontext:
-            context = self._local_context(context, node)
+        _, context = self._node_context(context, node, topcontext)
 
         if any(k in node for k in context.get_keys(VALUE)):
             return None
-
-        # type error: Incompatible types in assignment (expression has type "Optional[Context]", variable has type "Context")
-        context = context.get_context_for_type(node)  # type: ignore[assignment]
 
         id_context = context
         id_val = context.get_id(node)
@@ -706,22 +702,36 @@ class Parser:
         return Context(base=context.doc_base, version=context.version)
 
     @classmethod
+    def _node_context(
+        cls,
+        context: Context,
+        node: dict[str, Any],
+        topcontext: bool = False,
+    ) -> tuple[Context, Context]:
+        has_local = CONTEXT in node
+        local_ctx = context if topcontext else cls._local_context(context, node)
+        type_ctx = local_ctx.get_context_for_type(node)
+        if type_ctx is None:
+            return local_ctx, local_ctx
+        if local_ctx.propagate is False and type_ctx is local_ctx.parent:
+            if has_local or any(k in node for k in local_ctx.get_keys(VALUE)):
+                return local_ctx, local_ctx
+        return local_ctx, type_ctx
+
+    @classmethod
     def _object_context(cls, context: Context, obj: dict[str, Any]) -> Context:
-        if CONTEXT in obj:
-            context = cls._local_context(context, obj)
-            if context.propagate is False:
-                return context
-        return context.get_context_for_type(obj) or context
+        _, obj_ctx = cls._node_context(context, obj)
+        return obj_ctx
 
     @classmethod
     def _expands_to_null(cls, context: Context, obj: Any) -> bool:
         """Whether expansion turns ``obj`` into null (Expansion steps 15.3, 18)."""
         if not isinstance(obj, dict):
             return obj is None
-        context = cls._local_context(context, obj)
+        local_ctx, context = cls._node_context(context, obj)
         # Step 13.3 drops a key that is neither a keyword nor expands to an IRI;
         # step 13.4.9.1 drops @direction (and its aliases) in JSON-LD 1.0;
-        # step 13.10 drops properties whose value is null (unless @type: @json).
+        # step 13.10 drops properties whose value expands to null (unless @type: @json).
         keys: set[str] = set()
         for k, v in obj.items():
             if k == CONTEXT:
@@ -734,18 +744,38 @@ class Parser:
             if expanded == DIRECTION and context.version < 1.1:
                 continue
             term = context.terms.get(k)
-            if (
-                expanded not in (VALUE, LANG, INDEX, DIRECTION)
-                and v is None
-                and not (term and term.type == JSON)
+            if expanded not in (VALUE, LANG, INDEX, DIRECTION) and not (
+                term and term.type == JSON
             ):
-                continue
+                if v is None:
+                    continue
+                is_map_container = bool(
+                    term
+                    and isinstance(v, dict)
+                    and (
+                        LANG in term.container
+                        or INDEX in term.container
+                        or (
+                            context.version >= 1.1
+                            and (ID in term.container or TYPE in term.container)
+                        )
+                    )
+                )
+                if (
+                    expanded not in NODE_KEYS
+                    and not is_map_container
+                    and isinstance(v, dict)
+                    and cls._expands_to_null(context.get_context_for_term(term), v)
+                ):
+                    continue
             keys.add(k)
         if keys & set(context.get_keys(VALUE)):
             value = context.get_value(obj)
-            return context.get_type(obj) not in context.get_keys(JSON) and (
+            return local_ctx.get_type(obj) not in local_ctx.get_keys(JSON) and (
                 value is None or value == []
             )
+        if keys & set(context.get_keys(SET)):
+            return cls._expands_to_null(context, context.get_set(obj))
         return bool(keys) and keys <= set(context.get_keys(LANG))
 
     @staticmethod
@@ -814,16 +844,16 @@ class Parser:
                     lang = context.language
                 return Literal(node, lang=lang)
 
-        local_context = self._local_context(context, node)
-        lang = local_context.get_language(node)
+        local_context, value_context = self._node_context(context, node)
+        lang = value_context.get_language(node)
         datatype = not lang and local_context.get_type(node) or None
-        value = local_context.get_value(node)
+        value = value_context.get_value(node)
         if isinstance(datatype, str) and datatype in local_context.get_keys(JSON):
             node = self._to_typed_json_value(value)
             datatype = local_context.get_type(node)
             value = local_context.get_value(node)
 
-        if lang or any(k in node for k in local_context.get_keys(VALUE)):
+        if lang or any(k in node for k in value_context.get_keys(VALUE)):
             if value is None:
                 return None
             if lang:
@@ -890,11 +920,16 @@ class Parser:
         subj, rest = first_subj, None
 
         for item_context, node in self._expand_array_items(context, term, node_list):
-            # A member that expansion drops (5.1.2, step 5.2.3) gets no list
-            # cell; nor does a list in a list when lists of lists are not allowed.
-            if self._expands_to_null(item_context, node) or (
-                not self.allow_lists_of_lists
-                and self._list_value(item_context, node) is not None
+            # A member that expansion drops (5.1.2, step 5.2.3) or a @vocab
+            # keyword dropped by Node Map Generation gets no list cell; nor
+            # does a list in a list when lists of lists are not allowed.
+            if (
+                self._expands_to_null(item_context, node)
+                or (term and self._is_vocab_keyword(item_context, term, node))
+                or (
+                    not self.allow_lists_of_lists
+                    and self._list_value(item_context, node) is not None
+                )
             ):
                 continue
 

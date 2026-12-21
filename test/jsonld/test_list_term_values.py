@@ -236,6 +236,29 @@ def test_explicit_list_object_reverts_non_propagating_type_scoped_context() -> N
     assert isomorphic(g, expected)
 
 
+def test_local_non_propagating_context_still_applies_node_type_context() -> None:
+    """A node's own @propagate: false context must not skip its @type context."""
+    doc = {
+        "@context": {
+            "T": {"@id": str(NS.T), "@context": {"lst": str(NS.q)}},
+            "p": str(NS.p),
+        },
+        "@id": str(NS.s),
+        "p": {
+            "@context": {"@propagate": False, "lst": "@list"},
+            "@id": str(NS.o),
+            "@type": "T",
+            "lst": ["a"],
+        },
+    }
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    expected = Graph()
+    expected.add((NS.s, NS.p, NS.o))
+    expected.add((NS.o, RDF.type, NS.T))
+    expected.add((NS.o, NS.q, Literal("a")))
+    assert isomorphic(g, expected)
+
+
 @pytest.mark.parametrize(
     ("context", "value", "expected"),
     [

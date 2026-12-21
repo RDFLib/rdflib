@@ -209,6 +209,20 @@ def test_direction_is_dropped_in_json_ld_1_0() -> None:
             1.0,
             id="null-context-preserves-v10",
         ),
+        pytest.param(
+            {
+                "@context": {"ex": "http://example.org/"},
+                "@id": "ex:s",
+                "ex:p": {
+                    "@list": [
+                        {"@language": "en", "http://example.org/q": {"@value": None}},
+                        "ok",
+                    ]
+                },
+            },
+            None,
+            id="nested-null-property-in-language-only-member",
+        ),
     ],
 )
 def test_dropped_list_member_edge_cases_create_no_empty_cell(
@@ -219,4 +233,29 @@ def test_dropped_list_member_edge_cases_create_no_empty_cell(
     expected = Graph().parse(
         data='@prefix ex: <http://example.org/> . ex:s ex:p ("ok") .', format="turtle"
     )
+    assert isomorphic(g, expected)
+
+
+@pytest.mark.parametrize("falsy_value", [0, False, ""])
+def test_type_scoped_context_overrides_value_alias_for_falsy_values(
+    falsy_value: Any,
+) -> None:
+    """A node's type-scoped context applies before checking @value aliases."""
+    doc = {
+        "@context": {
+            "v": "@value",
+            "T": {
+                "@id": "http://example.org/T",
+                "@context": {"v": "http://example.org/q"},
+            },
+        },
+        "@id": "http://example.org/s",
+        "@type": "T",
+        "v": falsy_value,
+    }
+    g = Graph().parse(data=json.dumps(doc), format="json-ld")
+    expected = Graph()
+    ex = Namespace("http://example.org/")
+    expected.add((ex.s, RDF.type, ex.T))
+    expected.add((ex.s, ex.q, Literal(falsy_value)))
     assert isomorphic(g, expected)
