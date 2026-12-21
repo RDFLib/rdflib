@@ -268,3 +268,34 @@ def test_a_list_without_that_language_or_datatype_skips_the_list_term(
     doc = _serialize(f"ex:s ex:p ({members}) .", {"names": NAMES, "numbers": NUMBERS})
 
     assert set(doc) == {"@id", EX + "p"}
+
+
+@pytest.mark.parametrize(
+    "original",
+    [
+        {"@id": EX + "p", "@container": "@list", "@type": EX + "T"},
+        {"@id": EX + "p", "@container": "@set"},
+        EX + "p",
+    ],
+)
+def test_empty_list_ignores_a_redefined_term(original: Any) -> None:
+    ctx = Context(
+        [
+            {"a": original},
+            {"a": EX + "q"},
+        ]
+    )
+    graph = Graph().parse(data=PREFIX + "ex:s ex:p () .", format="turtle")
+    data = graph.serialize(format="json-ld", context=ctx)
+    assert isomorphic(graph, Graph().parse(data=data, format="json-ld"))
+
+
+def test_empty_list_skips_type_alias_with_use_rdf_type() -> None:
+    graph = Graph().parse(data=PREFIX + f"ex:s a <{RDF_NIL}> .", format="turtle")
+    data = graph.serialize(
+        format="json-ld", context={"kind": {"@id": "@type"}}, use_rdf_type=True
+    )
+    doc = json.loads(data)
+    assert "kind" not in doc
+    assert doc[RDF_TYPE] == {"@list": []}
+    assert isomorphic(graph, Graph().parse(data=data, format="json-ld"))

@@ -82,6 +82,9 @@ PLAIN_LITERAL_TYPES = {XSD.boolean, XSD.integer, XSD.double, XSD.string}
 # The largest integer that JSON parsers agree on (RFC 8259, section 6).
 _MAX_INTEROPERABLE_INTEGER = 2**53 - 1
 
+# Avoid a namespace lookup for every node reference.
+_RDF_NIL = RDF.nil
+
 
 def _written_datatype(o: Literal) -> str | None:
     """Return the datatype JSON-LD writes for a literal, if any.
@@ -424,27 +427,27 @@ class Converter:
             language = o.language
             term = context.find_term(str(p), datatype, language=language)
         else:
-            term = self._find_node_term(p)
             # rdf:nil as a type is the class IRI, written under @type.
-            empty = o == RDF.nil and (p != RDF.type or self.use_rdf_type)
+            empty = o == _RDF_NIL and (p != RDF.type or self.use_rdf_type)
             if empty or graph.value(o, RDF.first) is not None:
                 # A well-formed list, the empty one included, is written as a
                 # list object (JSON-LD 1.1 API, 8.4 step 6.4), under the term
                 # chosen for its members.
                 collection = self.to_collection(graph, o)
-                if collection is not None:
-                    term = self._find_list_term(graph, p, collection)
-                    # An @list container term holds one list: its value
-                    # is the list. Only a list is written under its key,
-                    # so a key already present holds one. A further list
-                    # goes under a plain term, or under the IRI or compact
-                    # IRI, as a list object.
-                    if (
-                        term is not None
-                        and LIST in term.container
-                        and term.name in s_node
-                    ):
-                        term = self._find_plain_term(p)
+            if collection is None:
+                term = self._find_node_term(p)
+            else:
+                term = self._find_list_term(graph, p, collection)
+                # An @list container term holds one list: its value
+                # is the list. Only a list is written under its key,
+                # so a key already present holds one. A further list
+                # goes under a plain term, or under the IRI or compact
+                # IRI, as a list object.
+                if term is not None and LIST in term.container and term.name in s_node:
+                    term = self._find_plain_term(p)
+                # The inverse lookup may still contain a redefined term.
+                if term and context.terms.get(term.name) is not term:
+                    term = None
 
         node = None
         use_set = not context.active
@@ -508,6 +511,7 @@ class Converter:
             # goes under the full IRI instead.
             if key_term and (
                 key_term.type
+                or (collection is not None and key_term.id != str(p))
                 or key_term.container
                 or key_term.reverse
                 or key_term.language is not UNDEF
@@ -645,6 +649,11 @@ class Converter:
             for term in self.context._lookup.values():
                 if (
                     term.id is None
+                    # Redefining a name can leave its old inverse lookup entry.
+                    or self.context.terms.get(term.name) is not term
+                    # Object-form @type aliases are stored as rdf:type with
+                    # @vocab coercion. A list object is not a valid @type.
+                    or (term.id == str(RDF.type) and term.type == VOCAB)
                     or term.reverse
                     or term.type == JSON
                     or term.context is not UNDEF
@@ -854,12 +863,12 @@ class Converter:
             written = set()
         if l_ in rejected:
             return None
-        if l_ != RDF.nil and graph.value(l_, RDF.first) is None:
+        if l_ != _RDF_NIL and graph.value(l_, RDF.first) is None:
             return None
         list_nodes: list[_ObjectType] = []
         chain: set[Identifier] = set()
         while True:
-            if l_ == RDF.nil:
+            if l_ == _RDF_NIL:
                 if self._list_cells is not None:
                     self._list_cells.update(chain)
                 return list_nodes
