@@ -1141,6 +1141,9 @@ class _AlgebraTranslator:
         # other Extend is a BIND. Holding them keeps their ids from going to the
         # nodes of a SERVICE body converted later.
         self._select_expressions_by_id: dict[int, CompValue] = {}
+        # The FROM and FROM NAMED clauses of the query, which only the outermost
+        # SELECT can have.
+        self._dataset_clause: str = ""
 
     def _clause_placeholder(self, clause: str) -> str:
         """Placeholder for a clause, such as GroupBy, of the innermost SELECT."""
@@ -1217,6 +1220,14 @@ class _AlgebraTranslator:
             if node.name == "SelectQuery":
                 self._alg_translation = (
                     "SELECT {" + node.p.name + "}" + self._values_placeholder(node.p)
+                )
+                self._dataset_clause = "".join(
+                    (
+                        " FROM NAMED " + clause.named.n3()
+                        if clause.named is not None
+                        else " FROM " + clause.default.n3()
+                    )
+                    for clause in node.datasetClause or []
                 )
 
             # 18.2 Graph Patterns
@@ -1421,11 +1432,18 @@ class _AlgebraTranslator:
                 order_by_pattern = ""
                 if node.p.name == "OrderBy":
                     order_by_pattern = "ORDER BY {OrderConditions}"
+                # A subquery cannot have a dataset clause.
+                has_dataset_clause = not self._select_ids and bool(self._dataset_clause)
                 self._select_ids.append(id(node))
                 self._replace(
                     "{Project}",
                     # SELECT * with no variables in scope projects none.
                     (" ".join(project_variables) or "*")
+                    + (
+                        self._clause_placeholder("Dataset")
+                        if has_dataset_clause
+                        else ""
+                    )
                     + "{{"
                     + node.p.name
                     + "}}"
@@ -1448,6 +1466,12 @@ class _AlgebraTranslator:
                 self._replace(self._clause_placeholder("GroupBy"), "")
                 self._replace(self._clause_placeholder("Having"), "")
                 self._replace(self._clause_placeholder("Values"), "")
+                # Insert dataset IRIs only after aggregate replacements, since
+                # their query strings may contain names such as ?__agg_1__.
+                if has_dataset_clause:
+                    self._replace(
+                        self._clause_placeholder("Dataset"), self._dataset_clause
+                    )
                 self._select_ids.pop()
                 return node
             elif node.name == "Distinct":
