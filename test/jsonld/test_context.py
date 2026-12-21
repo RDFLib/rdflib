@@ -26,9 +26,9 @@ def _expect_exception(expected_error):
         def _try():
             try:
                 f()
-                assert e == expected_error  # noqa: F821
+                assert isinstance(e, expected_error)  # noqa: F821
             except Exception as e:
-                success = e == expected_error
+                success = isinstance(e, expected_error)
             else:
                 success = False
             assert success, "Expected %r" % expected_error

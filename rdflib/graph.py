@@ -1817,12 +1817,15 @@ class Graph(Node):
         """Return an n3 identifier for the Graph"""
         return "[%s]" % self.identifier.n3(namespace_manager=namespace_manager)
 
-    def __reduce__(self) -> tuple[type[Graph], tuple[Store, _ContextIdentifierType]]:
+    def __reduce__(self) -> tuple[type[Graph], tuple[Any, ...]]:
         return (
             Graph,
             (
                 self.store,
                 self.identifier,
+                None,
+                None,
+                self._bind_namespaces,
             ),
         )
 
@@ -2142,6 +2145,7 @@ class ConjunctiveGraph(Graph):
     All methods that add triples work against this default graph.
 
     All queries are carried out against the union of all graphs.
+    `bind_namespaces` selects the same initial namespace bindings as for `Graph`.
     """
 
     _default_context: _ContextType
@@ -2151,8 +2155,11 @@ class ConjunctiveGraph(Graph):
         store: Store | str = "default",
         identifier: IdentifiedNode | str | None = None,
         default_graph_base: str | None = None,
+        bind_namespaces: _NamespaceSetString = "rdflib",
     ):
-        super(ConjunctiveGraph, self).__init__(store, identifier=identifier)
+        super(ConjunctiveGraph, self).__init__(
+            store, identifier=identifier, bind_namespaces=bind_namespaces
+        )
 
         if type(self) is ConjunctiveGraph:
             warnings.warn(
@@ -2167,7 +2174,10 @@ class ConjunctiveGraph(Graph):
         self.context_aware = True
         self.default_union = True  # Conjunctive!
         self._default_context: _ContextType = Graph(
-            store=self.store, identifier=identifier or BNode(), base=default_graph_base
+            store=self.store,
+            identifier=identifier or BNode(),
+            base=default_graph_base,
+            bind_namespaces=bind_namespaces,
         )
 
     @property
@@ -2359,6 +2369,7 @@ class ConjunctiveGraph(Graph):
         """
 
         s, p, o, c = self._spoc(triple_or_quad)
+        # An empty Graph is falsy, so test for None rather than truthiness.
         context = self._graph(context if context is not None else c)
 
         if self.default_union:
@@ -2451,6 +2462,7 @@ class ConjunctiveGraph(Graph):
             identifier=identifier,
             namespace_manager=self.namespace_manager,
             base=base,
+            bind_namespaces=self._bind_namespaces,
         )
 
     def remove_context(self, context: _ContextType) -> None:
@@ -2539,8 +2551,11 @@ class ConjunctiveGraph(Graph):
         context.parse(source, publicID=publicID, format=format, **args)
         return self
 
-    def __reduce__(self) -> tuple[type[Graph], tuple[Store, _ContextIdentifierType]]:
-        return ConjunctiveGraph, (self.store, self.identifier)
+    def __reduce__(self) -> tuple[type[Graph], tuple[Any, ...]]:
+        return (
+            ConjunctiveGraph,
+            (self.store, self.identifier, None, self._bind_namespaces),
+        )
 
 
 DATASET_DEFAULT_GRAPH_ID = URIRef("urn:x-rdflib:default")
@@ -2565,7 +2580,8 @@ class Dataset(ConjunctiveGraph):
     Accordingly, a Dataset allows for `Graph` objects to be added to it with
     [`URIRef`][rdflib.term.URIRef] or [`BNode`][rdflib.term.BNode] identifiers and always
     creats a default graph with the [`URIRef`][rdflib.term.URIRef] identifier
-    `urn:x-rdflib:default`.
+    `urn:x-rdflib:default`. The `bind_namespaces` argument controls the initial
+    namespace bindings for the dataset and its graphs, as it does for `Graph`.
 
     Dataset extends Graph's Subject, Predicate, Object (s, p, o) 'triple'
     structure to include a graph identifier - archaically called Context - producing
@@ -2708,8 +2724,11 @@ class Dataset(ConjunctiveGraph):
         store: Store | str = "default",
         default_union: bool = False,
         default_graph_base: str | None = None,
+        bind_namespaces: _NamespaceSetString = "rdflib",
     ):
-        super(Dataset, self).__init__(store=store, identifier=None)
+        super(Dataset, self).__init__(
+            store=store, identifier=None, bind_namespaces=bind_namespaces
+        )
 
         if not self.store.graph_aware:
             raise Exception("Dataset must be backed by a graph-aware store!")
@@ -2717,27 +2736,27 @@ class Dataset(ConjunctiveGraph):
             store=self.store,
             identifier=DATASET_DEFAULT_GRAPH_ID,
             base=default_graph_base,
+            bind_namespaces=bind_namespaces,
         )
 
         self.default_union = default_union
 
+    # Dataset.default_context was removed in RDFLib 8. Dataset inherits from
+    # ConjunctiveGraph, so these raise AttributeError to hide the inherited
+    # ConjunctiveGraph.default_context.
     @property
-    def default_context(self):
-        warnings.warn(
-            "Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-            DeprecationWarning,
-            stacklevel=2,
+    def default_context(self) -> NoReturn:
+        raise AttributeError(
+            "Dataset.default_context was removed in RDFLib 8, "
+            "use Dataset.default_graph instead."
         )
-        return self._default_context
 
     @default_context.setter
-    def default_context(self, value):
-        warnings.warn(
-            "Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-            DeprecationWarning,
-            stacklevel=2,
+    def default_context(self, value: _ContextType) -> NoReturn:
+        raise AttributeError(
+            "Dataset.default_context was removed in RDFLib 8, "
+            "use Dataset.default_graph instead."
         )
-        self._default_context = value
 
     @property
     def default_graph(self):
@@ -2771,10 +2790,14 @@ class Dataset(ConjunctiveGraph):
         """
         return self.store.quad_count()
 
-    # type error: Return type "tuple[type[Dataset], tuple[Store, bool]]" of "__reduce__" incompatible with return type "tuple[type[Graph], tuple[Store, IdentifiedNode]]" in supertype "ConjunctiveGraph"
-    # type error: Return type "tuple[type[Dataset], tuple[Store, bool]]" of "__reduce__" incompatible with return type "tuple[type[Graph], tuple[Store, IdentifiedNode]]" in supertype "Graph"
-    def __reduce__(self) -> tuple[type[Dataset], tuple[Store, bool]]:  # type: ignore[override]
-        return (type(self), (self.store, self.default_union))
+    def __reduce__(self) -> tuple[type[Dataset], tuple[Any, ...]]:
+        # Subclasses may still use the constructor without bind_namespaces.
+        if self._bind_namespaces == "rdflib":
+            return type(self), (self.store, self.default_union)
+        return (
+            type(self),
+            (self.store, self.default_union, None, self._bind_namespaces),
+        )
 
     def __getstate__(self) -> tuple[Store, _ContextIdentifierType, _ContextType, bool]:
         return self.store, self.identifier, self.default_graph, self.default_union
@@ -2896,20 +2919,14 @@ class Dataset(ConjunctiveGraph):
             self.store.add_graph(self.default_graph)
         return self
 
-    def contexts(
-        self, triple: _TripleType | None = None
-    ) -> Generator[_ContextType, None, None]:
-        warnings.warn(
-            "Dataset.contexts is deprecated, use Dataset.graphs instead.",
-            DeprecationWarning,
-            stacklevel=2,
+    # A property, not a method, so that accessing Dataset.contexts raises
+    # instead of falling back to the inherited ConjunctiveGraph.contexts.
+    @property
+    def contexts(self) -> NoReturn:
+        """Removed in RDFLib 8, use [`graphs()`][rdflib.graph.Dataset.graphs] instead."""
+        raise AttributeError(
+            "Dataset.contexts was removed in RDFLib 8, use Dataset.graphs() instead."
         )
-        default = False
-        for c in super(Dataset, self).contexts(triple):
-            default |= c.identifier == DATASET_DEFAULT_GRAPH_ID
-            yield c
-        if not default:
-            yield self.graph(DATASET_DEFAULT_GRAPH_ID)
 
     def graphs(
         self, triple: Optional[_TripleType] = None

@@ -101,18 +101,24 @@ If you are not sure what format your file will be, you can use [`guess_format()`
 
 ### Multi-graph IDs
 
-Note that for correct parsing of multi-graph data, e.g. TriG, HexTuple, etc., into a `Dataset`, as opposed to a context-unaware `Graph`, you will need to set the `publicID` of the `Dataset` to the identifier of the `default_context` (default graph), for example:
+Use a `Dataset` to parse formats such as TriG that can contain several graphs.
+Since RDFLib 7.0, the parser puts triples outside named graphs in
+`d.default_graph`. You can omit `publicID` when the data uses absolute IRIs.
 
 ```python
+from rdflib import Dataset, URIRef
+
 d = Dataset()
 d.parse(
-    data=""" ... """,
+    data="""
+        <urn:s> <urn:p> 1 .
+        <urn:g> { <urn:s> <urn:p> 2 . }
+    """,
     format="trig",
-    publicID=d.default_context.identifier
 )
+assert len(d.default_graph) == 1
+assert len(d.graph(URIRef("urn:g"))) == 1
 ```
-
-(from the file tests/test_serializer_hext.py)
 
 ## Plugin serializers
 
