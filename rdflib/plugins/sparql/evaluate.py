@@ -232,7 +232,7 @@ def evalGraph(
     # Changing x.ctx.graph instead would also change it for solutions that
     # share x.ctx and are still being evaluated inside the block.
     if graph is None:
-        for graph in ctx.dataset.contexts():
+        for graph in ctx.dataset.graphs():
             # in SPARQL the default graph is NOT a named graph
             if graph == ctx.dataset.default_context:
                 continue
