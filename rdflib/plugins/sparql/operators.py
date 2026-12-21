@@ -211,6 +211,44 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
     return Literal(result, datatype=l_.datatype)
 
 
+# XPath regex flags (https://www.w3.org/TR/xpath-functions/#flags) that map to
+# Python's re flags. The x flag has no exact equivalent, see _xpath_regex.
+_XPATH_REGEX_FLAGS = {"i": re.IGNORECASE, "s": re.DOTALL, "m": re.MULTILINE}
+
+
+def _xpath_regex(pattern: str, flags: Any) -> tuple[str, int]:
+    """Return the pattern and the Python re flags for XPath regex flags.
+
+    With the x flag, XPath removes whitespace from the pattern before matching,
+    except inside character class expressions. Python's re.VERBOSE is not used
+    because it also treats ``#`` as the start of a comment.
+    """
+    if isinstance(flags, SPARQLError):
+        # An argument that failed to evaluate is an error, not flag text.
+        raise flags
+    flags = str(flags) if flags else ""
+    if "x" in flags:
+        kept = []
+        depth = 0
+        escaped = False
+        for char in str(pattern):
+            if depth == 0 and char in " \t\n\r":
+                continue
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == "[":
+                depth += 1
+            elif char == "]" and depth:
+                depth -= 1
+            kept.append(char)
+        pattern = "".join(kept)
+    return str(pattern), reduce(
+        pyop.or_, (_XPATH_REGEX_FLAGS.get(f, 0) for f in flags), 0
+    )
+
+
 def Builtin_REGEX(expr: Expr, ctx) -> Literal:
     """
     http://www.w3.org/TR/sparql11-query/#func-regex
@@ -221,17 +259,9 @@ def Builtin_REGEX(expr: Expr, ctx) -> Literal:
     """
 
     text = string(expr.text)
-    pattern = string(expr.pattern)
-    flags = expr.flags
+    pattern, cFlag = _xpath_regex(string(expr.pattern), expr.flags)
 
-    cFlag = 0
-    if flags:
-        # Maps XPath REGEX flags (http://www.w3.org/TR/xpath-functions/#flags)
-        # to Python's re flags
-        flagMap = dict([("i", re.IGNORECASE), ("s", re.DOTALL), ("m", re.MULTILINE)])
-        cFlag = reduce(pyop.or_, [flagMap.get(f, 0) for f in flags])
-
-    return Literal(bool(re.search(str(pattern), text, cFlag)))
+    return Literal(bool(re.search(pattern, text, cFlag)))
 
 
 def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
@@ -239,25 +269,18 @@ def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
     http://www.w3.org/TR/sparql11-query/#func-substr
     """
     text = string(expr.arg)
-    pattern = string(expr.pattern)
     replacement = string(expr.replacement)
-    flags = expr.flags
 
     # python uses \1, xpath/sparql uses $1
     # type error: Incompatible types in assignment (expression has type "str", variable has type "Literal")
     replacement = re.sub("\\$([0-9]*)", r"\\\1", replacement)  # type: ignore[assignment]
 
-    cFlag = 0
-    if flags:
-        # Maps XPath REGEX flags (http://www.w3.org/TR/xpath-functions/#flags)
-        # to Python's re flags
-        flagMap = dict([("i", re.IGNORECASE), ("s", re.DOTALL), ("m", re.MULTILINE)])
-        cFlag = reduce(pyop.or_, [flagMap.get(f, 0) for f in flags])
+    pattern, cFlag = _xpath_regex(string(expr.pattern), expr.flags)
 
-        # @@FIXME@@ either datatype OR lang, NOT both
+    # @@FIXME@@ either datatype OR lang, NOT both
 
     return Literal(
-        re.sub(str(pattern), replacement, text, flags=cFlag),
+        re.sub(pattern, replacement, text, flags=cFlag),
         datatype=text.datatype,
         lang=text.language,
     )
