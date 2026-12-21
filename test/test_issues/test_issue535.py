@@ -15,5 +15,5 @@ def test_nquads_default_graph():
     ds.parse(data=data, format="nquads", publicID=publicID)
 
     assert len(ds) == 3, len(g)  # noqa: F821
-    assert len(list(ds.contexts())) == 2, len(list(ds.contexts()))
+    assert len(list(ds.graphs())) == 2, len(list(ds.graphs()))
     assert len(ds.default_context) == 2, len(ds.get_context(publicID))

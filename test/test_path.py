@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Union
 
 import pytest
 
-from rdflib import RDF, RDFS, BNode, Graph, Literal, URIRef
+from rdflib import RDF, RDFS, BNode, Graph, Literal, URIRef, paths
 from rdflib.collection import Collection
 from rdflib.namespace import DCAT, DCTERMS
 from rdflib.paths import (
@@ -181,3 +181,14 @@ def test_sparql_list_items_longer_than_recursion_limit() -> None:
         "SELECT ?item { <urn:list> <urn:items>/rdf:rest*/rdf:first ?item }"
     )
     assert {row[0] for row in result} == set(items)  # type: ignore[index]
+
+
+def test_eval_path_replaces_legacy_alias() -> None:
+    graph = Graph()
+    subject, intermediate, target = BNode(), BNode(), BNode()
+    graph.add((subject, RDF.type, intermediate))
+    graph.add((intermediate, RDFS.subClassOf, target))
+
+    assert not hasattr(paths, "evalPath")
+    path = RDF.type / RDFS.subClassOf
+    assert list(paths.eval_path(graph, (subject, path, None))) == [(subject, target)]
