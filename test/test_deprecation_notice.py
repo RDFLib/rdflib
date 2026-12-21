@@ -6,21 +6,6 @@ from rdflib.plugins.serializers.origturtle import OrigTurtleSerializer
 from rdflib.plugins.serializers.turtle import TurtleSerializer
 
 
-def test_dataset_default_context_property():
-    ds = Dataset()
-    with pytest.warns(
-        DeprecationWarning,
-        match="Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-    ):
-        ds.default_context
-
-    with pytest.warns(
-        DeprecationWarning,
-        match="Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-    ):
-        ds.default_context = ds.graph()
-
-
 def test_dataset_identifier_property():
     ds = Dataset()
     with pytest.warns(

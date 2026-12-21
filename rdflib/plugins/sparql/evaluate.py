@@ -234,7 +234,7 @@ def evalGraph(
     if graph is None:
         for graph in ctx.dataset.graphs():
             # in SPARQL the default graph is NOT a named graph
-            if graph == ctx.dataset.default_context:
+            if graph == ctx.dataset.default_graph:
                 continue
 
             c = ctx.pushGraph(graph)

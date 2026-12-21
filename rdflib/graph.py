@@ -2741,23 +2741,22 @@ class Dataset(ConjunctiveGraph):
 
         self.default_union = default_union
 
+    # Dataset.default_context was removed in RDFLib 8. Dataset inherits from
+    # ConjunctiveGraph, so these raise AttributeError to hide the inherited
+    # ConjunctiveGraph.default_context.
     @property
-    def default_context(self):
-        warnings.warn(
-            "Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-            DeprecationWarning,
-            stacklevel=2,
+    def default_context(self) -> NoReturn:
+        raise AttributeError(
+            "Dataset.default_context was removed in RDFLib 8, "
+            "use Dataset.default_graph instead."
         )
-        return self._default_context
 
     @default_context.setter
-    def default_context(self, value):
-        warnings.warn(
-            "Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-            DeprecationWarning,
-            stacklevel=2,
+    def default_context(self, value: _ContextType) -> NoReturn:
+        raise AttributeError(
+            "Dataset.default_context was removed in RDFLib 8, "
+            "use Dataset.default_graph instead."
         )
-        self._default_context = value
 
     @property
     def default_graph(self):
