@@ -14,5 +14,5 @@ def test_trig_default_graph():
     """
     ds.parse(data=data, format="trig", publicID=ds.default_context.identifier)
 
-    assert len(list(ds.contexts())) == 3
+    assert len(list(ds.graphs())) == 3
     assert len(list(ds.default_context)) == 2

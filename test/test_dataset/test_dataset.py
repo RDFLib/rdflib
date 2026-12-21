@@ -496,3 +496,11 @@ def test_not_deprecated():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         Dataset()
+
+
+def test_contexts_removed():
+    """Dataset.contexts was removed in RDFLib 8; Dataset.graphs replaces it."""
+    ds = Dataset()
+    with pytest.raises(AttributeError, match=r"use Dataset\.graphs\(\) instead"):
+        ds.contexts
+    assert not hasattr(ds, "contexts")
