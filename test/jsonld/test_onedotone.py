@@ -80,7 +80,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e111-in",
     "toRdf/e112-in",
     # TODO: Investigate:
-    "toRdf/e119-in",
     "toRdf/e120-in",
     "toRdf/e122-in",
     # RDFLib cannot keep a colon on the end of a prefix uri

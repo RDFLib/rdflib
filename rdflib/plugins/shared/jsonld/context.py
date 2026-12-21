@@ -78,6 +78,9 @@ _PLAIN_ABSOLUTE_PATH = re.compile(
     r"(?:/(?!\.\.?(?:[/?#]|$))[^/?#]+)*/?(?:\?[^#]+)?(?:#.+)?"
 )
 
+# The form of a keyword, "@"1*ALPHA (JSON-LD 1.1 API, IRI Expansion, step 2).
+_KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
+
 _ContextSourceType = Union[
     list[Union[dict[str, Any], str, None]], dict[str, Any], str, None
 ]
@@ -513,7 +516,7 @@ class Context:
     def _accept_term(self, key: str) -> bool:
         if self.version < 1.1:
             return True
-        if key and len(key) > 1 and key[0] == "@" and key[1].isalnum():
+        if _KEYWORD_FORM.fullmatch(key):
             return key in NODE_KEYS
         else:
             return True

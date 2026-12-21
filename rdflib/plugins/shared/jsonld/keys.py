@@ -22,3 +22,32 @@ TYPE = "@type"
 VALUE = "@value"
 VERSION = "@version"
 VOCAB = "@vocab"
+
+# The keywords of JSON-LD 1.1, section 1.7.
+KEYWORDS = frozenset(
+    {
+        BASE,
+        CONTAINER,
+        CONTEXT,
+        "@direction",
+        GRAPH,
+        ID,
+        IMPORT,
+        INCLUDED,
+        INDEX,
+        JSON,
+        LANG,
+        LIST,
+        NEST,
+        NONE,
+        PREFIX,
+        PROPAGATE,
+        PROTECTED,
+        REV,
+        SET,
+        TYPE,
+        VALUE,
+        VERSION,
+        VOCAB,
+    }
+)
