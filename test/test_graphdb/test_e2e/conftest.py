@@ -5,6 +5,7 @@ import pytest
 
 from rdflib.contrib.rdf4j import has_httpx
 from rdflib.contrib.rdf4j.exceptions import RepositoryNotFoundError
+from test.utils.docker import DOCKER_REQUEST_TIMEOUT, start_docker_container
 
 has_testcontainers = find_spec("testcontainers") is not None
 
@@ -25,17 +26,18 @@ if has_httpx and has_testcontainers:
     @pytest.fixture(scope="package")
     def graphdb_container():
         with DockerImage(
-            str(pathlib.Path(__file__).parent / "docker"), clean_up=False
+            str(pathlib.Path(__file__).parent / "docker"),
+            clean_up=False,
+            timeout=DOCKER_REQUEST_TIMEOUT,
         ) as image:
             container = DockerContainer(str(image))
             container.with_exposed_ports(GRAPHDB_PORT)
             # Mount test data directory to GraphDB import server import files location
             test_data_dir = str(pathlib.Path(__file__).parent.parent / "data")
             container.with_volume_mapping(test_data_dir, "/root/graphdb-import")
-            container.start()
-            wait_for_logs(container, "Started GraphDB")
-            yield container
-            container.stop()
+            with start_docker_container(container):
+                wait_for_logs(container, "Started GraphDB")
+                yield container
 
     @pytest.fixture(scope="function")
     def client(graphdb_container: DockerContainer):

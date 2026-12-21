@@ -614,9 +614,11 @@ class SinkParser:
                 return -1  # No, this has neither keywords declaration nor "@"
 
         i_plus_len_tok = i + len(tok)
-        if (
-            argstr[i:i_plus_len_tok] == tok
-            and (argstr[i_plus_len_tok] in _notKeywordsChars)
+        if i_plus_len_tok < len(argstr) and (
+            (
+                argstr[i:i_plus_len_tok] == tok
+                and argstr[i_plus_len_tok] in _notKeywordsChars
+            )
             or (colon and argstr[i_plus_len_tok] == ":")
         ):
             return i_plus_len_tok
@@ -632,8 +634,10 @@ class SinkParser:
         assert tok[0] not in _notNameChars  # not for punctuation
 
         len_tok = len(tok)
-        if argstr[i : i + len_tok].lower() == tok.lower() and (
-            argstr[i + len_tok] in _notQNameChars
+        if (
+            i + len_tok < len(argstr)
+            and argstr[i : i + len_tok].lower() == tok.lower()
+            and argstr[i + len_tok] in _notQNameChars
         ):
             i += len_tok
             return i
@@ -947,7 +951,8 @@ class SinkParser:
         if j < 0:
             return j  # nope
 
-        while argstr[j] in {"!", "^"}:  # no spaces, must follow exactly (?)
+        # no spaces, must follow exactly (?)
+        while j < len(argstr) and argstr[j] in {"!", "^"}:
             ch = argstr[j]
             subj = res.pop()
             obj = self.blankNode(uri=self.here(j))
@@ -1116,8 +1121,7 @@ class SinkParser:
         if ch == "(":
             thing_type: Callable[[list[Any], Formula | None], set[Any] | IdentifiedNode]
             thing_type = self._store.newList
-            ch2 = argstr[i + 1]
-            if ch2 == "$":
+            if argstr.startswith("$", i + 1):
                 thing_type = self._store.newSet
                 i += 1
             j = i + 1
@@ -1628,7 +1632,7 @@ class SinkParser:
                 dt = None
                 j, s = self.strconst(argstr, i, delim)
                 lang = None
-                if argstr[j] == "@":  # Language?
+                if j < len(argstr) and argstr[j] == "@":  # Language?
                     m = langcode.match(argstr, j + 1)
                     if m is None:
                         raise BadSyntax(
@@ -1702,10 +1706,12 @@ class SinkParser:
 
             m = interesting.search(argstr, j)  # was argstr[j:].
             # Note for pos param to work, MUST be compiled  ... re bug?
-            assert m, "Quote expected in string at ^ in %s^%s" % (
-                argstr[j - 20 : j],
-                argstr[j : j + 20],
-            )  # at least need a quote
+            if not m:
+                # Ran off the end of the input without finding a closing quote:
+                # the string literal is unterminated. Raise BadSyntax rather
+                # than asserting, since an assert is the wrong error type for
+                # malformed input and is skipped entirely under `python -O`.
+                self.BadSyntax(argstr, j, "unterminated string literal")
 
             i = m.start()
             try:
@@ -1750,8 +1756,7 @@ class SinkParser:
 
             elif ch == "\\":
                 j = i + 1
-                ch = argstr[j]  # Will be empty if string ends
-                if not ch:
+                if j >= len(argstr):
                     raise BadSyntax(
                         self._thisDoc,
                         startline,
@@ -1759,6 +1764,7 @@ class SinkParser:
                         i,
                         "unterminated string literal (2)",
                     )
+                ch = argstr[j]
                 k = "abfrtvn\\\"'".find(ch)
                 if k >= 0:
                     uch = "\a\b\f\r\t\v\n\\\"'"[k]
@@ -1915,7 +1921,8 @@ class RDFSink:
         return f
 
     def newGraph(self, identifier: Identifier) -> Graph:
-        return Graph(self.graph.store, identifier)
+        # The store already has the parent bindings. Keep QName caches local to each graph.
+        return Graph(self.graph.store, identifier, bind_namespaces="none")
 
     def newSymbol(self, *args: str) -> URIRef:
         return URIRef(args[0])

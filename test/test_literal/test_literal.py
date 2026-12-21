@@ -49,6 +49,7 @@ from rdflib.term import (
     _XSD_TIME,
     Literal,
     URIRef,
+    Variable,
     _reset_bindings,
     bind,
 )
@@ -89,6 +90,27 @@ xmlns:foo="http://example.org/foo#">
     a = rdflib.Literal("a\\b")
     b = list(g.objects())[0]
     assert a == b
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        'x\n"',
+        'x\n""',
+        'x\n\\"',
+        'x\n\\\\"',
+        'x\n\\"""',
+        "x\n\\",
+    ],
+)
+def test_n3_long_literal_ending_in_quote(value: str) -> None:
+    """
+    A multi-line literal is written in triple quotes, so a quote at the end
+    has to be escaped, also when a backslash comes right before it.
+    """
+    literal = rdflib.Literal(value)
+    result = rdflib.Graph().query(f"SELECT ?x WHERE {{ BIND({literal.n3()} AS ?x) }}")
+    assert [b[Variable("x")] for b in result.bindings] == [literal]
 
 
 def test_literal_from_bool() -> None:
@@ -147,7 +169,8 @@ def test_cant_pass_invalid_lang(
         ("2147483648", XSD.integer, False),
         ("valid ASCII", XSD.string, False),
         pytest.param("هذا رجل ثلج⛄", XSD.string, False, id="snowman-ar"),
-        ("More ASCII", None, None),
+        # A literal without a datatype is an xsd:string literal.
+        ("More ASCII", None, False),
         ("Not a valid time", XSD.time, True),
         ("Not a valid date", XSD.date, True),
         ("7264666c6962", XSD.hexBinary, False),
@@ -492,8 +515,9 @@ def test_ill_typed_literals(
             Literal("5"),
             Literal("10", datatype=_XSD_INTEGER),
             "aminusb",
+            # A literal without a datatype is an xsd:string literal.
             TypeError(
-                "Minuend Literal must have Numeric, Date, Datetime or Time datatype."
+                "Cannot subtract a Literal of datatype http://www.w3.org/2001/XMLSchema#integer from a Literal of datatype http://www.w3.org/2001/XMLSchema#string"
             ),
         ),
         (
@@ -501,7 +525,7 @@ def test_ill_typed_literals(
             Literal("10", datatype=_XSD_INTEGER),
             "bminusa",
             TypeError(
-                "Subtrahend Literal must have Numeric, Date, Datetime or Time datatype."
+                "Cannot subtract a Literal of datatype http://www.w3.org/2001/XMLSchema#string from a Literal of datatype http://www.w3.org/2001/XMLSchema#integer"
             ),
         ),
         *affix_tuples(
@@ -794,7 +818,7 @@ def test_no_dangling_point() -> None:
     """confirms the fix for https://github.com/RDFLib/rdflib/issues/237"""
     vv = Literal("0.88", datatype=_XSD_DOUBLE)
     out = vv._literal_n3(use_plain=True)
-    assert out in ["8.8e-01", "0.88"], out
+    assert out == '"0.88"^^<http://www.w3.org/2001/XMLSchema#double>'
 
 
 def test_true_boolean() -> None:
@@ -879,7 +903,7 @@ def test_specific_binding(clear_bindings: None) -> None:
     normal_l = Literal(s)
     assert str(normal_l) == s
     assert normal_l.toPython() == s
-    assert normal_l.datatype is None
+    assert normal_l.datatype == XSD.string
 
     specific_l = Literal("--%s--" % s, datatype=datatype)
     assert str(specific_l) == lexify(s)
@@ -1004,7 +1028,7 @@ class _UnknownType:
     [
         (
             lambda: Literal("foo"),
-            LiteralChecker("foo", None, None, None, "foo"),
+            LiteralChecker("foo", None, XSD.string, False, "foo"),
         ),
         (
             lambda: Literal("foo", None, ""),

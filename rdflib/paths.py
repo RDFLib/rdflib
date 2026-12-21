@@ -175,7 +175,6 @@ No vars specified:
 
 from __future__ import annotations
 
-import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator, Iterator
 from functools import total_ordering
@@ -369,13 +368,19 @@ class MulPath(Path):
         obj: Optional[_ObjectType] = None,
         first: bool = True,
     ) -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
+        # Record the zero-length pair here. The walk below can reach the
+        # same node by going around a cycle, and that pair has to be dropped.
+        done = set()  # the spec does, by defn, not allow duplicates
         if self.zero and first:
             if subj and obj:
                 if subj == obj:
+                    done.add((subj, obj))
                     yield subj, obj
             elif subj:
+                done.add((subj, subj))
                 yield subj, subj
             elif obj:
+                done.add((obj, obj))
                 yield obj, obj
 
         def _fwd(
@@ -383,39 +388,68 @@ class MulPath(Path):
             obj: Optional[_ObjectType] = None,
             seen: Optional[set[_SubjectType]] = None,
         ) -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
-            # type error: Item "None" of "Optional[set[Node]]" has no attribute "add"
+            # _fwd and _bwd walk the graph depth-first with an explicit stack
+            # of iterators rather than by recursion, so long chains (e.g. a
+            # long rdf:rest* list) don't hit Python's recursion limit.
+            if seen is None:
+                seen = set()
             # type error: Argument 1 to "add" of "set" has incompatible type "Optional[Node]"; expected "Node"
-            seen.add(subj)  # type: ignore[union-attr, arg-type]
-
-            for s, o in eval_path(graph, (subj, self.path, None)):
+            seen.add(subj)  # type: ignore[arg-type]
+            # Each entry pairs an iterator with the subject of the first hop
+            # it descends from, which is what pairs found below it report.
+            stack: list[tuple[Iterator[tuple[_SubjectType, _ObjectType]], Any]] = [
+                (iter(eval_path(graph, (subj, self.path, None))), None)
+            ]
+            while stack:
+                it, first_s = stack[-1]
+                try:
+                    s, o = next(it)
+                except StopIteration:
+                    stack.pop()
+                    continue
+                if len(stack) == 1:
+                    first_s = s
                 if not obj or o == obj:
-                    yield s, o
-                if self.more:
-                    # type error: Unsupported right operand type for in ("Optional[set[Node]]")
-                    if o in seen:  # type: ignore[operator]
-                        continue
-                    for s2, o2 in _fwd(o, obj, seen):
-                        yield s, o2
+                    yield first_s, o
+                if self.more and o not in seen:
+                    seen.add(o)
+                    stack.append(
+                        (iter(eval_path(graph, (o, self.path, None))), first_s)
+                    )
 
         def _bwd(
             subj: Optional[_SubjectType] = None,
             obj: Optional[_ObjectType] = None,
             seen: Optional[set[_ObjectType]] = None,
         ) -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
-            # type error: Item "None" of "Optional[set[Node]]" has no attribute "add"
+            if seen is None:
+                seen = set()
             # type error: Argument 1 to "add" of "set" has incompatible type "Optional[Node]"; expected "Node"
-            seen.add(obj)  # type: ignore[union-attr, arg-type]
-
-            for s, o in eval_path(graph, (None, self.path, obj)):
-                if not subj or subj == s:
-                    yield s, o
-                if self.more:
-                    # type error: Unsupported right operand type for in ("Optional[set[Node]]")
-                    if s in seen:  # type: ignore[operator]
-                        continue
-
-                    for s2, o2 in _bwd(None, s, seen):
-                        yield s2, o
+            seen.add(obj)  # type: ignore[arg-type]
+            # Each entry pairs an iterator with the object of the first hop
+            # it descends from, which is what pairs found below it report.
+            stack: list[tuple[Iterator[tuple[_SubjectType, _ObjectType]], Any]] = [
+                (iter(eval_path(graph, (None, self.path, obj))), None)
+            ]
+            while stack:
+                it, first_o = stack[-1]
+                try:
+                    s, o = next(it)
+                except StopIteration:
+                    stack.pop()
+                    continue
+                if len(stack) == 1:
+                    first_o = o
+                    # only first hops are filtered on subj
+                    if not subj or subj == s:
+                        yield s, first_o
+                else:
+                    yield s, first_o
+                if self.more and s not in seen:
+                    seen.add(s)
+                    stack.append(
+                        (iter(eval_path(graph, (None, self.path, s))), first_o)
+                    )
 
         def _all_fwd_paths() -> Generator[tuple[_SubjectType, _ObjectType], None, None]:
             if self.zero:
@@ -445,7 +479,6 @@ class MulPath(Path):
                             assert s1 == s
                             yield s1, o1
 
-        done = set()  # the spec does, by defn, not allow duplicates
         if subj:
             for x in _fwd(subj, obj, set()):
                 if x not in done:
@@ -523,24 +556,6 @@ def path_sequence(self: URIRef | Path, other: URIRef | Path):
     if not isinstance(other, (URIRef, Path)):
         raise Exception("Only URIRefs or Paths can be in paths!")
     return SequencePath(self, other)
-
-
-def evalPath(  # noqa: N802
-    graph: Graph,
-    t: tuple[
-        Optional[_SubjectType],
-        Union[None, Path, _PredicateType],
-        Optional[_ObjectType],
-    ],
-) -> Iterator[tuple[_SubjectType, _ObjectType]]:
-    warnings.warn(
-        DeprecationWarning(
-            "rdflib.path.evalPath() is deprecated, use the (snake-cased) eval_path(). "
-            "The mixed-case evalPath() function name is incompatible with PEP8 "
-            "recommendations and will be replaced by eval_path() in rdflib 7.0.0."
-        )
-    )
-    return eval_path(graph, t)
 
 
 def eval_path(
