@@ -134,6 +134,7 @@ select = [
     "UP026", # mock is deprecated, use unittest.mock
     "UP029", # Unnecessary builtin import
     "UP034", # Avoid extraneous parentheses
+    "UP035", # Import from {target} instead:
     "UP036", # Version block is outdated for minimum Python version
     "UP037", # Remove quotes from type annotation
     "UP039", # Unnecessary parentheses after class definition
@@ -159,6 +160,9 @@ ignore = [
 "rdflib/namespace/_*" = [
     "N815", # Variable in class scope should not be mixedCase
     "N999", # Invalid module name
+]
+"rdflib/plugins/shared/jsonld/errors.py" = [
+    "N801", # Class name should be UpperCamelCase: the JSON-LD error codes
 ]
 "rdflib/plugins/parsers/{trix,rdfxml,notation3}.py" = [
     "N802", # Function name should be lowercase
