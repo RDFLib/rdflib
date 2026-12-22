@@ -300,7 +300,11 @@ class _ContextAwareGraph(Graph):
     """Context-aware graph view used while parsing JSON-LD into a Graph sink."""
 
     def __init__(self, sink: Graph):
-        super().__init__(store=sink.store, identifier=sink.identifier)
+        super().__init__(
+            store=sink.store,
+            identifier=sink.identifier,
+            namespace_manager=sink.namespace_manager,
+        )
         assert self.store.context_aware, (
             "JSON-LD named graphs require a context-aware store."
         )
@@ -309,6 +313,7 @@ class _ContextAwareGraph(Graph):
         self._default_context = Graph(
             store=self.store,
             identifier=sink.identifier,
+            namespace_manager=self.namespace_manager,
         )
 
     @property
