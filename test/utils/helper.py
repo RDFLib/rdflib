@@ -42,7 +42,7 @@ def query_with_retry(graph: rdflib.Graph, query: str, **kwargs) -> rdflib.query.
             result = graph.query(query, **kwargs)
             result.bindings  # access bindings to ensure no lazy loading
             return result
-        except urllib.error.URLError as e:
+        except (urllib.error.URLError, ConnectionResetError) as e:
             if i == MAX_RETRY - 1:
                 raise e
 

@@ -205,7 +205,7 @@ class SPARQLEntry(ManifestEntry):
                 data_path,
                 data_text,
             )
-            dataset.default_context.parse(
+            dataset.default_graph.parse(
                 # type error: Argument 1 to "guess_format" has incompatible type "Path"; expected "str"
                 data=data_text,
                 format=guess_format(data_path),  # type: ignore[arg-type]
