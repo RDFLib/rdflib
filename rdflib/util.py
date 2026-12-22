@@ -25,9 +25,7 @@ from __future__ import annotations
 from calendar import timegm
 from collections.abc import Callable, Hashable, Iterable, Iterator
 from os.path import splitext
-
-# from time import daylight
-from time import altzone, gmtime, localtime, time, timezone
+from time import gmtime, localtime, time
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -41,7 +39,6 @@ from urllib.parse import quote, urlsplit, urlunsplit
 import rdflib.graph  # avoid circular dependency
 import rdflib.namespace
 import rdflib.term
-from rdflib.compat import sign
 
 if TYPE_CHECKING:
     from rdflib.graph import Graph
@@ -294,6 +291,10 @@ def from_n3(
 def date_time(t=None, local_time_zone=False):
     """http://www.w3.org/TR/NOTE-datetime ex: 1997-07-16T19:20:30Z
 
+    By default, return UTC with a `Z` suffix. With `local_time_zone=True`,
+    use local time and the UTC offset at `t` in `±hh:mm` format.
+    If a historical offset includes seconds, use UTC to preserve the instant.
+
     ```python
     >>> date_time(1126482850)
     '2005-09-11T23:54:10Z'
@@ -315,11 +316,12 @@ def date_time(t=None, local_time_zone=False):
 
     if local_time_zone:
         time_tuple = localtime(t)
-        if time_tuple[8]:
-            tz_mins = altzone // 60
-        else:
-            tz_mins = timezone // 60
-        tzd = "-%02d:%02d" % (tz_mins // 60, tz_mins % 60)
+        offset = time_tuple.tm_gmtoff
+        if offset % 60:
+            return date_time(t)
+        sign = "-" if offset < 0 else "+"
+        hours, minutes = divmod(abs(offset) // 60, 60)
+        tzd = f"{sign}{hours:02d}:{minutes:02d}"
     else:
         time_tuple = gmtime(t)
         tzd = "Z"
@@ -363,8 +365,10 @@ def parse_date_time(val: str) -> int:
     else:
         signed_hrs = int(tz_str[:3])
         mins = int(tz_str[4:6])
-        secs = (sign(signed_hrs) * mins + signed_hrs * 60) * 60
-        tz_offset = -secs
+        # The sign still applies to the minutes when the hours are zero.
+        if tz_str.startswith("-"):
+            mins = -mins
+        tz_offset = -(signed_hrs * 60 + mins) * 60
 
     year, month, day = ymd.split("-")
     hour, minute, second = hms.split(":")
