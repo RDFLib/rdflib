@@ -302,6 +302,7 @@ class Memory(Store):
         self.__all_contexts: set[Graph] = set()
         # default context information for triples
         self.__defaultContexts: dict[str | None, bool] | None = None
+        self.__last_contexts: tuple[_TripleType, Collection[str | None]] | None = None
 
     def add(
         self,
@@ -587,6 +588,7 @@ class Memory(Store):
         quoted: bool,
     ) -> None:
         """add the given context to the set of contexts for the triple"""
+        self.__last_contexts = None
         ctx = self.__ctx_to_str(context)
         quoted = bool(quoted)
         if triple_exists:
@@ -656,6 +658,7 @@ class Memory(Store):
 
     def __remove_triple_context(self, triple: _TripleType, ctx):
         """remove the context from the triple"""
+        self.__last_contexts = None
         # type error: Item "None" of "Optional[dict[Optional[str], bool]]" has no attribute "copy"
         ctxs = self.__tripleContexts.get(triple, self.__defaultContexts).copy()  # type: ignore[union-attr]
         del ctxs[ctx]
@@ -695,10 +698,18 @@ class Memory(Store):
     def __contexts(self, triple: _TripleType) -> Generator[_ContextType, None, None]:
         """return a generator for all the non-quoted contexts
         (dereferenced) the encoded triple appears in"""
+        # Dataset difference probes a shared triple once per graph it occurs in.
+        cached = self.__last_contexts
+        if cached is not None and cached[0] == triple:
+            contexts = cached[1]
+        else:
+            contexts = self.__get_context_for_triple(triple, skipQuoted=True)
+            # A single graph already has two entries (its ID and the union).
+            self.__last_contexts = (triple, contexts) if len(contexts) > 2 else None
         # type error: Argument 2 to "get" of "Mapping" has incompatible type "str"; expected "Optional[Graph]"
         return (
             self.__context_obj_map.get(ctx_str, ctx_str)  # type: ignore[arg-type]
-            for ctx_str in self.__get_context_for_triple(triple, skipQuoted=True)
+            for ctx_str in contexts
             if ctx_str is not None
         )
 
