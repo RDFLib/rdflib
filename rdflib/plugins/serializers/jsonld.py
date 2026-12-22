@@ -475,11 +475,21 @@ class Converter:
             if LIST in term.container and collection is not None:
                 node = []
                 for v in collection:
-                    member = self.type_coerce(v, term.type)
-                    if (
+                    member = None
+                    if term.type:
+                        member = self.type_coerce(v, term.type)
+                    elif (
                         isinstance(v, Literal)
                         and term.language
                         and v.language == term.language
+                    ):
+                        member = str(v)
+                    elif (
+                        context.language
+                        and isinstance(v, Literal)
+                        and term.language is None
+                        and v.language is None
+                        and not _written_datatype(v)
                     ):
                         member = str(v)
                     if member is None:
@@ -722,7 +732,11 @@ class Converter:
                 return o
         elif coerce_type == VOCAB and isinstance(o, URIRef):
             return self.context.to_symbol(o)
-        elif isinstance(o, Literal) and _written_datatype(o) == coerce_type:
+        elif (
+            coerce_type
+            and isinstance(o, Literal)
+            and _written_datatype(o) == coerce_type
+        ):
             return o
         else:
             return None

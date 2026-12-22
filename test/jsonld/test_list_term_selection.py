@@ -299,3 +299,43 @@ def test_empty_list_skips_type_alias_with_use_rdf_type() -> None:
     assert "kind" not in doc
     assert doc[RDF_TYPE] == {"@list": []}
     assert isomorphic(graph, Graph().parse(data=data, format="json-ld"))
+
+
+@pytest.mark.parametrize(
+    ("turtle", "context", "expected"),
+    [
+        pytest.param(
+            'ex:s ex:p ("a"@en "b") .',
+            {
+                "p": EX + "p",
+                "items": {"@id": EX + "p", "@container": "@list", "@type": None},
+            },
+            {"items": [{"@language": "en", "@value": "a"}, "b"]},
+            id="null-type-preserves-language-tag",
+        ),
+        pytest.param(
+            'ex:s ex:p ("a" "b") .',
+            {
+                "@language": "en",
+                "items": {"@id": EX + "p", "@container": "@list", "@type": None},
+            },
+            {"items": [{"@value": "a"}, {"@value": "b"}]},
+            id="null-type-preserves-plain-literals-under-default-language",
+        ),
+        pytest.param(
+            'ex:s ex:p ("a" "b") .',
+            {
+                "@language": "en",
+                "items": {"@id": EX + "p", "@container": "@list", "@language": None},
+            },
+            {"items": ["a", "b"]},
+            id="null-language-compacts-plain-literals-under-default-language",
+        ),
+    ],
+)
+def test_null_type_or_language_list_term_round_trips(
+    turtle: str, context: dict[str, Any], expected: dict[str, Any]
+) -> None:
+    doc = _serialize(turtle, context)
+
+    assert doc == {"@id": EX + "s", **expected}
