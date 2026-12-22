@@ -632,7 +632,7 @@ def _addVars(x, children: list[set[Variable]]) -> set[Variable]:
             x["_vars"] = {var for row in (x.res or ()) for var in row}
         elif x.name == "ToMultiSet":
             x["_vars"] = set(reduce(operator.or_, children, set())) | set(
-                x.get("_inScope") or ()
+                x._inScope or ()
             )
         else:
             x["_vars"] = set(reduce(operator.or_, children, set()))
