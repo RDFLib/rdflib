@@ -217,6 +217,24 @@ def test_graph_store_bind(
     check_ns(graph, expected_bindings)
 
 
+def test_default_graph_respects_conjunctive_graph_override() -> None:
+    class CustomGraph(ConjunctiveGraph):
+        @property
+        def default_context(self) -> Graph:
+            return self.chosen
+
+        @default_context.setter
+        def default_context(self, value: Graph) -> None:
+            self.chosen = value
+
+    graph = CustomGraph()
+    graph.default_context = Graph()
+    assert graph.default_graph is graph.chosen
+    replacement = Graph()
+    graph.default_graph = replacement
+    assert graph.chosen is replacement
+
+
 def make_non_union_conjunctive_graph(store: Store) -> ConjunctiveGraph:
     graph = ConjunctiveGraph(store=store, identifier=URIRef("urn:container"))
     graph.default_context = Graph(store=store, identifier=URIRef("urn:chosen-default"))
@@ -230,7 +248,7 @@ def make_non_union_conjunctive_graph(store: Store) -> ConjunctiveGraph:
         (Graph, lambda graph: graph.identifier),
         (ConjunctiveGraph, "__UNION__"),
         (make_non_union_conjunctive_graph, URIRef("urn:chosen-default")),
-        (Dataset, lambda graph: graph.default_context.identifier),
+        (Dataset, lambda graph: graph.default_graph.identifier),
         (lambda store: Dataset(store=store, default_union=True), "__UNION__"),
     ],
 )
@@ -289,7 +307,7 @@ def test_query_query_graph(
         (Graph, lambda graph: graph.identifier),
         (ConjunctiveGraph, "__UNION__"),
         (make_non_union_conjunctive_graph, URIRef("urn:chosen-default")),
-        (Dataset, lambda graph: graph.default_context.identifier),
+        (Dataset, lambda graph: graph.default_graph.identifier),
         (lambda store: Dataset(store=store, default_union=True), "__UNION__"),
     ],
 )
