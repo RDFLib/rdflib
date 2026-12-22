@@ -11,6 +11,17 @@ RDFLib 8 requires Python 3.11 or later. Python 3.10 reached end of life on
 The optional `lxml` dependency now requires version 4.9.1 or later for
 Python 3.11 compatibility.
 
+## Dataset.contexts
+
+`Dataset.contexts()` was deprecated in RDFLib 7 and is now removed. Use
+[`Dataset.graphs()`][rdflib.graph.Dataset.graphs], which takes the same
+optional triple argument and yields the same graphs, including the default
+graph.
+
+Accessing `contexts` on a `Dataset` now raises `AttributeError`, rather than
+falling back to the inherited `ConjunctiveGraph.contexts()`.
+`ConjunctiveGraph.contexts()` is unchanged.
+
 ## Dataset length
 
 `len(dataset)` now counts quads: identical triples in different graphs count
@@ -30,6 +41,14 @@ Results are not cached, so repeated checks repeat the work. Avoid assuming
 these operations are constant-time, especially in loops over large or remote
 datasets. A dataset containing only empty named graphs has length zero and is
 false, even though those graph names remain present.
+
+## `Dataset.default_context`
+
+`Dataset.default_context`, deprecated since RDFLib 7.3, is removed. Use
+`Dataset.default_graph` instead. Reading or setting `default_context` on a
+`Dataset` raises `AttributeError`.
+
+`ConjunctiveGraph.default_context` is unchanged.
 
 ## SPARQL multiplication and division
 
@@ -74,6 +93,15 @@ N-Triples, N-Quads, RDF/XML, TriX, HexT, Patch and SPARQL results change.
   RDFLib 8 reads such data back as `INF` and `NaN`, but can't find or remove
   it by value. To migrate such a store, export its data with RDFLib 8 and load
   it into a new store.
+
+## Numeric and boolean literal serialization
+
+Turtle, N3, TriG and SPARQL TSV preserve the lexical forms of `xsd:integer`,
+`xsd:decimal`, `xsd:double` and `xsd:boolean` literals when choosing shorthand.
+For example, a boolean with the lexical form `1` is written as
+`"1"^^xsd:boolean`. A double with the lexical form `1.5` is written with its
+datatype, while `1.5E0` can be written bare.
+Applications that compare exact serializer output may see these spelling changes.
 
 ## Literals always have a datatype
 
@@ -139,6 +167,23 @@ In SPARQL, `STRLANG` accepts an `xsd:string` literal. The W3C tests
 `strlang03-rdf11`, `distinct-2` and `distinct-9`, which were updated for
 RDF 1.1, pass.
 
+## `evalPath`
+
+`rdflib.paths.evalPath` is removed. Use `rdflib.paths.eval_path`, which takes the
+same arguments.
+
+## JSON-LD error codes
+
+The JSON-LD error codes in `rdflib.plugins.shared.jsonld.errors`, such as
+`INVALID_CONTEXT_ENTRY`, are now subclasses of `JSONLDException` instead of
+shared instances of it, so each error raises a new exception. A caught
+exception is therefore never the same object as the code: replace
+`e is errors.INVALID_CONTEXT_ENTRY` or `e == errors.INVALID_CONTEXT_ENTRY` with
+`isinstance(e, errors.INVALID_CONTEXT_ENTRY)`, or catch the code with
+`except errors.INVALID_CONTEXT_ENTRY`. The message is the error code, as
+before, and the `code` attribute also holds it, so
+`str(errors.INVALID_CONTEXT_ENTRY)` becomes `errors.INVALID_CONTEXT_ENTRY.code`.
+
 ## Turtle serialization
 
 `format="turtle"`, and its aliases `ttl` and `text/turtle`, now select the
@@ -183,3 +228,28 @@ no longer used, and nothing reports it, so rename such overrides:
 
 `getQName` keeps its name. It was already deprecated in RDFLib 7 and still
 warns; use `get_pname` instead.
+
+## SPARQL solutions that bind no variable
+
+Iterating a SELECT [`Result`][rdflib.query.Result] now yields a row for a
+solution that binds no variable, as `len()`, `bool()`, `bindings` and the
+JSON and XML serializers already counted it. Such a row holds `None` for
+every variable. RDFLib 7 iterated no row for it. Queries that give such a
+solution include:
+
+- the empty group pattern, so `SELECT ?x WHERE {}` gives `(None,)`;
+- an aggregate without `GROUP BY` over no matches, such as
+  `SELECT (MAX(?o) AS ?m) WHERE { ?s <urn:p> ?o }` on a graph without
+  `<urn:p>`;
+- a pattern that is only an `OPTIONAL`, such as
+  `SELECT ?o WHERE { OPTIONAL { <urn:s> <urn:p> ?o } }`, when it does not
+  match;
+- a projected expression that raises an error, when no other variable is
+  bound.
+
+A query with no solutions still yields no rows. Examples include
+`SELECT * WHERE { FILTER(false) }` and a query with an explicit
+`GROUP BY ?s` over no matches.
+
+To retain the previous iteration behaviour, skip rows where every value
+is `None`.

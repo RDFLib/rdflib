@@ -52,9 +52,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/c018-in",
     # TODO: Bug with resolving relative context url from top-level context which is not doc_root
     "toRdf/c031-in",
-    # TODO: Nested Contexts don't quite work properly yet
-    "toRdf/c037-in",
-    "toRdf/c038-in",
     # TODO: @direction doesn't quite work properly in this implementation
     "toRdf/di09-in",
     "toRdf/di10-in",
@@ -91,12 +88,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e118-in",
     # Recursive Inclusion triggered!
     "toRdf/e128-in",
-    # JSON-native double representation
-    "toRdf/js04-in",
-    "toRdf/js10-in",
-    # JSON character escaping
-    "toRdf/js12-in",
-    "toRdf/js13-in",
     # Broken list comprehension
     "toRdf/li05-in",
     "toRdf/li06-in",

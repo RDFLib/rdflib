@@ -24,7 +24,7 @@ from _pytest.mark.structures import Mark, MarkDecorator, ParameterSet
 from pyparsing import ParseException
 
 from rdflib.graph import Graph
-from rdflib.namespace import Namespace
+from rdflib.namespace import XSD, Namespace
 from rdflib.query import Result, ResultRow
 from rdflib.term import BNode, Identifier, Literal, Node, Variable
 from test.utils.destination import DestinationType, DestParmType
@@ -111,6 +111,19 @@ def test_xsv_serialize(
         assert expected_result == result_lines[1]
     else:
         assert expected_result.match(result_lines[1])
+
+
+def test_xml_serialize_false_literal_value() -> None:
+    price = Variable("price")
+    result = Result("SELECT")
+    result.vars = [price]
+    result.bindings = [{price: Literal("0.0", datatype=XSD.decimal)}]
+
+    serialized = result.serialize(format="xml")
+
+    assert serialized is not None
+    assert b">0.0</literal>" in serialized
+    assert result == Result.parse(BytesIO(serialized), format="xml")
 
 
 @pytest.fixture(scope="module")
@@ -411,3 +424,33 @@ def test_serialize_to_fileuri_with_authortiy(
         assert False  # this should never happen as serialize should always fail
     # type error, mypy thinks this line is unreachable, but it works fine
     assert catcher.value is not None  # type: ignore[unreachable, unused-ignore]
+
+
+@pytest.mark.parametrize(
+    ["query", "expected_rows"],
+    [
+        # The empty group pattern has one solution that binds no variable:
+        # https://www.w3.org/TR/sparql11-query/#emptyGroupPattern
+        ("SELECT * WHERE {}", [()]),
+        ("SELECT ?x WHERE {}", [(None,)]),
+        ("SELECT * WHERE { FILTER(true) }", [()]),
+        ("SELECT * WHERE { FILTER(false) }", []),
+        ("SELECT (MAX(?o) AS ?m) WHERE { ?s <urn:p> ?o }", [(None,)]),
+        ("SELECT ?s (COUNT(?o) AS ?n) WHERE { ?s <urn:p> ?o } GROUP BY ?s", []),
+        ("SELECT * WHERE { OPTIONAL { ?s ?p ?o } }", [(None, None, None)]),
+        ("SELECT ?x WHERE { BIND(1 AS ?x) FILTER(?x = 2) }", []),
+    ],
+)
+def test_select_empty_solution_rows(
+    query: str, expected_rows: list[tuple[Identifier | None, ...]]
+) -> None:
+    """
+    Iterating a SELECT result yields a row for a solution that binds no
+    variable, consistently with ``len()`` and ``bindings``.
+    """
+    result = Graph().query(query)
+    # A comprehension, unlike list(), iterates without calling len() first.
+    assert [row for row in result] == expected_rows
+    assert len(result) == len(expected_rows)
+    assert len(result.bindings) == len(expected_rows)
+    assert list(result) == expected_rows
