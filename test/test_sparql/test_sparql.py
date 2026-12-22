@@ -492,14 +492,7 @@ def test_custom_eval() -> None:
     "result_consumer, exception_type, ",
     [
         pytest.param(lambda result: len(result), TypeError, id="len+TypeError"),
-        pytest.param(
-            lambda result: list(result),
-            TypeError,
-            id="list+TypeError",
-            marks=pytest.mark.xfail(
-                reason="TypeError does not propagate through list constructor"
-            ),
-        ),
+        pytest.param(lambda result: list(result), TypeError, id="list+TypeError"),
         pytest.param(lambda result: len(result), RuntimeError, id="len+RuntimeError"),
         pytest.param(lambda result: list(result), RuntimeError, id="list+RuntimeError"),
     ],
@@ -559,14 +552,7 @@ def test_custom_eval_exception(
     "result_consumer, exception_type, ",
     [
         pytest.param(lambda result: len(result), TypeError, id="len+TypeError"),
-        pytest.param(
-            lambda result: list(result),
-            TypeError,
-            id="list+TypeError",
-            marks=pytest.mark.xfail(
-                reason="TypeError does not propagate through list constructor"
-            ),
-        ),
+        pytest.param(lambda result: list(result), TypeError, id="list+TypeError"),
         pytest.param(lambda result: len(result), RuntimeError, id="len+RuntimeError"),
         pytest.param(lambda result: list(result), RuntimeError, id="list+RuntimeError"),
     ],
@@ -1557,3 +1543,84 @@ def test_exists_graph_pattern_evaluation(
     assert result.vars is not None
     assert set(result.vars) == set(expected[0])
     assert_bindings_collections_equal(result.bindings, expected)
+
+
+def test_issue_1524_partial_result_type_error_propagates() -> None:
+    """TypeError after yielding partial bindings still propagates on list() and subsequent calls."""
+
+    def gen() -> Any:
+        yield {Variable("x"): Literal(1)}
+        raise TypeError("boom")
+
+    result = Result("SELECT")
+    result.vars = [Variable("x")]
+    result.bindings = gen()
+
+    with pytest.raises(TypeError, match="boom"):
+        list(result)
+
+    with pytest.raises(TypeError, match="boom"):
+        list(result)
+
+    with pytest.raises(TypeError, match="boom"):
+        len(result)
+
+    assert result._bindings == [{Variable("x"): Literal(1)}]
+
+
+def test_issue_1524_len_during_paused_iteration() -> None:
+    """Calling len(result) while an iterator is paused after reading cached rows succeeds."""
+
+    def gen() -> Any:
+        yield {Variable("x"): Literal(1)}
+        yield {Variable("x"): Literal(2)}
+        yield {Variable("x"): Literal(3)}
+
+    result = Result("SELECT")
+    result.vars = [Variable("x")]
+    result.bindings = gen()
+
+    # Preview one row and populate _bindings[0] while _genbindings stays open.
+    first_iter = iter(result)
+    assert next(first_iter) == (Literal(1),)
+
+    # Start a second iterator so it yields the cached row, then drain via len(result).
+    second_iter = iter(result)
+    assert next(second_iter) == (Literal(1),)
+    assert len(result) == 3
+    assert list(second_iter) == [(Literal(2),), (Literal(3),)]
+    assert list(first_iter) == [(Literal(2),), (Literal(3),)]
+
+
+def test_issue_1524_concurrent_iterators_do_not_repeat_rows() -> None:
+    """Interleaved iterators yield each cached and generated row exactly once."""
+
+    def gen() -> Any:
+        yield {Variable("x"): Literal(1)}
+        yield {Variable("x"): Literal(2)}
+        yield {Variable("x"): Literal(3)}
+        yield {Variable("x"): Literal(4)}
+
+    result = Result("SELECT")
+    result.vars = [Variable("x")]
+    result.bindings = gen()
+
+    a = iter(result)
+    b = iter(result)
+    assert next(a) == (Literal(1),)
+    assert next(b) == (Literal(1),)
+    assert next(b) == (Literal(2),)
+    assert next(b) == (Literal(3),)
+    assert list(a) == [(Literal(2),), (Literal(3),), (Literal(4),)]
+    assert list(b) == [(Literal(4),)]
+
+
+def test_issue_1524_non_generator_iterator_bindings() -> None:
+    """Result.bindings accepts any Iterator (not only generators and islice)."""
+    result = Result("SELECT")
+    result.vars = [Variable("x")]
+    result.bindings = iter([{Variable("x"): Literal(1)}, {Variable("x"): Literal(2)}])
+
+    assert list(result) == [(Literal(1),), (Literal(2),)]
+    assert list(result) == [(Literal(1),), (Literal(2),)]
+    assert len(result) == 2
