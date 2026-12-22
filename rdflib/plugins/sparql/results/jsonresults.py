@@ -11,7 +11,8 @@ Authors: Drew Perttula, Gunnar Aastrand Grimnes
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, MutableSequence
+from collections.abc import Iterable, Iterator, Mapping, MutableSequence
+from json.encoder import encode_basestring
 from typing import IO, Any, Optional
 
 from rdflib.query import Result, ResultException, ResultParser, ResultSerializer
@@ -50,50 +51,164 @@ class JSONResultSerializer(ResultSerializer):
     def __init__(self, result: Result):
         ResultSerializer.__init__(self, result)
 
+    def _iter_json_chunks(
+        self,
+        bindings: Iterable[Mapping[Variable, Identifier]],
+        encoding: str = "utf-8",
+        chunk_size: int = 65536,
+    ) -> Iterator[bytes]:
+        if self.result.type == "ASK":
+            val = "true" if self.result.askAnswer else "false"
+            yield f'{{"head":{{}},"boolean":{val}}}'.encode(encoding)
+            return
+
+        enc = encode_basestring
+        vars_list = self.result.vars or []
+        header = (
+            '{"head":{"vars":['
+            + ",".join(enc(str(v)) for v in vars_list)
+            + ']},"results":{"bindings":['
+        )
+        parts = [header]
+        buf_len = len(header)
+        key_cache: dict[Any, str] = {}
+        first_row = True
+        uri_cls = URIRef
+        lit_cls = Literal
+        bnode_cls = BNode
+
+        try:
+            for b in bindings:
+                if first_row:
+                    first_row = False
+                    parts.append("{")
+                    buf_len += 1
+                else:
+                    parts.append(",{")
+                    buf_len += 2
+                first_col = True
+                for var, raw_term in b.items():
+                    term: Identifier | None = raw_term
+                    if term is None:
+                        continue
+                    k = key_cache.get(var)
+                    if k is None:
+                        k = enc(str(var)) + ":"
+                        key_cache[var] = k
+                    if first_col:
+                        first_col = False
+                    else:
+                        parts.append(",")
+                        buf_len += 1
+                    tt = type(term)
+                    if tt is uri_cls:
+                        tok = k + '{"type":"uri","value":' + enc(term) + "}"
+                    elif tt is lit_cls:
+                        lit: Literal = term  # type: ignore[assignment]
+                        lang = lit.language
+                        if lang is not None:
+                            tok = (
+                                k
+                                + '{"type":"literal","value":'
+                                + enc(lit)
+                                + ',"xml:lang":'
+                                + enc(lang)
+                                + "}"
+                            )
+                        elif lit._written_datatype:
+                            tok = (
+                                k
+                                + '{"type":"literal","value":'
+                                + enc(lit)
+                                + ',"datatype":'
+                                + enc(str(lit._written_datatype))
+                                + "}"
+                            )
+                        else:
+                            tok = k + '{"type":"literal","value":' + enc(lit) + "}"
+                    elif tt is bnode_cls:
+                        tok = k + '{"type":"bnode","value":' + enc(term) + "}"
+                    elif isinstance(term, uri_cls):
+                        tok = k + '{"type":"uri","value":' + enc(str(term)) + "}"
+                    elif isinstance(term, lit_cls):
+                        if term.language is not None:
+                            tok = (
+                                k
+                                + '{"type":"literal","value":'
+                                + enc(str(term))
+                                + ',"xml:lang":'
+                                + enc(term.language)
+                                + "}"
+                            )
+                        elif term._written_datatype:
+                            tok = (
+                                k
+                                + '{"type":"literal","value":'
+                                + enc(str(term))
+                                + ',"datatype":'
+                                + enc(str(term._written_datatype))
+                                + "}"
+                            )
+                        else:
+                            tok = (
+                                k + '{"type":"literal","value":' + enc(str(term)) + "}"
+                            )
+                    elif isinstance(term, bnode_cls):
+                        tok = k + '{"type":"bnode","value":' + enc(str(term)) + "}"
+                    else:
+                        raise ResultException(
+                            "Unknown term type: %s (%s)" % (term, type(term))
+                        )
+                    parts.append(tok)
+                    buf_len += len(tok)
+                parts.append("}")
+                buf_len += 1
+                if buf_len >= chunk_size:
+                    yield "".join(parts).encode(encoding)
+                    parts.clear()
+                    buf_len = 0
+        finally:
+            close = getattr(bindings, "close", None)
+            if close is not None:
+                close()
+
+        parts.append("]}}")
+        yield "".join(parts).encode(encoding)
+
+    def iter_chunks(
+        self, encoding: str = "utf-8", chunk_size: int = 65536, **kwargs: Any
+    ) -> Iterator[bytes]:
+        """Yield SPARQL JSON result bytes in chunks without retaining rows."""
+        bindings: Iterable[Mapping[Variable, Identifier]] = (
+            () if self.result.type == "ASK" else self.result.iter_bindings()
+        )
+        yield from self._iter_json_chunks(
+            bindings, encoding=encoding, chunk_size=chunk_size
+        )
+
     # type error: Signature of "serialize" incompatible with supertype "ResultSerializer"
     def serialize(self, stream: IO, encoding: str = None) -> None:  # type: ignore[override]
-        res: dict[str, Any] = {}
-        if self.result.type == "ASK":
-            res["head"] = {}
-            res["boolean"] = self.result.askAnswer
-        else:
-            # select
-            res["results"] = {}
-            res["head"] = {}
-            res["head"]["vars"] = self.result.vars
-            res["results"]["bindings"] = [
-                self._bindingToJSON(x) for x in self.result.bindings
-            ]
-        if _HAS_ORJSON:
-            try:
-                r_bytes = orjson.dumps(res, option=orjson.OPT_NON_STR_KEYS)
-            except Exception as e:
-                raise ResultException(f"Failed to serialize result: {e}")
-            if encoding is not None:
-                # Note, orjson will always write utf-8 even if
-                # encoding is specified as something else.
-                try:
-                    stream.write(r_bytes)
-                except (TypeError, ValueError):
-                    stream.write(r_bytes.decode("utf-8"))
+        out_encoding = encoding or "utf-8"
+        text_mode = encoding is None
+        bindings: Iterable[Mapping[Variable, Identifier]] = (
+            () if self.result.type == "ASK" else self.result.bindings
+        )
+        for chunk in self._iter_json_chunks(bindings, encoding=out_encoding):
+            if text_mode:
+                stream.write(chunk.decode(out_encoding))
             else:
-                stream.write(r_bytes.decode("utf-8"))
-        else:
-            r_str = json.dumps(res, allow_nan=False, ensure_ascii=False)
-            if encoding is not None:
                 try:
-                    stream.write(r_str.encode(encoding))
+                    stream.write(chunk)
                 except (TypeError, ValueError):
-                    stream.write(r_str)
-            else:
-                stream.write(r_str)
+                    text_mode = True
+                    stream.write(chunk.decode(out_encoding))
 
     def _bindingToJSON(self, b: Mapping[Variable, Identifier]) -> dict[Variable, Any]:
         res = {}
         for var in b:
             j = termToJSON(self, b[var])
             if j is not None:
-                res[var] = termToJSON(self, b[var])
+                res[var] = j
         return res
 
 
