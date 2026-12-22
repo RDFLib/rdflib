@@ -13,6 +13,7 @@ from typing import (
     IO,
     TYPE_CHECKING,
     Any,
+    ClassVar,
     Optional,
     TypeVar,
     Union,
@@ -206,6 +207,7 @@ class OrigTurtleSerializer(RecursiveSerializer):
     LOCALNAME_PECRENT_CHARACTER_REQUIRING_ESCAPE_REGEX = re.compile(
         r"%(?![0-9A-Fa-f]{2})"
     )
+    _iterative_path_impls: ClassVar[tuple[Any, ...]] = ()
 
     def __init__(self, store: Graph):
         self._ns_rewrite: dict[str, str] = {}
@@ -246,6 +248,20 @@ class OrigTurtleSerializer(RecursiveSerializer):
         self._shortNames: dict[None, None] = {}
         self._started = False
         self._ns_rewrite = {}
+        self._work_stack: list[tuple[Any, ...]] | None = None
+        cls = type(self)
+        self._drain_predicate_list = (
+            cls.predicate_list is not OrigTurtleSerializer.predicate_list
+        )
+        self._drain_object_list = (
+            cls.object_list is not OrigTurtleSerializer.object_list
+        )
+        self._drain_do_list = cls.do_list is not OrigTurtleSerializer.do_list
+        self._drain_p_squared = (
+            cls.p_squared is not OrigTurtleSerializer.p_squared
+            or cls.path not in cls._iterative_path_impls
+            or cls.verb is not OrigTurtleSerializer.verb
+        )
 
     def serialize(
         self,
@@ -428,20 +444,28 @@ class OrigTurtleSerializer(RecursiveSerializer):
             # this is a list
             self.write("(")
             self.depth += 1  # 2
-            self.do_list(node)
-            self.depth -= 1  # 2
-            self.write(" )")
+            self._push_or_run(
+                [
+                    ("write", " )"),
+                    ("adjust_depth", -1),
+                    ("do_list", node),
+                ],
+                drain=self._drain_p_squared,
+            )
         else:
             self.subject_done(node)
             self.depth += 2
             # self.write('[\n' + self.indent())
             self.write("[")
             self.depth -= 1
-            # self.predicateList(node, newline=True)
-            self.predicate_list(node, newline=False)
-            # self.write('\n' + self.indent() + ']')
-            self.write(" ]")
-            self.depth -= 1
+            self._push_or_run(
+                [
+                    ("adjust_depth", -1),
+                    ("write", " ]"),
+                    ("predicate_list", node, False),
+                ],
+                drain=self._drain_p_squared,
+            )
 
         return True
 
@@ -472,26 +496,73 @@ class OrigTurtleSerializer(RecursiveSerializer):
             l_ = self.store.value(l_, RDF.rest)  # type: ignore[assignment]
         return True
 
-    def do_list(self, l_: Node) -> None:
+    def _drain_stack(self, stack: list[tuple[Any, ...]], target_len: int) -> None:
+        while len(stack) > target_len:
+            frame = stack.pop()
+            kind = frame[0]
+            if kind == "write":
+                self.write(frame[1])
+            elif kind == "write_indent":
+                self.write(frame[1] + self.indent(frame[2]))
+            elif kind == "adjust_depth":
+                self.depth += frame[1]
+            elif kind == "path":
+                self.path(frame[1], frame[2], frame[3])
+            elif kind == "verb":
+                self.verb(frame[1], frame[2])
+            elif kind == "object_list":
+                self.object_list(frame[1])
+            elif kind == "predicate_list":
+                self.predicate_list(frame[1], frame[2])
+            elif kind == "do_list":
+                self.do_list(frame[1])
+            elif kind == "do_list_step":
+                self._do_list_step(frame[1])
+            elif kind == "do_list_next":
+                self.subject_done(frame[1])
+                rest = self.store.value(frame[1], RDF.rest)
+                if rest:
+                    stack.append(("do_list_step", rest))
+
+    def _push_or_run(self, frames: list[tuple[Any, ...]], drain: bool = False) -> None:
+        if self._work_stack is not None:
+            target_len = len(self._work_stack)
+            self._work_stack.extend(frames)
+            if drain:
+                self._drain_stack(self._work_stack, target_len)
+            return
+        self._work_stack = frames
+        try:
+            self._drain_stack(self._work_stack, 0)
+        finally:
+            self._work_stack = None
+
+    def _do_list_step(self, l_: Optional[Node]) -> None:
+        assert self._work_stack is not None
         while l_:
             item = self.store.value(l_, RDF.first)
             if item is not None:
-                self.path(item, OBJECT)
-                self.subject_done(l_)
-            # type error: Incompatible types in assignment (expression has type "Optional[Node]", variable has type "Node")
-            l_ = self.store.value(l_, RDF.rest)  # type: ignore[assignment]
+                self._work_stack.append(("do_list_next", l_))
+                self._work_stack.append(("path", item, OBJECT, False))
+                return
+            l_ = self.store.value(l_, RDF.rest)
+
+    def do_list(self, l_: Node) -> None:
+        self._push_or_run([("do_list_step", l_)], drain=self._drain_do_list)
 
     def predicate_list(self, subject: Node, newline: bool = False) -> None:
         properties = self.build_predicate_hash(subject)
         prop_list = self.sort_properties(properties)
         if len(prop_list) == 0:
             return
-        self.verb(prop_list[0], newline=newline)
-        self.object_list(properties[prop_list[0]])
-        for predicate in prop_list[1:]:
-            self.write(" ;\n" + self.indent(1))
-            self.verb(predicate, newline=True)
-            self.object_list(properties[predicate])
+        frames: list[tuple[Any, ...]] = []
+        for predicate in reversed(prop_list[1:]):
+            frames.append(("object_list", properties[predicate]))
+            frames.append(("verb", predicate, True))
+            frames.append(("write_indent", " ;\n", 1))
+        frames.append(("object_list", properties[prop_list[0]]))
+        frames.append(("verb", prop_list[0], newline))
+        self._push_or_run(frames, drain=self._drain_predicate_list)
 
     def verb(self, node: Node, newline: bool = False) -> None:
         self.path(node, VERB, newline)
@@ -502,8 +573,14 @@ class OrigTurtleSerializer(RecursiveSerializer):
             return
         depthmod = (count == 1) and 0 or 1
         self.depth += depthmod
-        self.path(objects[0], OBJECT)
-        for obj in objects[1:]:
-            self.write(",\n" + self.indent(1))
-            self.path(obj, OBJECT, newline=True)
-        self.depth -= depthmod
+        frames: list[tuple[Any, ...]] = []
+        if depthmod:
+            frames.append(("adjust_depth", -depthmod))
+        for obj in reversed(objects[1:]):
+            frames.append(("path", obj, OBJECT, True))
+            frames.append(("write_indent", ",\n", 1))
+        frames.append(("path", objects[0], OBJECT, False))
+        self._push_or_run(frames, drain=self._drain_object_list)
+
+
+OrigTurtleSerializer._iterative_path_impls = (OrigTurtleSerializer.path,)
