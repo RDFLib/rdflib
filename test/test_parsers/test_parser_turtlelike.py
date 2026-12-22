@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import pytest
 from _pytest.mark.structures import ParameterSet
 
-from rdflib import XSD, Graph, Literal
+from rdflib import RDF, XSD, Graph, Literal
 from rdflib.plugins.parsers.notation3 import BadSyntax
 from rdflib.term import Identifier
 from rdflib.util import from_n3
@@ -366,3 +366,16 @@ def test_parse_badsyntax_traceback_includes_details(
         assert source_context in formatted
         assert "at line 1" in formatted
         assert "<no detail available>" not in formatted
+
+
+@pytest.mark.parametrize("format_name", ["turtle", "n3", "trig"])
+@pytest.mark.parametrize("obj", ['"abc\\', "("], ids=["escape", "collection"])
+def test_truncated_object(format_name: str, obj: str) -> None:
+    with pytest.raises(BadSyntax):
+        Graph().parse(data=f"<urn:s> <urn:p> {obj}", format=format_name)
+
+
+@pytest.mark.parametrize("format_name", ["turtle", "n3", "trig"])
+def test_complete_objects(format_name: str) -> None:
+    assert parse_identifier(r'"abc\\"', format_name) == Literal("abc\\")
+    assert parse_identifier("()", format_name) == RDF.nil

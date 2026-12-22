@@ -78,14 +78,17 @@ class REGEXMatching(Store):
             p = not isinstance(predicate, REGEXTerm) and predicate or None
             o = not isinstance(object_, REGEXTerm) and object_ or None
             c = (
-                (context is not None and not isinstance(context.identifier, REGEXTerm))
-                and context
-                or None
+                context
+                if context is not None and not isinstance(context.identifier, REGEXTerm)
+                else None
             )
 
             removeQuadList = []  # noqa: N806
             for (s1, p1, o1), cg in self.storage.triples((s, p, o), c):
                 for ctx in cg:
+                    # A store can report every graph containing this triple.
+                    if c is not None and ctx.identifier != c.identifier:
+                        continue
                     ctx = ctx.identifier
                     if regexCompareQuad(
                         (s1, p1, o1, ctx),
@@ -116,9 +119,9 @@ class REGEXMatching(Store):
             p = not isinstance(predicate, REGEXTerm) and predicate or None
             o = not isinstance(object_, REGEXTerm) and object_ or None
             c = (
-                (context is not None and not isinstance(context.identifier, REGEXTerm))
-                and context
-                or None
+                context
+                if context is not None and not isinstance(context.identifier, REGEXTerm)
+                else None
             )
             for (s1, p1, o1), cg in self.storage.triples((s, p, o), c):
                 matchingCtxs = []  # noqa: N806

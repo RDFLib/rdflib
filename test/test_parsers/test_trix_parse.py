@@ -18,10 +18,10 @@ class TestTrixParse:
             os.path.join(TEST_DATA_DIR, "suites", "trix/trix-aperture.trix"), os.curdir
         )
         g.parse(trix_path, format="trix")
-        c = list(g.contexts())
+        c = list(g.graphs())
 
-        # print list(g.contexts())
-        t = sum(map(len, g.contexts()))
+        # print list(g.graphs())
+        t = sum(map(len, g.graphs()))
 
         assert t == 24
         assert len(c) == 5
