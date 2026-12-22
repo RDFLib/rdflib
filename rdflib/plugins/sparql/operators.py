@@ -414,16 +414,35 @@ def Builtin_SUBSTR(expr: Expr, ctx) -> Literal:
     a = string(expr.arg)
 
     # SUBSTR keeps the characters at 1-based positions p with
-    # start <= p < start + length. A start below 1 selects nothing before the
-    # first character, so clamp the slice bounds at 0 instead of letting a
-    # negative index count from the end of the string.
-    start = numeric(expr.start) - 1
+    # round(start) <= p < round(start) + round(length). A start below 1 selects
+    # nothing before the first character, so clamp the slice bounds to the string
+    # instead of letting a negative index count from the end of it.
+    start = _round_half_up(_number(expr.start)) - 1
+    end = len(a)
+    if expr.length is not None:
+        length = _round_half_up(_number(expr.length))
+        if isinstance(start, float) or isinstance(length, float):
+            end = _to_float(start) + _to_float(length)
+        else:
+            end = start + length
 
-    end = expr.length
-    if end is not None:
-        end = max(numeric(end) + start, 0)
+    if start != start or end != end:
+        # No position compares to NaN, so nothing is selected.
+        start = end = 0
 
-    return Literal(a[max(start, 0) : end], lang=a.language, datatype=a.datatype)
+    return Literal(
+        a[min(max(start, 0), len(a)) : min(max(end, 0), len(a))],
+        lang=a.language,
+        datatype=a.datatype,
+    )
+
+
+def _round_half_up(value: Union[int, Decimal, float]) -> Any:
+    """Round as fn:round does, with ties going up. INF and NaN stay as they are."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return value
+    lower = math.floor(value)
+    return lower + 1 if value - lower >= 0.5 else lower
 
 
 def Builtin_STRLEN(e: Expr, ctx) -> Literal:
