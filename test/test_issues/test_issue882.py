@@ -53,7 +53,7 @@ def test_distinct_aggregates_over_optional_unbound(
     rows = dict(g.query(query))
     assert rows[EX.a] == expected_a
     if agg_expr == "GROUP_CONCAT(DISTINCT ?v)":
-        assert set(str(rows[EX.b]).split()) == {"10", "20"}
+        assert sorted(str(rows[EX.b]).split()) == ["10", "20"]
     else:
         assert rows[EX.b] == expected_b
 
@@ -82,6 +82,6 @@ def test_distinct_aggregates_mixed_bound_and_unbound_in_same_group(
     row = rows[0]
     assert isinstance(row, ResultRow)
     if agg_expr == "GROUP_CONCAT(DISTINCT ?v)":
-        assert set(str(row[0]).split()) == {"10", "20"}
+        assert sorted(str(row[0]).split()) == ["10", "20"]
     else:
         assert row[0] == expected
