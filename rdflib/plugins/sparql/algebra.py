@@ -1568,6 +1568,15 @@ class _AlgebraTranslator:
                 project_variables = []
                 expressions = []
                 for var in node.PV:
+                    if (
+                        node._star
+                        and node._inScope is not None
+                        and var not in node._inScope
+                    ):
+                        # PV of SELECT * also holds variables only used in
+                        # expressions. Listing one would let an EXISTS
+                        # substitute it into the subquery.
+                        continue
                     if isinstance(var, Identifier):
                         extend = select_expression_of.pop(var, None)
                         if extend is None:
@@ -1593,14 +1602,8 @@ class _AlgebraTranslator:
                 self._select_ids.append(id(node))
                 self._replace(
                     "{Project}",
-                    # SELECT * with no variables in scope projects none. A
-                    # trailing BIND under SELECT * is only rendered as a
-                    # select expression, so list the variables then.
-                    (
-                        "*"
-                        if node._star and not expressions
-                        else " ".join(project_variables) or "*"
-                    )
+                    # SELECT * with no variables in scope projects none.
+                    (" ".join(project_variables) or "*")
                     + (
                         self._clause_placeholder("Dataset")
                         if has_dataset_clause

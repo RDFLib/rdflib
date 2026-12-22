@@ -702,6 +702,9 @@ def _boundVars(part: Any) -> set[Variable]:
             return {v for row in part.p.res or () for v in row}
         return _boundVars(part.p)
     if name == "Project":
+        if part._star and part._inScope is not None:
+            # PV of SELECT * also holds variables only used in expressions
+            return set(part.PV) & part._inScope
         return set(part.PV)
     if name in ("Filter", "OrderBy", "Distinct", "Reduced", "Slice"):
         return _boundVars(part.p)

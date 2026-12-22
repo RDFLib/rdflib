@@ -9,6 +9,8 @@ from __future__ import annotations
 import pytest
 
 from rdflib import Graph
+from rdflib.plugins.sparql import prepareQuery
+from rdflib.plugins.sparql.algebra import translateAlgebra
 
 DATA = """
 @prefix : <http://example.org/> .
@@ -131,9 +133,31 @@ def _rows(graph: Graph, query: str) -> list[tuple[str, ...]]:
             [("1",)],
             id="subquery-gets-value-of-projected-variable",
         ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS { SELECT * {"
+            " { SELECT * { FILTER(!BOUND(?x)) } } FILTER(BOUND(?x)) } } }",
+            [],
+            id="nested-select-star-does-not-project-filter-variable",
+        ),
     ],
 )
 def test_exists_substitutes_the_solution(
     graph: Graph, query: str, expected: list[tuple[str, ...]]
 ) -> None:
     assert _rows(graph, query) == expected
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT ?x { VALUES ?x { 1 }"
+        " FILTER EXISTS { SELECT * { { FILTER(?x = 1) } BIND(2 AS ?y) } } }",
+        "SELECT ?x { VALUES ?x { :a }"
+        " FILTER EXISTS { SELECT * { ?s :p ?o FILTER(?s = ?x) } } }",
+    ],
+)
+def test_select_star_subquery_round_trip(graph: Graph, query: str) -> None:
+    # translateAlgebra must not list a variable that SELECT * only uses in
+    # an expression, as EXISTS would then substitute it into the subquery.
+    rendered = translateAlgebra(prepareQuery(PREFIX + query))
+    assert _rows(graph, rendered) == _rows(graph, query)
