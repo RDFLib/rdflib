@@ -11,6 +11,17 @@ RDFLib 8 requires Python 3.11 or later. Python 3.10 reached end of life on
 The optional `lxml` dependency now requires version 4.9.1 or later for
 Python 3.11 compatibility.
 
+## Dataset.contexts
+
+`Dataset.contexts()` was deprecated in RDFLib 7 and is now removed. Use
+[`Dataset.graphs()`][rdflib.graph.Dataset.graphs], which takes the same
+optional triple argument and yields the same graphs, including the default
+graph.
+
+Accessing `contexts` on a `Dataset` now raises `AttributeError`, rather than
+falling back to the inherited `ConjunctiveGraph.contexts()`.
+`ConjunctiveGraph.contexts()` is unchanged.
+
 ## Dataset length
 
 `len(dataset)` now counts quads: identical triples in different graphs count
@@ -30,6 +41,14 @@ Results are not cached, so repeated checks repeat the work. Avoid assuming
 these operations are constant-time, especially in loops over large or remote
 datasets. A dataset containing only empty named graphs has length zero and is
 false, even though those graph names remain present.
+
+## `Dataset.default_context`
+
+`Dataset.default_context`, deprecated since RDFLib 7.3, is removed. Use
+`Dataset.default_graph` instead. Reading or setting `default_context` on a
+`Dataset` raises `AttributeError`.
+
+`ConjunctiveGraph.default_context` is unchanged.
 
 ## SPARQL multiplication and division
 
@@ -147,6 +166,23 @@ type. JSON-LD compaction, as in pyld, chooses the same.
 In SPARQL, `STRLANG` accepts an `xsd:string` literal. The W3C tests
 `strlang03-rdf11`, `distinct-2` and `distinct-9`, which were updated for
 RDF 1.1, pass.
+
+## `evalPath`
+
+`rdflib.paths.evalPath` is removed. Use `rdflib.paths.eval_path`, which takes the
+same arguments.
+
+## JSON-LD error codes
+
+The JSON-LD error codes in `rdflib.plugins.shared.jsonld.errors`, such as
+`INVALID_CONTEXT_ENTRY`, are now subclasses of `JSONLDException` instead of
+shared instances of it, so each error raises a new exception. A caught
+exception is therefore never the same object as the code: replace
+`e is errors.INVALID_CONTEXT_ENTRY` or `e == errors.INVALID_CONTEXT_ENTRY` with
+`isinstance(e, errors.INVALID_CONTEXT_ENTRY)`, or catch the code with
+`except errors.INVALID_CONTEXT_ENTRY`. The message is the error code, as
+before, and the `code` attribute also holds it, so
+`str(errors.INVALID_CONTEXT_ENTRY)` becomes `errors.INVALID_CONTEXT_ENTRY.code`.
 
 ## Turtle serialization
 

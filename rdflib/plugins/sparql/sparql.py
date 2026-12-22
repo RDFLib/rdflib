@@ -278,7 +278,7 @@ class QueryContext:
                 if rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION:
                     self.graph = self.dataset
                 else:
-                    self.graph = self.dataset.default_context
+                    self.graph = self.dataset.default_graph
         else:
             self._dataset = None
             self.graph = graph

@@ -34,6 +34,7 @@ Example:
 from __future__ import annotations
 
 import math
+import re
 import secrets
 import warnings
 from collections.abc import Iterable
@@ -47,6 +48,8 @@ from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef, _float_lex
 
 from ..shared.jsonld.context import UNDEF, Context, Term
 from ..shared.jsonld.keys import (
+    BASE,
+    CONTAINER,
     CONTEXT,
     GRAPH,
     ID,
@@ -76,6 +79,26 @@ from ..shared.jsonld.util import (
 __all__ = ["JsonLDParser", "to_rdf"]
 
 TYPE_TERM = Term(str(RDF.type), TYPE, VOCAB)
+
+# JSON-LD 1.0 reserves only its actual keywords.
+_KEYWORDS_1_0 = {
+    BASE,
+    CONTAINER,
+    CONTEXT,
+    GRAPH,
+    ID,
+    INDEX,
+    LANG,
+    LIST,
+    REV,
+    SET,
+    TYPE,
+    VALUE,
+    VOCAB,
+}
+
+# JSON-LD 1.1 reserves any string with the form of a keyword: "@" followed by ASCII letters.
+_KEYWORD_FORM = re.compile(r"@[a-zA-Z]+")
 
 ALLOW_LISTS_OF_LISTS = True  # NOTE: Not allowed in JSON-LD 1.0
 
@@ -360,20 +383,24 @@ class Parser:
             if local_context:
                 context = context.subcontext(local_context)
             else:
-                context = Context(base=context.doc_base)
+                context = Context(base=context.doc_base, version=context.version)
 
         # type error: Incompatible types in assignment (expression has type "Optional[Context]", variable has type "Context")
         context = context.get_context_for_type(node)  # type: ignore[assignment]
 
+        id_context = context
         id_val = context.get_id(node)
 
+        # The ID search and property expansion visit the same @nest terms.
+        # Reuse their scoped contexts only within this node.
+        nested_contexts: dict[tuple[Context, str], Context] = {}
         if id_val is None:
-            nested_id = self._get_nested_id(context, node)
-            if nested_id is not None and len(nested_id) > 0:
-                id_val = nested_id
+            nested_id = self._get_nested_id(context, node, nested_contexts)
+            if nested_id is not None:
+                id_context, id_val = nested_id
 
         if isinstance(id_val, str):
-            subj = self._to_rdf_id(context, id_val)
+            subj = self._to_rdf_id(id_context, id_val)
         else:
             subj = BNode()
             if self.skolemize:
@@ -382,9 +409,21 @@ class Parser:
         if subj is None:
             return None
 
-        # NOTE: crude way to signify that this node might represent a named graph
-        no_id = id_val is None
+        self._add_node_properties(
+            dataset, graph, context, subj, node, nested_contexts, no_id=id_val is None
+        )
+        return subj
 
+    def _add_node_properties(
+        self,
+        dataset: Graph,
+        graph: Graph,
+        context: Context,
+        subj: Node,
+        node: dict[str, Any],
+        nested_contexts: dict[tuple[Context, str], Context],
+        no_id: bool,
+    ) -> None:
         for key, obj in node.items():
             if key == CONTEXT or key in context.get_keys(ID):
                 continue
@@ -398,33 +437,46 @@ class Parser:
                         subj,
                         rkey,
                         robj,
+                        nested_contexts,
                         reverse=True,
                         no_id=no_id,
                     )
             else:
-                self._key_to_graph(dataset, graph, context, subj, key, obj, no_id=no_id)
+                self._key_to_graph(
+                    dataset,
+                    graph,
+                    context,
+                    subj,
+                    key,
+                    obj,
+                    nested_contexts,
+                    no_id=no_id,
+                )
 
-        return subj
-
-    # type error: Missing return statement
-    def _get_nested_id(self, context: Context, node: dict[str, Any]) -> str | None:  # type: ignore[return]
+    def _get_nested_id(
+        self,
+        context: Context,
+        node: dict[str, Any],
+        nested_contexts: dict[tuple[Context, str], Context],
+    ) -> tuple[Context, str] | None:
         for key, obj in node.items():
             if context.version >= 1.1 and key in context.get_keys(NEST):
                 term = context.terms.get(key)
                 if term and term.id is None:
                     continue
+                subcontext = context.get_context_for_term(term)
+                nested_contexts[context, key] = subcontext
                 objs = obj if isinstance(obj, list) else [obj]
                 for obj in objs:
                     if not isinstance(obj, dict):
                         continue
-                    id_val = context.get_id(obj)
-                    if not id_val:
-                        subcontext = context.get_context_for_term(
-                            context.terms.get(key)
-                        )
-                        id_val = self._get_nested_id(subcontext, obj)
+                    id_val = subcontext.get_id(obj)
                     if isinstance(id_val, str):
-                        return id_val
+                        return subcontext, id_val
+                    nested_id = self._get_nested_id(subcontext, obj, nested_contexts)
+                    if nested_id is not None:
+                        return nested_id
+        return None
 
     def _key_to_graph(
         self,
@@ -434,6 +486,7 @@ class Parser:
         subj: Node,
         key: str,
         obj: Any,
+        nested_contexts: dict[tuple[Context, str], Context],
         reverse: bool = False,
         no_id: bool = False,
     ) -> None:
@@ -484,17 +537,21 @@ class Parser:
             term = context.terms.get(key)
             if term and term.id is None:
                 return
+            # JSON-LD 1.1 Expansion step 14: a @nest value is expanded in the
+            # active context of its containing node, with the nesting term's
+            # property-scoped context layered on top if it has one. The
+            # containing node's type-scoped context is already active here;
+            # get_context_for_term applies the nesting term's scoped context.
+            subcontext = nested_contexts.get((context, key))
+            if subcontext is None:
+                subcontext = context.get_context_for_term(term)
             objs = obj if isinstance(obj, list) else [obj]
             for obj in objs:
                 if not isinstance(obj, dict):
                     continue
-                for nkey, nobj in obj.items():
-                    # NOTE: we've already captured subject
-                    if nkey in context.get_keys(ID):
-                        continue
-                    subcontext = context.get_context_for_type(obj)
-                    # type error: Argument 3 to "_key_to_graph" of "Parser" has incompatible type "Optional[Context]"; expected "Context"
-                    self._key_to_graph(dataset, graph, subcontext, subj, nkey, nobj)  # type: ignore[arg-type]
+                self._add_node_properties(
+                    dataset, graph, subcontext, subj, obj, nested_contexts, no_id
+                )
             return
 
         pred_uri = term.id if term else context.expand(key)
@@ -540,6 +597,14 @@ class Parser:
                 graph.add((obj, pred, subj))
             else:
                 graph.add((subj, pred, obj))
+
+    @staticmethod
+    def _is_vocab_keyword(context: Context, term: Term, value: Any) -> bool:
+        if term.type != VOCAB or not isinstance(value, str):
+            return False
+        if context.version < 1.1:
+            return value in _KEYWORDS_1_0
+        return _KEYWORD_FORM.fullmatch(value) is not None
 
     def _parse_container(
         self, context: Context, term: Term, obj: dict[str, Any]
@@ -617,6 +682,7 @@ class Parser:
                 )
                 for k, values in obj.items()
                 for o in (values if isinstance(values, list) else [values])
+                if not self._is_vocab_keyword(context, term, o)
             ]
 
         elif INDEX in term.container:
@@ -626,6 +692,8 @@ class Parser:
                     nodes = [nodes]
                 for node in nodes:
                     if v11 and term.index and key not in context.get_keys(NONE):
+                        if self._is_vocab_keyword(context, term, node):
+                            continue
                         if not isinstance(node, dict):
                             node = {ID: node}
                         values = node.get(term.index, [])
@@ -685,6 +753,11 @@ class Parser:
             elif term and term.type == ID and isinstance(node, str):
                 node = {ID: context.resolve(node)}
             elif term and term.type == VOCAB and isinstance(node, str):
+                # IRI expansion returns a keyword as is and drops a
+                # keyword-shaped string (JSON-LD 1.1 API, section 5.2.2,
+                # steps 1 and 2); neither is an IRI, so no triple follows.
+                if self._is_vocab_keyword(context, term, node):
+                    return None
                 node = {ID: context.expand(node) or context.resolve_iri(node)}
             elif term and term.type and term.type not in (ID, VOCAB, NONE):
                 node = {TYPE: term.type, VALUE: node}
@@ -780,15 +853,14 @@ class Parser:
             if node is None:
                 continue
 
-            if rest:
-                # type error: Statement is unreachable
-                graph.add((subj, RDF.rest, rest))
-                subj = rest
-
             obj = self._to_object(dataset, graph, context, term, node, inlist=True)
 
             if obj is None:
                 continue
+
+            if rest:
+                graph.add((subj, RDF.rest, rest))
+                subj = rest
 
             graph.add((subj, RDF.first, obj))
             rest = BNode()

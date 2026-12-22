@@ -10,7 +10,7 @@ import collections
 import functools
 import operator
 import typing
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from functools import reduce
 from typing import (
     Any,
@@ -268,6 +268,34 @@ def translateExists(
     e = traverse(e, visitPost=_c)
 
     return e
+
+
+def _store_exists_graphs(tree: Any) -> None:
+    """
+    Store the translated graph pattern of each EXISTS and NOT EXISTS in the
+    algebra tree, in place of the parse tree it was translated from.
+
+    `translateExists` sets the pattern as an attribute, which hides it from
+    the passes that run over the algebra afterwards. Those passes must not
+    see it: lazy joins inside an EXISTS pattern, for one, give wrong results.
+    So this runs after them, and only changes where the pattern is kept, not
+    how it is evaluated.
+    """
+
+    def _store(n: Any) -> Any:
+        if not isinstance(n, CompValue):
+            return None
+        if n.name == "ServiceGraphPattern":
+            # The body of a SERVICE pattern stays as it was parsed, and is
+            # converted again when needed. Leave the EXISTS in it alone, or
+            # that conversion would see an algebra where it expects a parse
+            # tree.
+            return n
+        if n.name in ("Builtin_EXISTS", "Builtin_NOTEXISTS") and "graph" in vars(n):
+            n["graph"] = vars(n).pop("graph")
+        return None
+
+    traverse(tree, visitPre=_store)
 
 
 def collectAndRemoveFilters(parts: list[CompValue]) -> Expr | None:
@@ -530,7 +558,10 @@ def traverse(
         return st.rv
 
 
-def _hasAggregate(x) -> None:
+_NESTED_QUERY_BOUNDARIES = ("Builtin_EXISTS", "Builtin_NOTEXISTS", "SubSelect")
+
+
+def _hasAggregate(x: Any) -> Any:
     """
     Traverse parse(sub)Tree
     return true if any aggregates are used
@@ -539,10 +570,12 @@ def _hasAggregate(x) -> None:
     if isinstance(x, CompValue):
         if x.name.startswith("Aggregate_"):
             raise StopTraversal(True)
+        if x.name in _NESTED_QUERY_BOUNDARIES:
+            return x
 
 
 # type error: Missing return statement
-def _aggs(e, A) -> Variable | None:  # type: ignore[return]
+def _aggs(e, A) -> CompValue | Variable | None:  # type: ignore[return]
     """
     Collect Aggregates in A
     replaces aggregates with variable references
@@ -550,11 +583,14 @@ def _aggs(e, A) -> Variable | None:  # type: ignore[return]
 
     # TODO: nested Aggregates?
 
-    if isinstance(e, CompValue) and e.name.startswith("Aggregate_"):
-        A.append(e)
-        aggvar = Variable("__agg_%d__" % len(A))
-        e["res"] = aggvar
-        return aggvar
+    if isinstance(e, CompValue):
+        if e.name in _NESTED_QUERY_BOUNDARIES:
+            return e
+        if e.name.startswith("Aggregate_"):
+            A.append(e)
+            aggvar = Variable("__agg_%d__" % len(A))
+            e["res"] = aggvar
+            return aggvar
 
 
 # type error: Missing return statement
@@ -612,14 +648,17 @@ def _addVars(x, children: list[set[Variable]]) -> set[Variable]:
 def _sample(  # type: ignore[return]
     e: typing.Union[CompValue, list[Expr], Expr, list[str], Variable],
     v: Variable | None = None,
+    bound_vars: Container[Variable] = (),
 ) -> CompValue | None:
     """
     For each unaggregated variable V in expr
     Replace V with Sample(V)
     """
-    if isinstance(e, CompValue) and e.name.startswith("Aggregate_"):
-        return e  # do not replace vars in aggregates
-    if isinstance(e, Variable) and v != e:
+    if isinstance(e, CompValue) and (
+        e.name.startswith("Aggregate_") or e.name in _NESTED_QUERY_BOUNDARIES
+    ):
+        return e  # do not replace vars in aggregates or nested queries
+    if isinstance(e, Variable) and v != e and e not in bound_vars:
         return CompValue("Aggregate_Sample", vars=e)
 
 
@@ -628,19 +667,132 @@ def _simplifyFilters(e: Any) -> Any:
         return simplifyFilters(e)
 
 
+def _unaggregatedVars(e: Any) -> set[Variable]:
+    """
+    Collect variables in an expression outside aggregates and EXISTS patterns.
+    """
+    if isinstance(e, Variable):
+        return {e}
+    if isinstance(e, CompValue):
+        if e.name.startswith("Aggregate_") or e.name in (
+            "Builtin_EXISTS",
+            "Builtin_NOTEXISTS",
+        ):
+            return set()
+        res: set[Variable] = set()
+        for val in e.values():
+            res.update(_unaggregatedVars(val))
+        return res
+    if isinstance(e, (list, tuple, ParseResults)):
+        res = set()
+        for item in e:
+            res.update(_unaggregatedVars(item))
+        return res
+    return set()
+
+
+def _groupVarsFromGroupBy(groupby: CompValue | None) -> set[Variable]:
+    """
+    Collect variables explicitly named as grouping keys in a GROUP BY clause.
+    """
+    if not groupby:
+        return set()
+    group_vars: set[Variable] = set()
+    for c in groupby.condition:
+        if isinstance(c, Variable):
+            group_vars.add(c)
+        elif isinstance(c, CompValue) and c.name == "GroupAs":
+            if c.var is not None:
+                group_vars.add(c.var)
+            elif isinstance(c.expr, Variable):
+                group_vars.add(c.expr)
+    return group_vars
+
+
+def _isAggregateQuery(q: CompValue) -> bool:
+    """
+    Return whether a query level uses GROUP BY or any aggregate function.
+    """
+    return bool(
+        q.groupby
+        or traverse(q.having, _hasAggregate, complete=False)
+        or traverse(q.orderby, _hasAggregate, complete=False)
+        or any(
+            traverse(x.expr, _hasAggregate, complete=False)
+            for x in q.projection or []
+            if x.evar
+        )
+    )
+
+
+def _checkAggregateProjection(q: CompValue, group_vars: set[Variable]) -> None:
+    """
+    Enforce SPARQL 1.1 section 11.4 aggregate projection restrictions.
+    """
+    if q.name in ("SelectQuery", "SubSelect") and not q.projection:
+        raise ValueError(
+            "SELECT * cannot be used in a query with GROUP BY or aggregates"
+        )
+
+    if q.projection:
+        allowed_expr_vars = set(group_vars)
+        for v in q.projection:
+            if v.var:
+                if v.var not in group_vars:
+                    raise ValueError(
+                        f"Variable ?{v.var} cannot be projected: not in GROUP BY"
+                    )
+            elif v.evar:
+                unaggregated = _unaggregatedVars(v.expr) - allowed_expr_vars
+                if unaggregated:
+                    var_list = ", ".join(
+                        f"?{var}" for var in sorted(unaggregated, key=str)
+                    )
+                    raise ValueError(
+                        f"Non-group key variable(s) in SELECT expression: {var_list}"
+                    )
+                allowed_expr_vars.add(v.evar)
+
+
+def _checkNestedQueries(e: Any) -> None:
+    """
+    Validate aggregate projection restrictions on SubSelects nested inside
+    expressions (such as EXISTS / NOT EXISTS in SELECT, GROUP BY, HAVING, or
+    ORDER BY, whose graph patterns are not translated by translateExists).
+    """
+    if isinstance(e, CompValue):
+        if e.name == "SubSelect" and _isAggregateQuery(e):
+            _checkAggregateProjection(e, _groupVarsFromGroupBy(e.groupby))
+        for val in e.values():
+            _checkNestedQueries(val)
+    elif isinstance(e, (list, tuple, ParseResults)):
+        for item in e:
+            _checkNestedQueries(item)
+
+
 def translateAggregates(
     q: CompValue, M: CompValue
 ) -> tuple[CompValue, list[tuple[Variable, Variable]]]:
+    group_vars: set[Variable] = (
+        {c for c in M.expr if isinstance(c, Variable)} if M.expr else set()
+    )
+    _checkAggregateProjection(q, group_vars)
+
     E: list[tuple[Variable, Variable]] = []
     A: list[CompValue] = []
 
     # collect/replace aggs in :
     #    select expr as ?var
+    bound_vars: set[Variable] = set()
     if q.projection:
         for v in q.projection:
             if v.evar:
-                v.expr = traverse(v.expr, functools.partial(_sample, v=v.evar))
+                v.expr = traverse(
+                    v.expr,
+                    functools.partial(_sample, v=v.evar, bound_vars=bound_vars),
+                )
                 v.expr = traverse(v.expr, functools.partial(_aggs, A=A))
+                bound_vars.add(v.evar)
 
     # having clause
     if traverse(q.having, _hasAggregate, complete=True):
@@ -649,11 +801,12 @@ def translateAggregates(
 
     # order by
     if traverse(q.orderby, _hasAggregate, complete=False):
-        q.orderby = traverse(q.orderby, _sample)
+        q.orderby = traverse(
+            q.orderby, functools.partial(_sample, bound_vars=bound_vars)
+        )
         traverse(q.orderby, functools.partial(_aggs, A=A))
 
-    # sample all other select vars
-    # TODO: only allowed for vars in group-by?
+    # sample all projected group-by vars
     if q.projection:
         for v in q.projection:
             if v.var:
@@ -721,14 +874,20 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
     M = translateGroupGraphPattern(q.where)
     where_scope = _inScopeVars(M)
 
+    for clause in (q.projection, q.groupby, q.having, q.orderby):
+        _checkNestedQueries(clause)
+
     aggregate = False
     conditions = []
     if q.groupby:
         # convert "GROUP BY (?expr as ?var)" to an Extend
         for c in q.groupby.condition:
             if isinstance(c, CompValue) and c.name == "GroupAs":
-                M = Extend(M, c.expr, c.var)
-                c = c.var
+                if c.var is not None:
+                    M = Extend(M, c.expr, c.var)
+                    c = c.var
+                else:
+                    c = c.expr
             conditions.append(c)
 
         M = Group(p=M, expr=conditions)
@@ -960,6 +1119,7 @@ def translateUpdate1(u: CompValue, prologue: Prologue) -> CompValue:
         if u.insert:
             u.insert["triples"], u.insert["quads"] = translateQuads(u.insert.quads)
         u["where"] = translateGroupGraphPattern(u.where)
+        _store_exists_graphs(u.where)
     else:
         raise Exception("Unknown type of update operation: %s" % u)
 
@@ -1028,6 +1188,7 @@ def translateQuery(
     res = traverse(res, visitPost=simplify)
     _traverseAgg(res, visitor=analyse)
     _traverseAgg(res, _addVars)
+    _store_exists_graphs(res)
 
     return Query(prologue, res)
 
@@ -1133,6 +1294,9 @@ class _AlgebraTranslator:
         # other Extend is a BIND. Holding them keeps their ids from going to the
         # nodes of a SERVICE body converted later.
         self._select_expressions_by_id: dict[int, CompValue] = {}
+        # The FROM and FROM NAMED clauses of the query, which only the outermost
+        # SELECT can have.
+        self._dataset_clause: str = ""
 
     def _clause_placeholder(self, clause: str) -> str:
         """Placeholder for a clause, such as GroupBy, of the innermost SELECT."""
@@ -1209,6 +1373,14 @@ class _AlgebraTranslator:
             if node.name == "SelectQuery":
                 self._alg_translation = (
                     "SELECT {" + node.p.name + "}" + self._values_placeholder(node.p)
+                )
+                self._dataset_clause = "".join(
+                    (
+                        " FROM NAMED " + clause.named.n3()
+                        if clause.named is not None
+                        else " FROM " + clause.default.n3()
+                    )
+                    for clause in node.datasetClause or []
                 )
 
             # 18.2 Graph Patterns
@@ -1413,11 +1585,18 @@ class _AlgebraTranslator:
                 order_by_pattern = ""
                 if node.p.name == "OrderBy":
                     order_by_pattern = "ORDER BY {OrderConditions}"
+                # A subquery cannot have a dataset clause.
+                has_dataset_clause = not self._select_ids and bool(self._dataset_clause)
                 self._select_ids.append(id(node))
                 self._replace(
                     "{Project}",
                     # SELECT * with no variables in scope projects none.
                     (" ".join(project_variables) or "*")
+                    + (
+                        self._clause_placeholder("Dataset")
+                        if has_dataset_clause
+                        else ""
+                    )
                     + "{{"
                     + node.p.name
                     + "}}"
@@ -1440,6 +1619,12 @@ class _AlgebraTranslator:
                 self._replace(self._clause_placeholder("GroupBy"), "")
                 self._replace(self._clause_placeholder("Having"), "")
                 self._replace(self._clause_placeholder("Values"), "")
+                # Insert dataset IRIs only after aggregate replacements, since
+                # their query strings may contain names such as ?__agg_1__.
+                if has_dataset_clause:
+                    self._replace(
+                        self._clause_placeholder("Dataset"), self._dataset_clause
+                    )
                 self._select_ids.pop()
                 return node
             elif node.name == "Distinct":
@@ -1527,7 +1712,13 @@ class _AlgebraTranslator:
                 arg3 = self.convert_node_arg(node.arg3)
 
                 if_expression = (
-                    "IF(" + "{" + node.arg1.name + "}, " + arg2 + ", " + arg3 + ")"
+                    "IF("
+                    + self.convert_node_arg(node.arg1)
+                    + ", "
+                    + arg2
+                    + ", "
+                    + arg3
+                    + ")"
                 )
                 self._replace("{Builtin_IF}", if_expression)
             elif node.name.endswith("COALESCE"):
@@ -1636,9 +1827,12 @@ class _AlgebraTranslator:
                     "STRLEN(" + self.convert_node_arg(node.arg) + ")",
                 )
             elif node.name.endswith("Builtin_SUBSTR"):
-                args = [self.convert_node_arg(node.arg), node.start]
+                args = [
+                    self.convert_node_arg(node.arg),
+                    self.convert_node_arg(node.start),
+                ]
                 if node.length:
-                    args.append(node.length)
+                    args.append(self.convert_node_arg(node.length))
                 expr = "SUBSTR(" + ", ".join(args) + ")"
                 self._replace("{Builtin_SUBSTR}", expr)
             elif node.name.endswith("Builtin_UCASE"):

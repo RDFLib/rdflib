@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
 
-from rdflib import Dataset, Graph
+import pytest
+
+from rdflib import Dataset, Graph, Literal, URIRef
 
 
 def test_hext_graph():
@@ -385,9 +387,23 @@ def test_hext_dataset_linecount():
             total_triples += 1
     assert total_triples == 18
 
-    # count the number of serialized Hextuples, should be 22, as per the original file
+    # one Hextuple per triple: the file repeats its 4 default-graph lines
     lc = len(d.serialize(format="hext").splitlines())
-    assert lc == 22
+    assert lc == 18
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_hext_default_graph_written_once(named: bool):
+    d = Dataset()
+    triple = (URIRef("urn:s"), URIRef("urn:p"), Literal("x"))
+    d.default_graph.add(triple)
+    if named:
+        d.graph(URIRef("urn:g")).add(triple)
+
+    graph_names = [
+        json.loads(line)[5] for line in d.serialize(format="hext").splitlines()
+    ]
+    assert sorted(graph_names) == (["", "urn:g"] if named else [""])
 
 
 def test_roundtrip():
@@ -401,7 +417,8 @@ def test_roundtrip():
     with open(
         str(Path(__file__).parent.parent / "data/test_parser_hext_multigraph.ndjson")
     ) as i:
-        ordered_input = "".join(sorted(i.readlines())).strip()
+        # the file repeats its default-graph lines; each triple is serialized once
+        ordered_input = "\n".join(sorted(set(i.read().splitlines()))).strip()
         normalized_ordered_input = ordered_input.replace(", ", ",")
 
     ordered_output = "\n".join(sorted(d.serialize(format="hext").split("\n"))).strip()

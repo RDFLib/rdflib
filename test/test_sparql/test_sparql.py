@@ -1359,3 +1359,201 @@ def test_order_by_expression_erroring_for_every_solution(order_by: str) -> None:
     query = f"SELECT ?o WHERE {{ VALUES ?o {{ 1 2 }} }} ORDER BY {order_by}"
     rows = [row for row in Graph().query(query)]
     assert sorted(rows) == [(Literal(1),), (Literal(2),)]
+
+
+@pytest.mark.parametrize("op", [">", "<", ">=", "<="])
+def test_ordering_a_string_against_a_number_is_a_type_error(op: str) -> None:
+    """`"n/a" > 26` has no SPARQL operator, so the FILTER drops the string."""
+    query = f'SELECT ?v WHERE {{ VALUES ?v {{ "n/a" 26 }} FILTER(?v {op} 25) }}'
+    expected = [] if op in ("<", "<=") else [(Literal(26),)]
+    assert list(Graph().query(query)) == expected
+
+
+@pytest.mark.parametrize("op", [">", "<", ">=", "<="])
+@pytest.mark.parametrize(
+    ("number", "other"),
+    [
+        ("25", '"n/a"'),
+        ('"25"^^xsd:unsignedShort', '"30"^^xsd:string'),
+        ("25", "true"),
+        ("25", '"n/a"@en'),
+    ],
+)
+def test_mixed_ordering_type_error(op: str, number: str, other: str) -> None:
+    """SPARQL 1.1 §17.3 defines no ordering between numbers and non-numbers."""
+    # FILTER also drops false, but only an error triggers the COALESCE fallback.
+    query = (
+        f'SELECT (COALESCE({other} {op} {number}, "error") AS ?forward) '
+        f'(COALESCE({number} {op} {other}, "error") AS ?reverse) WHERE {{}}'
+    )
+    assert list(Graph().query(query, initNs={"xsd": XSD})) == [
+        (Literal("error"), Literal("error"))
+    ]
+
+
+def test_ordering_different_numeric_datatypes() -> None:
+    query = """
+        SELECT ("2"^^xsd:unsignedShort < "10"^^xsd:unsignedLong AS ?derived)
+               (10 > 2e0 AS ?promoted)
+               (COALESCE("2"^^xsd:unsignedShort > 10, "error") AS ?greater)
+        WHERE {}
+    """
+    assert list(Graph().query(query, initNs={"xsd": XSD})) == [
+        (Literal(True), Literal(True), Literal(False))
+    ]
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "?a ?b ?c FILTER EXISTS { ?a <http://example.org/p> ?v }",
+        "?a ?b ?c FILTER NOT EXISTS { ?a <http://example.org/p> ?v }",
+        "?a ?b ?c BIND(EXISTS { ?a <http://example.org/p> ?v } AS ?e)",
+    ],
+)
+def test_exists_graph_pattern_is_in_algebra(where: str) -> None:
+    """The algebra holds the translated graph pattern of an EXISTS, so its
+    triples are tuples in a BGP, as elsewhere in the algebra.
+
+    This is issue https://github.com/RDFLib/rdflib/issues/1329
+    """
+    query = translateQuery(parseQuery(f"SELECT * WHERE {{ {where} }}"))
+
+    exists_graphs: list[CompValue] = []
+
+    def find_exists(node: Any) -> None:
+        if isinstance(node, CompValue) and node.name in (
+            "Builtin_EXISTS",
+            "Builtin_NOTEXISTS",
+        ):
+            exists_graphs.append(node["graph"])
+
+    rdflib.plugins.sparql.algebra.traverse(query.algebra, visitPost=find_exists)
+    assert len(exists_graphs) == 1
+
+    names: list[str] = []
+    triples: list[Any] = []
+
+    def collect(node: Any) -> None:
+        if isinstance(node, CompValue):
+            names.append(node.name)
+            if node.name == "BGP":
+                triples.extend(node.triples)
+
+    rdflib.plugins.sparql.algebra.traverse(exists_graphs[0], visitPost=collect)
+
+    assert "GroupGraphPatternSub" not in names
+    assert "TriplesBlock" not in names
+    assert triples == [(Variable("a"), URIRef("http://example.org/p"), Variable("v"))]
+
+
+@pytest.mark.parametrize(
+    "translate",
+    [
+        pytest.param(
+            lambda: translateQuery(
+                parseQuery(
+                    """
+                    SELECT * WHERE {
+                        ?a ?b ?c
+                        FILTER EXISTS { ?a ?b ?d FILTER NOT EXISTS { ?d ?b ?e } }
+                    }
+                    """
+                )
+            ),
+            id="nested-exists",
+        ),
+        pytest.param(
+            lambda: translateQuery(
+                parseQuery(
+                    """
+                    SELECT * WHERE {
+                        ?a ?b ?c
+                        FILTER EXISTS { SELECT ?a WHERE { ?a ?b ?d } }
+                    }
+                    """
+                )
+            ),
+            id="subquery-in-exists",
+        ),
+        pytest.param(
+            lambda: rdflib.plugins.sparql.algebra.translateUpdate(
+                rdflib.plugins.sparql.parser.parseUpdate(
+                    """
+                    DELETE { ?a ?b ?c } WHERE {
+                        ?a ?b ?c FILTER NOT EXISTS { ?c ?b ?d }
+                    }
+                    """
+                )
+            ),
+            id="update",
+        ),
+    ],
+)
+def test_no_parse_tree_in_exists_graph_pattern(translate: Callable[[], Any]) -> None:
+    """No EXISTS in the algebra keeps the parse tree of its graph pattern."""
+    translated = translate()
+    tree = getattr(translated, "algebra", None)
+    names: list[str] = []
+
+    def collect(node: Any) -> None:
+        if isinstance(node, CompValue):
+            names.append(node.name)
+
+    rdflib.plugins.sparql.algebra.traverse(tree, visitPost=collect)
+
+    assert names.count("Builtin_EXISTS") + names.count("Builtin_NOTEXISTS") >= 1
+    assert "GroupGraphPatternSub" not in names
+    assert "TriplesBlock" not in names
+    assert "SubSelect" not in names
+
+
+@pytest.mark.parametrize(
+    "query, expected",
+    [
+        pytest.param(
+            """
+            SELECT ?a WHERE {
+                ?a :p ?x
+                FILTER EXISTS { ?a :p ?v . { ?b :q ?w FILTER(!bound(?v)) } }
+            }
+            """,
+            [{Variable("a"): EGDC.a}],
+            id="filter-in-group-in-exists",
+        ),
+        pytest.param(
+            """
+            SELECT * WHERE {
+                ?a :p ?x
+                BIND(EXISTS { SELECT ?z WHERE { ?a ?y ?z } } AS ?e)
+            }
+            """,
+            [
+                {
+                    Variable("a"): EGDC.a,
+                    Variable("x"): EGDC.v,
+                    Variable("e"): Literal(True),
+                }
+            ],
+            id="select-star-with-subquery-in-exists",
+        ),
+    ],
+)
+def test_exists_graph_pattern_evaluation(
+    query: str, expected: list[dict[Variable, Any]]
+) -> None:
+    """Keeping the EXISTS graph pattern in the algebra does not change how it
+    is evaluated, or which variables SELECT * projects."""
+    graph = Graph()
+    graph.parse(
+        format="turtle",
+        data=f"""
+        PREFIX : <{EGDC}>
+        :a :p :v .
+        :b :q :w .
+        """,
+    )
+    result = graph.query(f"PREFIX : <{EGDC}> {query}")
+    assert result.vars is not None
+    assert set(result.vars) == set(expected[0])
+    assert_bindings_collections_equal(result.bindings, expected)

@@ -28,21 +28,6 @@ MARK_DICT: MarksDictType = {
     f"{REMOTE_BASE_IRI}aggregates/manifest#agg-err-01": pytest.mark.xfail(
         reason="Error in AVG should return no binding but it does."
     ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg08": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg09": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg10": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg11": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg12": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
     f"{REMOTE_BASE_IRI}delete/manifest#dawg-delete-using-02a": pytest.mark.xfail(
         reason="known issue"
     ),
@@ -163,12 +148,6 @@ MARK_DICT: MarksDictType = {
     f"{REMOTE_BASE_IRI}entailment/manifest#sparqldl-13": pytest.mark.xfail(
         reason="entailment not implemented"
     ),
-    f"{REMOTE_BASE_IRI}grouping/manifest#group06": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}grouping/manifest#group07": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
     f"{REMOTE_BASE_IRI}service/manifest#service1": pytest.mark.skip(
         reason="need custom handling"
     ),
@@ -189,12 +168,6 @@ MARK_DICT: MarksDictType = {
     ),
     f"{REMOTE_BASE_IRI}service/manifest#service7": pytest.mark.skip(
         reason="test not supported"
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_43": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_44": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
     ),
     f"{REMOTE_BASE_IRI}syntax-update-1/manifest#test_43": pytest.mark.xfail(
         reason="Parses sucessfully instead of failing."
