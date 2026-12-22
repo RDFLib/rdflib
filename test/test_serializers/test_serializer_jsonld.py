@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from rdflib import Graph, Literal
+from rdflib.compare import isomorphic
 from rdflib.namespace import XSD
 from rdflib.plugins.shared.jsonld.context import Context
 from test.utils.namespace import EGDO
@@ -43,6 +44,47 @@ def test_serialize_context(input: dict[str, Any] | Context) -> None:
     logging.debug("data = %s", data)
     obj = json.loads(data)
     assert obj["@context"] == {"eg": f"{EGDO}"}
+
+
+def test_serialize_context_vocab_reads_back() -> None:
+    """
+    With a Context that has @vocab, the output's @context keeps it, so the
+    output reads back as the same graph.
+    """
+    graph = Graph()
+    graph.add((EGDO.subject, EGDO.name, Literal("A")))
+    graph.add((EGDO.subject, EGDO.knows, EGDO.object0))
+    context = Context(
+        {
+            "@vocab": f"{EGDO}",
+            "knows": {"@id": f"{EGDO.knows}", "@container": ["@index", "@set"]},
+            "knowsAll": {"@id": f"{EGDO.knows}", "@container": "@set"},
+        }
+    )
+    data = graph.serialize(format="json-ld", context=context)
+    assert json.loads(data)["@context"]["@vocab"] == f"{EGDO}"
+    assert isomorphic(Graph().parse(data=data, format="json-ld"), graph)
+
+
+@pytest.mark.parametrize(
+    "vocab", [None, "http://vocab.example.org/"], ids=["without-vocab", "with-vocab"]
+)
+def test_serialize_context_type_with_base_reads_back(vocab: str | None) -> None:
+    """
+    With a Context that has @base, a term's datatype is written in full in the
+    output's @context, so the output reads back with the same datatype.
+    """
+    graph = Graph()
+    graph.add((EGDO.subject, EGDO.predicate, Literal("v", datatype=EGDO.T)))
+    source: dict[str, Any] = {
+        "@base": f"{EGDO}doc",
+        "p": {"@id": f"{EGDO.predicate}", "@type": f"{EGDO.T}"},
+    }
+    if vocab:
+        source["@vocab"] = vocab
+    data = graph.serialize(format="json-ld", context=Context(source))
+    assert json.loads(data)["@context"]["p"]["@type"] == f"{EGDO.T}"
+    assert isomorphic(Graph().parse(data=data, format="json-ld"), graph)
 
 
 @pytest.mark.parametrize(
