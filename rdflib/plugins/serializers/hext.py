@@ -64,7 +64,9 @@ class HextuplesSerializer(Serializer):
             self.graphs = list(store.graphs())
             if store.default_graph:
                 self.default_graph = store.default_graph
-                self.graphs.append(store.default_graph)
+                # graphs() already yields the default graph once it has triples.
+                if store.default_graph not in self.graphs:
+                    self.graphs.append(store.default_graph)
             else:
                 self.default_graph = None
         else:
