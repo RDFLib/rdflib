@@ -49,6 +49,7 @@ from rdflib.term import (
     _XSD_TIME,
     Literal,
     URIRef,
+    Variable,
     _reset_bindings,
     bind,
 )
@@ -89,6 +90,27 @@ xmlns:foo="http://example.org/foo#">
     a = rdflib.Literal("a\\b")
     b = list(g.objects())[0]
     assert a == b
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        'x\n"',
+        'x\n""',
+        'x\n\\"',
+        'x\n\\\\"',
+        'x\n\\"""',
+        "x\n\\",
+    ],
+)
+def test_n3_long_literal_ending_in_quote(value: str) -> None:
+    """
+    A multi-line literal is written in triple quotes, so a quote at the end
+    has to be escaped, also when a backslash comes right before it.
+    """
+    literal = rdflib.Literal(value)
+    result = rdflib.Graph().query(f"SELECT ?x WHERE {{ BIND({literal.n3()} AS ?x) }}")
+    assert [b[Variable("x")] for b in result.bindings] == [literal]
 
 
 def test_literal_from_bool() -> None:
@@ -140,14 +162,32 @@ def test_cant_pass_invalid_lang(
         ("0", XSD.double, False),
         ("0.1", XSD.double, False),
         ("0.1", XSD.decimal, False),
+        (".5", XSD.decimal, False),
+        ("5.", XSD.decimal, False),
+        ("+1.5", XSD.decimal, False),
+        (" 1.5 ", XSD.decimal, False),
         ("0.g", XSD.decimal, True),
+        ("NaN", XSD.decimal, True),
+        ("sNaN", XSD.decimal, True),
+        ("INF", XSD.decimal, True),
+        ("-INF", XSD.decimal, True),
+        ("+INF", XSD.decimal, True),
+        ("Infinity", XSD.decimal, True),
+        ("-Infinity", XSD.decimal, True),
+        ("1e5", XSD.decimal, True),
+        ("1e-31", XSD.decimal, True),
+        ("1_000", XSD.decimal, True),
+        ("١.٢", XSD.decimal, True),
+        ("", XSD.decimal, True),
+        (".", XSD.decimal, True),
         ("b", XSD.integer, True),
         ("2147483647", XSD.int, False),
         ("2147483648", XSD.int, True),
         ("2147483648", XSD.integer, False),
         ("valid ASCII", XSD.string, False),
         pytest.param("هذا رجل ثلج⛄", XSD.string, False, id="snowman-ar"),
-        ("More ASCII", None, None),
+        # A literal without a datatype is an xsd:string literal.
+        ("More ASCII", None, False),
         ("Not a valid time", XSD.time, True),
         ("Not a valid date", XSD.date, True),
         ("7264666c6962", XSD.hexBinary, False),
@@ -492,8 +532,9 @@ def test_ill_typed_literals(
             Literal("5"),
             Literal("10", datatype=_XSD_INTEGER),
             "aminusb",
+            # A literal without a datatype is an xsd:string literal.
             TypeError(
-                "Minuend Literal must have Numeric, Date, Datetime or Time datatype."
+                "Cannot subtract a Literal of datatype http://www.w3.org/2001/XMLSchema#integer from a Literal of datatype http://www.w3.org/2001/XMLSchema#string"
             ),
         ),
         (
@@ -501,7 +542,7 @@ def test_ill_typed_literals(
             Literal("10", datatype=_XSD_INTEGER),
             "bminusa",
             TypeError(
-                "Subtrahend Literal must have Numeric, Date, Datetime or Time datatype."
+                "Cannot subtract a Literal of datatype http://www.w3.org/2001/XMLSchema#string from a Literal of datatype http://www.w3.org/2001/XMLSchema#integer"
             ),
         ),
         *affix_tuples(
@@ -702,7 +743,6 @@ _DECIMAL_40_DIGITS = "1.234567890123456789012345678901234567890"
         pytest.param(abs, f"-{_DECIMAL_40_DIGITS}", _DECIMAL_40_DIGITS, id="abs-40"),
         pytest.param(operator.neg, "0.0", "-0.0", id="neg-zero"),
         pytest.param(abs, "-0.0", "0.0", id="abs-negative-zero"),
-        pytest.param(operator.neg, "sNaN", "-sNaN", id="neg-snan"),
     ],
 )
 def test_decimal_unary_operators(
@@ -710,6 +750,12 @@ def test_decimal_unary_operators(
 ) -> None:
     result = op(Literal(value, datatype=XSD.decimal))
     assert result == Literal(expected, datatype=XSD.decimal)
+
+
+def test_decimal_unary_neg_python_snan_uses_copy_negate() -> None:
+    result = -Literal(Decimal("sNaN"))
+    assert str(result) == "-sNaN"
+    assert result.datatype == XSD.decimal
 
 
 @pytest.mark.parametrize(
@@ -794,7 +840,7 @@ def test_no_dangling_point() -> None:
     """confirms the fix for https://github.com/RDFLib/rdflib/issues/237"""
     vv = Literal("0.88", datatype=_XSD_DOUBLE)
     out = vv._literal_n3(use_plain=True)
-    assert out in ["8.8e-01", "0.88"], out
+    assert out == '"0.88"^^<http://www.w3.org/2001/XMLSchema#double>'
 
 
 def test_true_boolean() -> None:
@@ -879,7 +925,7 @@ def test_specific_binding(clear_bindings: None) -> None:
     normal_l = Literal(s)
     assert str(normal_l) == s
     assert normal_l.toPython() == s
-    assert normal_l.datatype is None
+    assert normal_l.datatype == XSD.string
 
     specific_l = Literal("--%s--" % s, datatype=datatype)
     assert str(specific_l) == lexify(s)
@@ -929,6 +975,10 @@ def test_specific_binding(clear_bindings: None) -> None:
         ("", XSD.base64Binary, bytes),
         ("0.0000000000000000000000000000001", XSD.decimal, Decimal),
         ("0.1", XSD.decimal, Decimal),
+        ("1e-31", XSD.decimal, None),  # This is not a valid decimal value
+        ("NaN", XSD.decimal, None),
+        ("INF", XSD.decimal, None),
+        ("-INF", XSD.decimal, None),
         ("1", XSD.integer, int),
     ]
     + [
@@ -943,7 +993,6 @@ def test_specific_binding(clear_bindings: None) -> None:
             ("1921-05-01+00:00", XSD.date, datetime.date),
             ("1921-05-01+00:00", XSD.date, datetime.date),
             ("1921-05-01T00:00:00Z", XSD.dateTime, datetime.datetime),
-            ("1e-31", XSD.decimal, None),  # This is not a valid decimal value
         ]
     ],
 )
@@ -956,6 +1005,15 @@ def test_literal_construction_value_class(
     else:
         assert literal.value is None
     assert lexical == f"{literal}"
+
+
+def test_invalid_decimal_does_not_log_input(caplog: pytest.LogCaptureFixture) -> None:
+    lexical = "private-decimal-input"
+    literal = Literal(lexical, datatype=XSD.decimal)
+
+    assert literal.ill_typed
+    assert "Failed to convert" in caplog.text
+    assert lexical not in caplog.text
 
 
 def test_exception_in_converter(
@@ -1004,7 +1062,7 @@ class _UnknownType:
     [
         (
             lambda: Literal("foo"),
-            LiteralChecker("foo", None, None, None, "foo"),
+            LiteralChecker("foo", None, XSD.string, False, "foo"),
         ),
         (
             lambda: Literal("foo", None, ""),

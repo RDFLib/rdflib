@@ -215,6 +215,7 @@ class Result:
         """a list of variables contained in the result"""
         self._bindings: MutableSequence[Mapping[Variable, Identifier]] = None  # type: ignore[assignment]
         self._genbindings: Optional[Iterator[Mapping[Variable, Identifier]]] = None
+        self._source_format: str | None = None
         self.askAnswer: bool | None = None
         self.graph: Graph | None = None
 
@@ -264,11 +265,13 @@ class Result:
         parser = plugin.get(plugin_key, ResultParser)()
 
         # type error: Argument 1 to "parse" of "ResultParser" has incompatible type "Optional[IO[Any]]"; expected "IO[Any]"
-        return parser.parse(
+        result = parser.parse(
             source,  # type: ignore[arg-type]
             content_type=content_type,
             **kwargs,
         )
+        result._source_format = plugin_key
+        return result
 
     def serialize(
         self,
@@ -293,6 +296,7 @@ class Result:
                 Some example formats are
                 [csv][rdflib.plugins.sparql.results.csvresults.CSVResultSerializer],
                 [json][rdflib.plugins.sparql.results.jsonresults.JSONResultSerializer],
+                [tsv][rdflib.plugins.sparql.results.tsvresults.TSVResultSerializer],
                 [txt][rdflib.plugins.sparql.results.txtresults.TXTResultSerializer]
                 or
                 [xml][rdflib.plugins.sparql.results.xmlresults.XMLResultSerializer]
@@ -367,16 +371,14 @@ class Result:
 
             if self._genbindings:
                 for b in self._genbindings:
-                    if b:  # don't add a result row in case of empty binding {}
-                        self._bindings.append(b)
-                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+                    self._bindings.append(b)
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
                 self._genbindings = None
             else:
                 for b in self._bindings:
-                    if b:  # don't add a result row in case of empty binding {}
-                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
 
     def __getattr__(self, name: str) -> Any:
         if self.type in ("CONSTRUCT", "DESCRIBE") and self.graph is not None:

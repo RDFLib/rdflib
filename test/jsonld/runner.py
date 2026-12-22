@@ -206,7 +206,7 @@ def do_test_html(suite_base, cat, num, inputpath, expectedpath, context, options
 
     elif expectedpath.endswith(".jsonld"):
         expected_graph = ConjunctiveGraph()
-        with open(expectedpath) as f:
+        with open(expectedpath, encoding="utf-8") as f:
             data = f.read()
         expected_graph.parse(data=data, format="json-ld")
 
@@ -225,14 +225,14 @@ def do_test_html(suite_base, cat, num, inputpath, expectedpath, context, options
 
 def _load_nquads(source):
     graph = ConjunctiveGraph()
-    with open(source) as f:
+    with open(source, encoding="utf-8") as f:
         data = f.read()
     graph.parse(data=data, format="nquads")
     return graph
 
 
 def _load_json(source):
-    with open(source) as f:
+    with open(source, encoding="utf-8") as f:
         return json.load(f)
 
 

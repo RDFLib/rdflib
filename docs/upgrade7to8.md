@@ -11,6 +11,17 @@ RDFLib 8 requires Python 3.11 or later. Python 3.10 reached end of life on
 The optional `lxml` dependency now requires version 4.9.1 or later for
 Python 3.11 compatibility.
 
+## Dataset.contexts
+
+`Dataset.contexts()` was deprecated in RDFLib 7 and is now removed. Use
+[`Dataset.graphs()`][rdflib.graph.Dataset.graphs], which takes the same
+optional triple argument and yields the same graphs, including the default
+graph.
+
+Accessing `contexts` on a `Dataset` now raises `AttributeError`, rather than
+falling back to the inherited `ConjunctiveGraph.contexts()`.
+`ConjunctiveGraph.contexts()` is unchanged.
+
 ## Dataset length
 
 `len(dataset)` now counts quads: identical triples in different graphs count
@@ -30,6 +41,32 @@ Results are not cached, so repeated checks repeat the work. Avoid assuming
 these operations are constant-time, especially in loops over large or remote
 datasets. A dataset containing only empty named graphs has length zero and is
 false, even though those graph names remain present.
+
+## `Dataset.default_context`
+
+`Dataset.default_context`, deprecated since RDFLib 7.3, is removed. Use
+`Dataset.default_graph` instead. Reading or setting `default_context` on a
+`Dataset` raises `AttributeError`.
+
+`ConjunctiveGraph.default_context` is unchanged.
+
+## SPARQL multiplication and division
+
+SPARQL `*` and `/` now give the result the promoted type of their operands, as
+XPath's `op:numeric-multiply` and `op:numeric-divide` define it and as `+` and
+`-` already did:
+
+- An integer times an integer is an `xsd:integer`, and exact for large values.
+  It was an `xsd:decimal`, rounded to 28 digits.
+- A product or quotient with an `xsd:float` or `xsd:double` operand is a float
+  or double, also when that operand comes first, so `toPython()` gives a
+  Python `float` where it gave a `Decimal`.
+- A float or double divided by zero is `INF`, `-INF` or `NaN` instead of an
+  error. Integer and decimal division by zero are still errors.
+- An ill-typed operand, such as `"abc"^^xsd:integer`, is an error.
+
+`DATATYPE()`, `sameTerm()`, `DISTINCT` and joins on such computed values change
+accordingly.
 
 ## Infinite and NaN doubles
 
@@ -56,3 +93,163 @@ N-Triples, N-Quads, RDF/XML, TriX, HexT, Patch and SPARQL results change.
   RDFLib 8 reads such data back as `INF` and `NaN`, but can't find or remove
   it by value. To migrate such a store, export its data with RDFLib 8 and load
   it into a new store.
+
+## Numeric and boolean literal serialization
+
+Turtle, N3, TriG and SPARQL TSV preserve the lexical forms of `xsd:integer`,
+`xsd:decimal`, `xsd:double` and `xsd:boolean` literals when choosing shorthand.
+For example, a boolean with the lexical form `1` is written as
+`"1"^^xsd:boolean`. A double with the lexical form `1.5` is written with its
+datatype, while `1.5E0` can be written bare.
+Applications that compare exact serializer output may see these spelling changes.
+
+## Literals always have a datatype
+
+Every RDF 1.1 literal has a datatype ([RDF 1.1 Concepts and Abstract Syntax,
+§3.3](https://www.w3.org/TR/rdf11-concepts/#section-Graph-Literal)), and
+[`Literal.datatype`][rdflib.term.Literal.datatype] is no longer `None`:
+
+- A literal with a language tag has the datatype `rdf:langString`.
+- A literal without a datatype or a language tag has the datatype
+  `xsd:string`: a simple literal is syntactic sugar for an `xsd:string`
+  literal.
+
+So `Literal("a")` and `Literal("a", datatype=XSD.string)` are now the same
+literal: they are equal, have the same hash, and a graph holds one triple for
+`"a"` and `"a"^^xsd:string`. In SPARQL, the triple pattern `?s ?p "a"`,
+`sameTerm`, `DISTINCT` and `GROUP BY` treat them as one. RDFLib 7 kept them
+apart, so data whose JSON-LD context or store typed a string `xsd:string` did
+not match a simple literal in a query or in a SHACL `sh:in` list.
+
+What changes for code:
+
+- Code that tests `literal.datatype is None` to find a string must test
+  `literal.datatype == XSD.string`, or `literal.language` for a
+  language-tagged one. Code that tests `if literal.datatype:` before
+  `elif literal.language:` now always takes the first branch; test the
+  language first.
+- Code that writes literals, such as a serializer plugin, leaves out an
+  implied datatype: `rdf:langString` when the literal has a language tag, and
+  `xsd:string`.
+- `ill_typed` is `False` for simple and language-tagged literals, as for any
+  `xsd:string` literal, where it was `None`.
+- A language tag together with a datatype other than `rdf:langString` raises
+  `TypeError`; `Literal("a", lang="en", datatype=RDF.langString)` is accepted.
+- `Literal(literal, datatype=...)` no longer keeps the language tag of
+  `literal`, and `Literal(literal, lang=...)` no longer keeps its datatype, as a
+  literal has only the datatype its language tag implies. So the SPARQL cast
+  `xsd:string("a"@en)` gives `"a"`.
+- A simple or language-tagged literal pickles as before, so pickles and
+  persistent stores that index literals by their pickle, such as the BerkeleyDB
+  store, find it under the same key. A literal stored with an explicit
+  `^^xsd:string` by RDFLib 7 has a different key, so RDFLib 8 can't find or
+  remove it by value, and a store that holds both `"a"` and `"a"^^xsd:string`
+  holds the same triple twice. To migrate such a store, export its data with
+  RDFLib 8 and load it into a new store.
+
+Output is unchanged for simple and language-tagged literals, including their
+order. A literal given the datatype `xsd:string` explicitly is now written as a
+simple literal, `"a"` rather than `"a"^^xsd:string`, by `n3()`, `repr()` and
+the N-Triples, N-Quads, Turtle, N3, TriG, RDF/XML, TriX, JSON-LD and SPARQL
+results serializers, as canonical N-Triples requires; no `xsd:` prefix is
+declared for it. The SPARQL stores send it the same way, so an endpoint that
+still keeps `"a"` and `"a"^^xsd:string` apart no longer matches data it holds
+as `"a"^^xsd:string`.
+
+The JSON-LD serializer writes an `xsd:string` literal without `@type`, as RDF
+to Object Conversion does ([JSON-LD 1.1 Processing Algorithms and API,
+§8.5.2](https://www.w3.org/TR/json-ld11-api/#rdf-to-object-conversion)). So it
+no longer uses a context term with `"@type": "xsd:string"` for it, and writes
+the property's IRI instead, unless the context has a term for it without a
+type. JSON-LD compaction, as in pyld, chooses the same.
+
+In SPARQL, `STRLANG` accepts an `xsd:string` literal. The W3C tests
+`strlang03-rdf11`, `distinct-2` and `distinct-9`, which were updated for
+RDF 1.1, pass.
+
+## `evalPath`
+
+`rdflib.paths.evalPath` is removed. Use `rdflib.paths.eval_path`, which takes the
+same arguments.
+
+## JSON-LD error codes
+
+The JSON-LD error codes in `rdflib.plugins.shared.jsonld.errors`, such as
+`INVALID_CONTEXT_ENTRY`, are now subclasses of `JSONLDException` instead of
+shared instances of it, so each error raises a new exception. A caught
+exception is therefore never the same object as the code: replace
+`e is errors.INVALID_CONTEXT_ENTRY` or `e == errors.INVALID_CONTEXT_ENTRY` with
+`isinstance(e, errors.INVALID_CONTEXT_ENTRY)`, or catch the code with
+`except errors.INVALID_CONTEXT_ENTRY`. The message is the error code, as
+before, and the `code` attribute also holds it, so
+`str(errors.INVALID_CONTEXT_ENTRY)` becomes `errors.INVALID_CONTEXT_ENTRY.code`.
+
+## Turtle serialization
+
+`format="turtle"`, and its aliases `ttl` and `text/turtle`, now select the
+serializer RDFLib 7 called `longturtle`. It writes `PREFIX` rather than
+`@prefix`, and prefers new lines to compactness, so that changes to a file
+show as small diffs. `longturtle` remains a name for it. The RDFLib 7 layout is
+available as `origturtle`. TriG output uses the new layout; N3 output keeps the
+previous one.
+
+[`TurtleSerializer`][rdflib.plugins.serializers.turtle.TurtleSerializer] is now
+that serializer, and the RDFLib 7 `TurtleSerializer` is
+[`OrigTurtleSerializer`][rdflib.plugins.serializers.origturtle.OrigTurtleSerializer].
+The module `rdflib.plugins.serializers.longturtle` is removed. A subclass that
+relies on the RDFLib 7 layout or its methods should extend
+`OrigTurtleSerializer`.
+
+The methods and attributes of `OrigTurtleSerializer`, `N3Serializer`,
+`TrigSerializer` and their base `RecursiveSerializer` now have snake_case
+names. A subclass that overrides a method or attribute under its old name is
+no longer used, and nothing reports it, so rename such overrides:
+
+| RDFLib 7 | RDFLib 8 |
+| --- | --- |
+| `addNamespace` | `add_namespace` |
+| `buildPredicateHash` | `build_predicate_hash` |
+| `checkSubject` | `check_subject` |
+| `doList` | `do_list` |
+| `endDocument` | `end_document` |
+| `indentString` | `indent_string` |
+| `isDone` | `is_done` |
+| `isValidList` | `is_valid_list` |
+| `maxDepth` | `max_depth` |
+| `objectList` | `object_list` |
+| `orderSubjects` | `order_subjects` |
+| `predicateList` | `predicate_list` |
+| `predicateOrder` | `predicate_order` |
+| `preprocessTriple` | `preprocess_triple` |
+| `sortProperties` | `sort_properties` |
+| `startDocument` | `start_document` |
+| `subjectDone` | `subject_done` |
+| `topClasses` | `top_classes` |
+
+`getQName` keeps its name. It was already deprecated in RDFLib 7 and still
+warns; use `get_pname` instead.
+
+## SPARQL solutions that bind no variable
+
+Iterating a SELECT [`Result`][rdflib.query.Result] now yields a row for a
+solution that binds no variable, as `len()`, `bool()`, `bindings` and the
+JSON and XML serializers already counted it. Such a row holds `None` for
+every variable. RDFLib 7 iterated no row for it. Queries that give such a
+solution include:
+
+- the empty group pattern, so `SELECT ?x WHERE {}` gives `(None,)`;
+- an aggregate without `GROUP BY` over no matches, such as
+  `SELECT (MAX(?o) AS ?m) WHERE { ?s <urn:p> ?o }` on a graph without
+  `<urn:p>`;
+- a pattern that is only an `OPTIONAL`, such as
+  `SELECT ?o WHERE { OPTIONAL { <urn:s> <urn:p> ?o } }`, when it does not
+  match;
+- a projected expression that raises an error, when no other variable is
+  bound.
+
+A query with no solutions still yields no rows. Examples include
+`SELECT * WHERE { FILTER(false) }` and a query with an explicit
+`GROUP BY ?s` over no matches.
+
+To retain the previous iteration behaviour, skip rows where every value
+is `None`.

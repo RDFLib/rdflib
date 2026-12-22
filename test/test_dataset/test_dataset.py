@@ -4,7 +4,6 @@ import os
 import shutil
 import tempfile
 import warnings
-from typing import Tuple
 
 import pytest
 
@@ -41,7 +40,8 @@ for s in plugin.plugins(None, Store):
         from urllib.request import urlopen
 
         try:
-            assert len(urlopen(HOST).read()) > 0
+            with urlopen(HOST, timeout=5) as response:
+                assert len(response.read()) > 0
         except Exception:
             continue
 
@@ -54,6 +54,8 @@ for s in plugin.plugins(None, Store):
 )
 def get_dataset(request):
     store = request.param
+    if store == "SPARQLUpdateStore":
+        request.getfixturevalue("network_timeout")
 
     try:
         dataset = Dataset(store=store)  # noqa: F841
@@ -262,85 +264,58 @@ def test_len_counts_dataset_context(context_kind: str) -> None:
     assert sum(1 for _ in dataset.quads()) == 2
 
 
-def test_dataset_default_context_public_access_warns() -> None:
+def test_dataset_default_context_removed() -> None:
     dataset = Dataset()
 
-    with pytest.warns(
-        DeprecationWarning,
-        match="Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-    ):
-        assert dataset.default_context is dataset.default_graph
+    with pytest.raises(AttributeError, match="use Dataset.default_graph instead"):
+        dataset.default_context
+    with pytest.raises(AttributeError, match="use Dataset.default_graph instead"):
+        dataset.default_context = dataset.graph()
+    assert not hasattr(dataset, "default_context")
 
 
-def test_dataset_internal_default_graph_operations_do_not_warn() -> None:
+def test_dataset_internal_default_graph_operations() -> None:
     dataset = Dataset()
-    triple: Tuple[Node, Node, Node] = (
+    triple: tuple[Node, Node, Node] = (
         URIRef("urn:s"),
         URIRef("urn:p"),
         URIRef("urn:o"),
     )
 
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "error",
-            message="Dataset.default_context is deprecated, use Dataset.default_graph instead.",
-            category=DeprecationWarning,
-        )
-
-        dataset.add(triple)
-        assert list(dataset.triples((None, None, None))) == [triple]
-        assert list(dataset.quads((None, None, None, None))) == [
-            (*triple, DATASET_DEFAULT_GRAPH_ID)
-        ]
-        assert list(dataset.triples_choices(([triple[0]], triple[1], triple[2]))) == [
-            triple
-        ]
-        assert bool(dataset.query("ASK WHERE { <urn:s> <urn:p> <urn:o> }"))
+    dataset.add(triple)
+    assert list(dataset.triples((None, None, None))) == [triple]
+    assert list(dataset.quads((None, None, None, None))) == [
+        (*triple, DATASET_DEFAULT_GRAPH_ID)
+    ]
+    assert list(dataset.triples_choices(([triple[0]], triple[1], triple[2]))) == [
+        triple
+    ]
+    assert bool(dataset.query("ASK WHERE { <urn:s> <urn:p> <urn:o> }"))
 
 
-def test_dataset_parse_default_graph_does_not_warn() -> None:
+def test_dataset_parse_default_graph() -> None:
     dataset = Dataset()
-    triple: Tuple[Node, Node, Node] = (
+    triple: tuple[Node, Node, Node] = (
         URIRef("urn:s"),
         URIRef("urn:p"),
         URIRef("urn:o"),
     )
 
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "error",
-            message=(
-                r"^Dataset\.default_context is deprecated, "
-                r"use Dataset\.default_graph instead\.$"
-            ),
-            category=DeprecationWarning,
-        )
-
-        dataset.parse(data="<urn:s> <urn:p> <urn:o> .", format="turtle")
+    dataset.parse(data="<urn:s> <urn:p> <urn:o> .", format="turtle")
 
     assert triple in dataset.default_graph
 
 
-def test_dataset_update_default_graph_does_not_warn() -> None:
+def test_dataset_update_default_graph() -> None:
     dataset = Dataset()
-    triple: Tuple[Node, Node, Node] = (
+    triple: tuple[Node, Node, Node] = (
         URIRef("urn:s"),
         URIRef("urn:p"),
         URIRef("urn:o"),
     )
     dataset.default_graph.add(triple)
 
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "error",
-            message=(
-                r"^Dataset\.default_context is deprecated, "
-                r"use Dataset\.default_graph instead\.$"
-            ),
-            category=DeprecationWarning,
-        )
-
-        dataset.update("DELETE DATA { <urn:s> <urn:p> <urn:o> }")
+    dataset.update("DELETE DATA { <urn:s> <urn:p> <urn:o> }")
 
     assert triple not in dataset.default_graph
 
@@ -362,10 +337,8 @@ def test_not_union(get_dataset):
 
 
 def test_iter(get_dataset):
-    store, d = get_dataset
+    _, d = get_dataset
     """PR 1382: adds __iter__ to Dataset"""
-    if store == "SPARQLUpdateStore":
-        pytest.skip("SPARQLUpdateStore does not expose contexts through triples()")
 
     uri_a = URIRef("https://example.com/a")
     uri_b = URIRef("https://example.com/b")
@@ -437,11 +410,8 @@ def test_quads_restricted_to_requested_graph(get_dataset, graph_name, expected_q
 
 def test_graph_without_identifier() -> None:
     """
-    Graphs with no identifies assigned are identified by Skolem IRIs with a
-    prefix that is bound to `genid`.
-
-    TODO: This is somewhat questionable and arbitrary behaviour and should be
-    reviewed at some point.
+    Graphs with no identifier assigned are identified by Skolem IRIs without
+    binding a `genid` prefix in the dataset's namespace manager.
     """
 
     d = Dataset()
@@ -450,20 +420,14 @@ def test_graph_without_identifier() -> None:
 
     genid_prefix = URIRef("https://rdflib.github.io/.well-known/genid/rdflib/")
 
-    namespaces = set(nman.namespaces())
-    assert (
-        next((namespace for namespace in namespaces if namespace[0] == "genid"), None)
-        is None
-    )
+    namespaces = dict(nman.namespaces())
+    assert "genid" not in namespaces
 
     ex = Namespace("http://example.com/")
     g1: Graph = d.graph()
     g1.add((ex.subject, ex.predicate, ex.object))
 
-    namespaces = set(nman.namespaces())
-    assert next(
-        (namespace for namespace in namespaces if namespace[0] == "genid"), None
-    ) == ("genid", genid_prefix)
+    assert dict(nman.namespaces()) == namespaces
 
     assert f"{g1.identifier}".startswith(genid_prefix)
 
@@ -487,6 +451,14 @@ def test_graph_without_identifier() -> None:
     assert bns == 1
     assert others == 0
 
+    custom_genid = URIRef("http://example.com/genid/")
+    d.bind("genid", custom_genid)
+    namespaces_with_custom_genid = dict(nman.namespaces())
+    assert namespaces_with_custom_genid["genid"] == custom_genid
+
+    d.graph()
+    assert dict(nman.namespaces()) == namespaces_with_custom_genid
+
 
 def test_not_deprecated():
     """
@@ -497,3 +469,11 @@ def test_not_deprecated():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         Dataset()
+
+
+def test_contexts_removed():
+    """Dataset.contexts was removed in RDFLib 8; Dataset.graphs replaces it."""
+    ds = Dataset()
+    with pytest.raises(AttributeError, match=r"use Dataset\.graphs\(\) instead"):
+        ds.contexts
+    assert not hasattr(ds, "contexts")
