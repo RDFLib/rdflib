@@ -1593,8 +1593,14 @@ class _AlgebraTranslator:
                 self._select_ids.append(id(node))
                 self._replace(
                     "{Project}",
-                    # SELECT * with no variables in scope projects none.
-                    ("*" if node._star else " ".join(project_variables) or "*")
+                    # SELECT * with no variables in scope projects none. A
+                    # trailing BIND under SELECT * is only rendered as a
+                    # select expression, so list the variables then.
+                    (
+                        "*"
+                        if node._star and not expressions
+                        else " ".join(project_variables) or "*"
+                    )
                     + (
                         self._clause_placeholder("Dataset")
                         if has_dataset_clause
