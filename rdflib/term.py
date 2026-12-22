@@ -1911,6 +1911,11 @@ def _unhexlify(value: str | bytes | Literal) -> bytes:
     # In Python 3.2, unhexlify does not support str (only bytes)
     if isinstance(value, str):
         value = value.encode()
+    # Some producers prefix hexBinary with '#' (e.g. CSS color values).
+    # '#' is not a hex digit, so strip a single leading '#' so the value
+    # can still be decoded instead of warning and returning None.
+    if value.startswith(b"#"):
+        value = value[1:]
     return unhexlify(value)
 
 
