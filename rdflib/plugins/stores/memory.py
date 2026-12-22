@@ -608,17 +608,28 @@ class Memory(Store):
             yield prefix, namespace
 
     def contexts(
-        self, triple: _TripleType | None = None
+        self, triple: _TriplePatternType | None = None
     ) -> Generator[_ContextType, None, None]:
         if triple is None or triple == (None, None, None):
             return (context for context in list(self.__all_contexts))
 
         subj, pred, obj = triple
-        try:
-            _ = self.__spo[subj][pred][obj]
-            return self.__contexts(self.__memberships(triple))
-        except KeyError:
-            return (_ for _ in [])
+        if subj is not None and pred is not None and obj is not None:
+            try:
+                _ = self.__spo[subj][pred][obj]
+                return self.__contexts(self.__memberships((subj, pred, obj)))
+            except KeyError:
+                return (_ for _ in [])
+
+        def _matching_contexts() -> Generator[_ContextType, None, None]:
+            seen: set[_ContextType] = set()
+            for _, cg in self.triples(triple):
+                for ctx in cg:
+                    if ctx is not None and ctx not in seen:
+                        seen.add(ctx)
+                        yield ctx
+
+        return _matching_contexts()
 
     def __len__(self, context: _ContextType | None = None) -> int:
         ctx = self.__ctx_to_str(context)
