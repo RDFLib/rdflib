@@ -136,6 +136,40 @@ def test_in_range_item_access() -> None:
     assert len(g) == 4
 
 
+def test_delitem_first() -> None:
+    g = Graph()
+    head = BNode()
+    c = Collection(g, head, [Literal("a"), Literal("b"), Literal("c")])
+
+    del c[0]
+    assert list(c) == [Literal("b"), Literal("c")]
+    assert c[0] == Literal("b")
+    assert g.value(head, RDF.first) == Literal("b")
+    assert len(g) == 4
+
+    del c[0]
+    assert list(c) == [Literal("c")]
+    assert len(g) == 2
+
+    del c[0]
+    assert len(g) == 0
+
+
+def test_delitem_first_leaves_shared_tail_unchanged() -> None:
+    g = Graph()
+    head1, head2, tail = BNode(), BNode(), BNode()
+    Collection(g, tail, [Literal("c"), Literal("d")])
+    for head, item in ((head1, "a"), (head2, "b")):
+        g.add((head, RDF.first, Literal(item)))
+        g.add((head, RDF.rest, tail))
+    c1, c2 = Collection(g, head1), Collection(g, head2)
+
+    del c1[0]
+
+    assert [c1[0], c1[1]] == [Literal("c"), Literal("d")]
+    assert list(c2) == [Literal("b"), Literal("c"), Literal("d")]
+
+
 def test_empty_list() -> None:
     nil = URIRef("http://www.w3.org/1999/02/22-rdf-syntax-ns#nil")
     g = Graph()

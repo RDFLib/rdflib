@@ -207,6 +207,15 @@ class Collection:
             # type error: Argument 1 to "set" of "Graph" has incompatible type "tuple[Optional[Node], URIRef, URIRef]"; expected "tuple[Node, Node, Any]"
             self.graph.set((priorlink, RDF.rest, RDF.nil))  # type: ignore[arg-type]
             graph.remove((current, None, None))
+        elif key == 0:
+            # Other triples refer to the head, so move the next cell into it.
+            next = self._get_container(1)
+            assert next
+            graph.remove((current, None, None))
+            for predicate, obj in list(graph.predicate_objects(next)):
+                graph.add((current, predicate, obj))
+            if (None, None, next) not in graph:
+                graph.remove((next, None, None))
         else:
             next = self._get_container(key + 1)
             prior = self._get_container(key - 1)
