@@ -418,7 +418,7 @@ def Builtin_SUBSTR(expr: Expr, ctx) -> Literal:
     # nothing before the first character, so clamp the slice bounds to the string
     # instead of letting a negative index count from the end of it.
     start = _round_half_up(_number(expr.start)) - 1
-    end = len(a)
+    end: Any = len(a)
     if expr.length is not None:
         length = _round_half_up(_number(expr.length))
         if isinstance(start, float) or isinstance(length, float):
