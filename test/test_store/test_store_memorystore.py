@@ -1,3 +1,4 @@
+import pickle
 from unittest.mock import patch
 
 import pytest
@@ -72,6 +73,16 @@ def test_dataset_difference_reuses_contexts_for_a_shared_triple():
     assert set(difference) == {(*triple, third)}
     _, contexts = next(right.store.triples(triple, context=right.graph(first)))
     assert set(contexts) == {right.graph(first), right.graph(second)}
+
+
+def test_memory_reads_graph_pickled_before_context_cache():
+    graph = rdflib.Graph()
+    triple = (rdflib.URIRef("urn:s"), rdflib.URIRef("urn:p"), rdflib.Literal("value"))
+    graph.add(triple)
+    # Simulate a graph saved before Memory had a context cache.
+    vars(graph.store).pop("_Memory__last_contexts", None)
+    restored = pickle.loads(pickle.dumps(graph))
+    assert triple in restored
 
 
 def test_memory_contexts_are_snapshots_across_changes():

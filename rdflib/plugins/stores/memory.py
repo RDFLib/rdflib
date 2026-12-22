@@ -270,6 +270,9 @@ class Memory(Store):
     formula_aware = True
     graph_aware = True
 
+    # Older pickles restore instance state without calling __init__.
+    __last_contexts: tuple[_TripleType, Collection[str | None]] | None = None
+
     def __init__(
         self,
         configuration: str | None = None,
@@ -302,7 +305,6 @@ class Memory(Store):
         self.__all_contexts: set[Graph] = set()
         # default context information for triples
         self.__defaultContexts: dict[str | None, bool] | None = None
-        self.__last_contexts: tuple[_TripleType, Collection[str | None]] | None = None
 
     def add(
         self,
