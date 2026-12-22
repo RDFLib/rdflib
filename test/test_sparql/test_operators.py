@@ -93,3 +93,25 @@ def test_ebv_nan(literal, expected):
     (row,) = rdflib.Graph().query(query)
     assert row[0] is not None
     assert row[0].toPython() is expected
+
+
+@pytest.mark.parametrize(
+    "lexical", ["NaN", "sNaN", "INF", "-INF", "1e5", "1_000", "١.٢"]
+)
+def test_decimal_cast_rejects_non_xsd_decimal_lexical_forms(lexical):
+    query = (
+        "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> "
+        f'SELECT ?o ?r WHERE {{ BIND(2 AS ?o) BIND(xsd:decimal("{lexical}") AS ?r) }}'
+    )
+    (row,) = rdflib.Graph().query(query)
+    assert row[0] == rdflib.Literal(2)
+    assert row[1] is None
+
+
+def test_decimal_cast_accepts_leading_dot():
+    query = (
+        "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> "
+        'SELECT ?r WHERE { BIND(xsd:decimal(".5") AS ?r) }'
+    )
+    (row,) = rdflib.Graph().query(query)
+    assert row[0] == rdflib.Literal("0.5", datatype=rdflib.XSD.decimal)
