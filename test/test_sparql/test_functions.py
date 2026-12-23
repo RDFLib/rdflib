@@ -159,6 +159,24 @@ EG = Namespace("https://example.com/")
             r'tz("2011-01-10T14:45:13.815"^^xsd:dateTime)	',
             Literal(""),
         ),
+        # An ill-typed date or number is an error, not a crash of the whole query.
+        *(
+            (f'{function}("{value}"^^xsd:dateTime)', None)
+            for function in ("YEAR", "MONTH", "DAY", "HOURS", "MINUTES", "SECONDS")
+            for value in ("x", "2024-13-45T00:00:00")
+        ),
+        (r'TIMEZONE("x"^^xsd:dateTime)', None),
+        (r'TZ("x"^^xsd:dateTime)', None),
+        (r'YEAR("x"^^xsd:date)', None),
+        (r'"x"^^xsd:date + "P1D"^^xsd:dayTimeDuration', None),
+        (r'"2024-01-02"^^xsd:date + "x"^^xsd:dayTimeDuration', None),
+        (r'"P1D"^^xsd:dayTimeDuration + "x"^^xsd:date', None),
+        (r'"2024-01-02"^^xsd:date - "x"^^xsd:date', None),
+        (r'"x"^^xsd:integer + 1', None),
+        (r'1 - "x"^^xsd:integer', None),
+        (r'-"x"^^xsd:integer', None),
+        (r'+"x"^^xsd:integer', None),
+        (r'ABS("x"^^xsd:integer)', None),
         (r'REGEX("ab", "a b", "x")', Literal(True)),
         (r'REGEX("AB", " a  b ", "xi")', Literal(True)),
         (r'REGEX("a b", "a[ ]b", "x")', Literal(True)),
