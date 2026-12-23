@@ -555,11 +555,16 @@ class Parser:
                 continue
 
             if key == REV or key in context.get_keys(REV):
+                # Only propagating contexts apply inside the @reverse map
+                # (JSON-LD 1.1 Expansion steps 13.4.13.2 and 7).
+                reverse_context = context
+                if context.propagate is False and context.parent is not None:
+                    reverse_context = context.parent
                 for rkey, robj in obj.items():
                     self._key_to_graph(
                         dataset,
                         graph,
-                        context,
+                        reverse_context,
                         subj,
                         rkey,
                         robj,
