@@ -37,6 +37,7 @@ import math
 import re
 import secrets
 import warnings
+from collections.abc import Iterable, Iterator
 from decimal import Decimal
 from json.encoder import encode_basestring
 from typing import TYPE_CHECKING, Any, Optional, Union
@@ -446,6 +447,13 @@ def to_rdf(
 _Expanded = tuple[Context, Context, Term | None, Any]
 
 
+class _ExpandedList:
+    """Distinguish a list object from an array of values during expansion."""
+
+    def __init__(self, members: Iterable[_Expanded]):
+        self.members = members
+
+
 class _PropertyScope:
     """Share a property context across adjacent array items (Expansion steps 4, 8)."""
 
@@ -717,6 +725,7 @@ class Parser:
         else:
             pred = URIRef(pred_uri)
 
+        items: Iterable[_Expanded]
         if term and LIST in term.container:
             # Expand the value before wrapping it, unless it is already a list
             # (Expansion steps 13.10–11). Null and an empty array differ here.
@@ -724,13 +733,11 @@ class Parser:
             result = self._expand_value(context, key, term, value)
             if result is None:
                 return
-            if isinstance(result, list):
-                members = result
-            elif isinstance(result[3], list):
-                members = result[3]
+            if isinstance(result, tuple) and isinstance(result[3], _ExpandedList):
+                items = [result]
             else:
-                members = [result]
-            items = [(context, context, term, members)]
+                members = [result] if isinstance(result, tuple) else result
+                items = [(context, context, term, _ExpandedList(members))]
         else:
             items = self._expand_array(context, key, term, obj_nodes, from_map)
         for item in items:
@@ -985,8 +992,18 @@ class Parser:
         ):
             return self._to_rdf_id(context, node[ID])
 
-        if isinstance(node, list):
-            return self._add_list(dataset, graph, node)
+        if isinstance(node, _ExpandedList):
+            objects = []
+            for local, active, coercion, value in node.members:
+                if not self.allow_lists_of_lists and isinstance(value, _ExpandedList):
+                    continue
+                # Node map generation drops keywords after list wrapping.
+                if coercion and self._is_vocab_keyword(active, coercion, value):
+                    continue
+                objects.append(
+                    self._to_object(dataset, graph, local, active, coercion, value)
+                )
+            return self._add_list(graph, objects)
 
         if not isinstance(node, dict):  # expand compacted value
             if term and term.type == JSON:
@@ -1075,41 +1092,24 @@ class Parser:
         bid = ref.split("_:", 1)[-1]
         return bid or None
 
-    def _add_list(
-        self,
-        dataset: Graph,
-        graph: Graph,
-        members: list[_Expanded],
-    ) -> IdentifiedNode:
-        first_subj: Union[URIRef, BNode] = BNode()
-        if self.skolemize and isinstance(first_subj, BNode):
-            first_subj = first_subj.skolemize()
-
-        rest: Union[URIRef, BNode, None]
-        subj, rest = first_subj, None
-
-        for member in members:
-            if not self.allow_lists_of_lists and isinstance(member[3], list):
-                continue
-            obj = self._to_object(dataset, graph, *member)
-
-            if rest:
-                # type error: Statement is unreachable
-                graph.add((subj, RDF.rest, rest))
-                subj = rest
-
-            # A member that gives no RDF term keeps its cell (8.3.2, step 3.3).
+    def _add_list(self, graph: Graph, objects: Iterable[Node | None]) -> IdentifiedNode:
+        """Write a collection from the RDF terms left after expansion."""
+        head: IdentifiedNode = RDF.nil
+        previous: IdentifiedNode | None = None
+        for obj in objects:
+            cell: IdentifiedNode = BNode().skolemize() if self.skolemize else BNode()
+            if previous is None:
+                head = cell
+            else:
+                graph.add((previous, RDF.rest, cell))
+            # An expanded item without an RDF term still gets a cell
+            # (List to RDF Conversion, 8.3.2 step 3.3).
             if obj is not None:
-                graph.add((subj, RDF.first, obj))
-            rest = BNode()
-            if self.skolemize and isinstance(rest, BNode):
-                rest = rest.skolemize()
-
-        if rest:
-            graph.add((subj, RDF.rest, RDF.nil))
-            return first_subj
-        else:
-            return RDF.nil
+                graph.add((cell, RDF.first, obj))
+            previous = cell
+        if previous is not None:
+            graph.add((previous, RDF.rest, RDF.nil))
+        return head
 
     @classmethod
     def _expand_array(
@@ -1119,21 +1119,34 @@ class Parser:
         term: Term | None,
         values: list[Any],
         from_map: bool = False,
-    ) -> list[_Expanded]:
+        scope: _PropertyScope | None = None,
+    ) -> Iterator[_Expanded]:
         # Step 5.2 uses the original container for nested arrays. Apply the
         # property scope to each scalar or map, not to the array itself.
-        scope = _PropertyScope(term) if term and term.context is not UNDEF else None
-        result: list[_Expanded] = []
-        for value in values:
-            item = cls._expand_value(context, key, term, value, from_map, scope)
-            if isinstance(item, list):
-                if term and LIST in term.container:
-                    result.append((context, context, term, item))
+        if scope is None and term and term.context is not UNDEF:
+            scope = _PropertyScope(term)
+        # Flatten ordinary nested arrays iteratively. Yield each expanded
+        # member immediately so its local context can be released.
+        stack = [iter(values)]
+        while stack:
+            for value in stack[-1]:
+                if scope is None and isinstance(value, str):
+                    yield context, context, term, value
+                    continue
+                if isinstance(value, list) and not (term and LIST in term.container):
+                    stack.append(iter(value))
+                    break
+                item = cls._expand_value(context, key, term, value, from_map, scope)
+                if item is None:
+                    continue
+                if isinstance(item, tuple):
+                    yield item
+                elif term and LIST in term.container:
+                    yield context, context, term, _ExpandedList(item)
                 else:
-                    result.extend(item)
-            elif item is not None:
-                result.append(item)
-        return result
+                    yield from item
+            else:
+                stack.pop()
 
     @classmethod
     def _expand_value(
@@ -1144,19 +1157,24 @@ class Parser:
         value: Any,
         from_map: bool = False,
         scope: _PropertyScope | None = None,
-    ) -> _Expanded | list[_Expanded] | None:
+    ) -> _Expanded | Iterator[_Expanded] | None:
         """Expand one property value, keeping arrays distinct from list objects."""
         if value is None:
             return None
         if isinstance(value, list):
-            return cls._expand_array(context, key, term, value, from_map)
+            return cls._expand_array(context, key, term, value, from_map, scope)
         if scope is None and term and term.context is not UNDEF:
             scope = _PropertyScope(term)
         if not isinstance(value, dict):
             if scope:
                 context = scope.apply(context)
                 term = context.terms.get(key)
-            if term and cls._is_vocab_keyword(context, term, value):
+            return context, context, term, value
+
+        # A lone @value has no local or type scope. Keep it explicit so
+        # scalar coercion and the default language do not apply.
+        if scope is None and len(value) == 1 and VALUE in value:
+            if value[VALUE] is None or value[VALUE] == []:
                 return None
             return context, context, term, value
 
@@ -1173,10 +1191,8 @@ class Parser:
             body = cls._expand_value(
                 active, key, active.terms.get(key), active.get_list(value)
             )
-            members = (
-                body if isinstance(body, list) else ([] if body is None else [body])
-            )
-            return local, active, term, members
+            members = [body] if isinstance(body, tuple) else body or ()
+            return local, active, term, _ExpandedList(members)
         if cls._expands_to_null(active, value, local):
             return None
         return local, active, term, value

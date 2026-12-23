@@ -624,9 +624,65 @@ def test_array_shares_property_scope(monkeypatch: pytest.MonkeyPatch) -> None:
             "p": {"@id": str(NS.p), "@container": "@list", "@context": {"q": str(NS.q)}}
         },
         "@id": str(NS.s),
-        "p": ["v", {"@id": str(NS.o), "q": "v"}, {"@id": str(NS.a), "q": "w"}],
+        "p": ["v", [{"@id": str(NS.o), "q": "v"}], [[{"@id": str(NS.a), "q": "w"}]]],
     }
     graph = Graph().parse(data=json.dumps(doc), format="json-ld")
     assert (NS.o, NS.q, Literal("v")) in graph
     assert (NS.a, NS.q, Literal("w")) in graph
     assert scopes == ["p"]
+
+
+@pytest.mark.parametrize("value", ["@type", {"@set": "@type"}, ["@type"]])
+def test_vocab_keyword_leaves_empty_list(value: Any) -> None:
+    # Expansion 13.11 wraps the property before node map generation drops
+    # the keyword. This differs from a null value dropped during expansion.
+    doc = {
+        "@context": {"p": {"@id": str(NS.p), "@container": "@list", "@type": "@vocab"}},
+        "@id": str(NS.s),
+        "p": value,
+    }
+    graph = Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert set(graph) == {(NS.s, NS.p, RDF.nil)}
+
+
+@pytest.mark.parametrize("explicit_list", [False, True])
+def test_local_contexts_released_between_members(
+    explicit_list: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gc
+    from weakref import WeakSet
+
+    from rdflib.plugins.shared.jsonld.context import Context
+
+    live: WeakSet[Context] = WeakSet()
+    original = Context.subcontext
+
+    def track(self: Context, source: Any, propagate: bool = True) -> Context:
+        context = original(self, source, propagate)
+        if source == {"b": str(NS.b)}:
+            live.add(context)
+            if len(live) > 5:
+                gc.collect()
+                assert len(live) <= 5
+        return context
+
+    monkeypatch.setattr(Context, "subcontext", track)
+    members = [{"@context": {"b": str(NS.b)}, "@id": str(NS.o), "b": "hello"}] * 20
+    doc = {
+        "@id": str(NS.s),
+        str(NS.p): {"@list": members} if explicit_list else members,
+    }
+    graph = Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert (NS.o, NS.b, Literal("hello")) in graph
+    assert len(graph) == (42 if explicit_list else 2)
+
+
+def test_nested_arrays_flatten_without_recursion() -> None:
+    from rdflib.plugins.parsers.jsonld import to_rdf
+
+    value: Any = 1
+    for _ in range(600):
+        value = [value]
+    graph = Graph()
+    to_rdf({"@id": str(NS.s), str(NS.p): value}, graph)
+    assert set(graph) == {(NS.s, NS.p, Literal(1))}

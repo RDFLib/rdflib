@@ -3,9 +3,8 @@ A JSON-LD list member that expansion drops gets no cell in the RDF list.
 
 JSON-LD 1.1 expansion turns ``{"@value": null}`` (step 15.3) and a map with
 only ``@language`` (step 18) into null and drops it from the array (step 5.2.3),
-so the list has one cell per remaining member. The parser used to link a cell
-to itself, or end the list with a cell that has no ``rdf:first``, when such a
-member came after the first one.
+so the list has one cell per remaining member. The tests guard against
+self-links and stray cells without ``rdf:first`` when a member is dropped.
 
 A member that expansion keeps but that gives no RDF term, such as a language tag
 with a space or a relative IRI with no base, still gets a cell, without
@@ -19,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from rdflib import RDF, BNode, Graph, Literal, Namespace
+from rdflib import RDF, BNode, Graph, Literal, Namespace, URIRef
 from rdflib.collection import Collection
 from rdflib.compare import isomorphic
 
@@ -259,3 +258,85 @@ def test_type_scoped_context_overrides_value_alias_for_falsy_values(
     expected.add((ex.s, RDF.type, ex.T))
     expected.add((ex.s, ex.q, Literal(falsy_value)))
     assert isomorphic(g, expected)
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_skolemize_only_emitted_cells(
+    monkeypatch: pytest.MonkeyPatch, empty: bool
+) -> None:
+    """List to RDF, 8.3.2 steps 1–3, creates one node per retained item."""
+    from rdflib.plugins.parsers.jsonld import to_rdf
+
+    minted: list[URIRef] = []
+
+    def skolemize(self: BNode) -> URIRef:
+        minted.append(URIRef(f"urn:cell:{len(minted)}"))
+        return minted[-1]
+
+    monkeypatch.setattr(BNode, "skolemize", skolemize)
+    members: list[Any] = [NULL, {"@list": ["disabled"]}]
+    if not empty:
+        members.extend([0, {"@id": "relative"}, False])
+    doc = {"@context": {"@base": None}, "@id": str(NS.s), str(NS.p): {"@list": members}}
+    graph = Graph()
+    to_rdf(doc, graph, skolemize=True, allow_lists_of_lists=False)
+    if empty:
+        assert set(graph) == {(NS.s, NS.p, RDF.nil)}
+        assert minted == []
+    else:
+        head, middle, tail = minted
+        assert set(graph) == {
+            (NS.s, NS.p, head),
+            (head, RDF.first, Literal(0)),
+            (head, RDF.rest, middle),
+            (middle, RDF.rest, tail),
+            (tail, RDF.first, Literal(False)),
+            (tail, RDF.rest, RDF.nil),
+        }
+
+
+def test_deeply_nested_lists_use_one_conversion_frame_per_level() -> None:
+    from rdflib.plugins.parsers.jsonld import to_rdf
+
+    value: Any = 0
+    for _ in range(400):
+        value = [value]
+    graph = Graph()
+    to_rdf(
+        {
+            "@context": {"p": {"@id": str(NS.p), "@container": "@list"}},
+            "@id": str(NS.s),
+            "p": value,
+        },
+        graph,
+    )
+    assert len(graph) == 801
+    assert (None, RDF.first, Literal(0)) in graph
+
+
+def test_plain_value_objects_skip_type_scope_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from rdflib.plugins.shared.jsonld.context import Context
+
+    original = Context._type_context_source
+    looked_up = []
+
+    def track(self: Context, node: Any) -> Any:
+        looked_up.append(node)
+        return original(self, node)
+
+    monkeypatch.setattr(Context, "_type_context_source", track)
+    graph = _parse_list_object(
+        ["plain", {"@value": "explicit"}, {"@value": 0}, NULL, {"@value": False}],
+        {"@language": "fr"},
+    )
+    head = graph.value(NS.s, NS.p)
+    assert head is not None
+    assert list(graph.items(head)) == [
+        Literal("plain", lang="fr"),
+        Literal("explicit"),
+        Literal(0),
+        Literal(False),
+    ]
+    assert not any(set(node) == {"@value"} for node in looked_up)
