@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from rdflib import RDF, BNode, Graph, Literal, URIRef
+from rdflib import RDF, RDFS, BNode, Graph, Literal, URIRef
 from rdflib.collection import Collection
 from rdflib.term import Node
 
@@ -168,6 +168,20 @@ def test_delitem_first_leaves_shared_tail_unchanged() -> None:
 
     assert [c1[0], c1[1]] == [Literal("c"), Literal("d")]
     assert list(c2) == [Literal("b"), Literal("c"), Literal("d")]
+
+
+def test_delitem_first_moves_only_the_list_triples() -> None:
+    g = Graph()
+    head = BNode()
+    c = Collection(g, head, [Literal("a"), Literal("b")])
+    second = g.value(head, RDF.rest)
+    g.add((head, RDFS.label, Literal("head")))
+    g.add((second, RDFS.label, Literal("second")))
+
+    del c[0]
+
+    assert list(c) == [Literal("b")]
+    assert list(g.objects(head, RDFS.label)) == [Literal("head")]
 
 
 def test_empty_list() -> None:

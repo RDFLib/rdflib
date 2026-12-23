@@ -211,9 +211,10 @@ class Collection:
             # Other triples refer to the head, so move the next cell into it.
             next = self._get_container(1)
             assert next
-            graph.remove((current, None, None))
-            for predicate, obj in list(graph.predicate_objects(next)):
-                graph.add((current, predicate, obj))
+            for predicate in (RDF.first, RDF.rest):
+                graph.remove((current, predicate, None))
+                for obj in list(graph.objects(next, predicate)):
+                    graph.add((current, predicate, obj))
             if (None, None, next) not in graph:
                 graph.remove((next, None, None))
         else:
