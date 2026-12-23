@@ -2,16 +2,19 @@ from __future__ import annotations
 
 import inspect
 import logging
+import pydoc
 import subprocess
 import sys
 import warnings
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from rdflib import RDF, SKOS
+import rdflib
+from rdflib import BRICK, DCAT, FOAF, RDF, SKOS
 from rdflib.namespace import DefinedNamespace, Namespace
 from rdflib.term import URIRef
 from test.data import TEST_DATA_DIR
@@ -153,7 +156,28 @@ def test_definednamespace_dir():
     assert len(values) == len(x)
 
     for value in values:
-        assert value in x
+        assert value in {RDF[name] for name in x}
+
+
+@pytest.mark.parametrize("dfns", [RDF, FOAF, DCAT, BRICK])
+def test_dir_names_resolve(dfns: type[DefinedNamespace]) -> None:
+    names = dir(dfns)
+    assert names
+    for name in names:
+        assert type(name) is str
+        assert getattr(dfns, name) == dfns[name] == URIRef(f"{dfns}{name}")
+
+
+@pytest.mark.parametrize("thing", [rdflib, DefinedNamespace, FOAF, DCAT, BRICK])
+def test_pydoc_no_warnings(thing: Any, caplog: pytest.LogCaptureFixture) -> None:
+    """
+    `help()` on the package or a namespace works without warnings.
+    """
+    with warnings.catch_warnings(record=True) as warnings_record:
+        warnings.simplefilter("always")
+        pydoc.render_doc(thing)
+    assert [str(item.message) for item in warnings_record] == []
+    assert [record.getMessage() for record in caplog.records] == []
 
 
 def test_definednamespace_jsonld_context():
@@ -344,6 +368,7 @@ def test_value(dfns: type[DefinedNamespace], attr_name: str, is_defined: bool) -
             assert len(warnings_record) == 1
     else:
         assert resolved is None
+        assert len(warnings_record) == 0
 
 
 @pytest.mark.parametrize(
@@ -399,20 +424,10 @@ def test_hasattr(
 
 def test_dir(dfns: type[DefinedNamespace]) -> None:
     dfns_info = get_dfns_info(dfns)
-    does_contain: bool | None = None
-    with ExitStack() as xstack:
-        # dir should work for DefinedNamespace as this is called by sphinx to
-        # document it.
-        if dfns_info.suffix is None and dfns is not DefinedNamespace:
-            xstack.enter_context(pytest.raises(AttributeError))
-        attrs = list(dir(dfns))
-    if dfns_info.suffix is not None:
-        if dfns_info.has_attrs:
-            assert set(attrs) == {
-                URIRef(f"{prefix}{dfns_info.suffix}defined"),
-                URIRef(f"{prefix}{dfns_info.suffix}_defined"),
-            }
-        else:
-            assert list(attrs) == []
+    # dir should work for DefinedNamespace as this is called by sphinx to
+    # document it.
+    attrs = dir(dfns)
+    if dfns_info.has_attrs:
+        assert set(attrs) == {"defined", "_defined"}
     else:
-        assert does_contain is None
+        assert attrs == []

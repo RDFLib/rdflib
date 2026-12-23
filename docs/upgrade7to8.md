@@ -266,3 +266,16 @@ When the other operand is outside the `Result` class hierarchy,
 `Result.__eq__` now returns `NotImplemented`. Python can then try the other
 operand's equality method. Comparisons such as `result == None` still return
 `False`.
+
+## `dir()` of a `DefinedNamespace`
+
+`dir()` of a [`DefinedNamespace`][rdflib.namespace.DefinedNamespace], such as
+`dir(RDF)`, now returns the names of its terms, such as `"type"`, as `dir()`
+does for other objects. RDFLib 7 returned the terms as `URIRef` objects. To get
+those, look up each name:
+
+```python
+from rdflib import RDF
+
+terms = {RDF[name] for name in dir(RDF)}
+```
