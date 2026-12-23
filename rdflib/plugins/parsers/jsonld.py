@@ -864,8 +864,10 @@ class Parser:
         if context.propagate:
             return context.subcontext(source, propagate=propagate)
         layer = context._subcontext(source, propagate=propagate)
-        layer.propagate = False
-        layer.parent = context.parent
+        # A null in the source discards the previous context (step 5.1.2).
+        if layer.parent is not None:
+            layer.propagate = False
+            layer.parent = context.parent
         return layer
 
     @classmethod
@@ -1183,14 +1185,12 @@ class Parser:
         )
         # Step 13.4 recurses with the same active property. Its definition may
         # have changed, and its scope applies again, even for a singleton.
+        # @type has no term definition to look up.
+        inner = term if term is TYPE_TERM else active.terms.get(key)
         if not value.keys().isdisjoint(active.get_keys(SET)):
-            return cls._expand_value(
-                active, key, active.terms.get(key), active.get_set(value)
-            )
+            return cls._expand_value(active, key, inner, active.get_set(value))
         if not value.keys().isdisjoint(active.get_keys(LIST)):
-            body = cls._expand_value(
-                active, key, active.terms.get(key), active.get_list(value)
-            )
+            body = cls._expand_value(active, key, inner, active.get_list(value))
             members = [body] if isinstance(body, tuple) else body or ()
             return local, active, term, _ExpandedList(members)
         if cls._expands_to_null(active, value, local):

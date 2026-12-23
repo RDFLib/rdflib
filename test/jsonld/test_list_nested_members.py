@@ -686,3 +686,42 @@ def test_nested_arrays_flatten_without_recursion() -> None:
     graph = Graph()
     to_rdf({"@id": str(NS.s), str(NS.p): value}, graph)
     assert set(graph) == {(NS.s, NS.p, Literal(1))}
+
+
+@pytest.mark.parametrize("outer", ["type-scoped", "property-scoped"])
+def test_null_in_a_local_context_array_drops_the_previous_context(outer: str) -> None:
+    # Context Processing step 5.1.2: null starts afresh, so step 7 of the
+    # nested node has no previous context that could bring p back.
+    entry = {"@context": [None, {"q": str(NS.q)}], "q": {"@id": str(NS.o), "p": "x"}}
+    doc: dict[str, Any] = {"@id": str(NS.s)}
+    if outer == "type-scoped":
+        index_map = {"m": {"@id": str(NS.r), "@container": "@index"}}
+        doc["@context"] = {
+            "p": str(NS.p),
+            "T": {"@id": str(NS.T), "@context": index_map},
+        }
+        doc.update({"@type": "T", "m": {"i": entry}})
+    else:
+        doc["@context"] = {
+            "p": str(NS.p),
+            "r": {"@id": str(NS.r), "@context": {"@propagate": False}},
+        }
+        doc["r"] = entry
+    graph = Graph().parse(data=json.dumps(doc), format="json-ld")
+    value = graph.value(NS.s, NS.r)
+    assert value is not None
+    assert (value, NS.q, NS.o) in graph
+    assert (NS.o, None, None) not in graph
+
+
+@pytest.mark.parametrize("key", ["@type", "type"])
+@pytest.mark.parametrize("value", ["T", ["T"]])
+def test_type_in_a_set_object_is_an_iri(key: str, value: Any) -> None:
+    # The specification rejects a set object here; RDFLib reads its items as types.
+    doc = {
+        "@context": {"@vocab": str(NS), "type": "@type"},
+        "@id": str(NS.s),
+        key: {"@set": value},
+    }
+    graph = Graph().parse(data=json.dumps(doc), format="json-ld")
+    assert set(graph) == {(NS.s, RDF.type, NS.T)}
