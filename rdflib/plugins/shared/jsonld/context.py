@@ -203,7 +203,7 @@ class Context:
             )
         return self
 
-    def get_context_for_type(self, node: Any) -> Context | None:
+    def _type_context_source(self, node: Any) -> _ContextSourceType:
         if self.version >= 1.1:
             rtype = self.get_type(node) if isinstance(node, dict) else None
             if not isinstance(rtype, list):
@@ -220,10 +220,13 @@ class Context:
                     break
 
             if typeterm and typeterm.context:
-                subcontext = self.subcontext(typeterm.context, propagate=False)
-                if subcontext:
-                    return subcontext
+                return typeterm.context
+        return None
 
+    def get_context_for_type(self, node: Any) -> Context | None:
+        source = self._type_context_source(node)
+        if source is not None:
+            return self.subcontext(source, propagate=False)
         return self.parent if self.propagate is False else self
 
     def get_id(self, obj: dict[str, Any]) -> Any:
