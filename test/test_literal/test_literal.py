@@ -965,6 +965,9 @@ def test_specific_binding(clear_bindings: None) -> None:
         ("2002", XSD.gYear, None),
         # these literals get converted to python types
         ("1921-05-01", XSD.date, datetime.date),
+        ("1921-05-01Z", XSD.date, datetime.date),
+        ("1921-05-01+00:30", XSD.date, datetime.date),
+        ("1921-05-01+00:00", XSD.date, datetime.date),
         ("1921-05-01T00:00:00", XSD.dateTime, datetime.datetime),
         ("1921-05-01T00:00:00+00:30", XSD.dateTime, datetime.datetime),
         ("1921-05-01T00:00:00-00:30", XSD.dateTime, datetime.datetime),
@@ -987,11 +990,6 @@ def test_specific_binding(clear_bindings: None) -> None:
             ("1921-01Z", XSD.gYearMonth, datetime.date),
             ("1921Z", XSD.gYear, datetime.date),
             ("1921-00", XSD.gYearMonth, datetime.date),
-            ("1921-05-01Z", XSD.date, datetime.date),
-            ("1921-05-01+00:30", XSD.date, datetime.date),
-            ("1921-05-01+00:30", XSD.date, datetime.date),
-            ("1921-05-01+00:00", XSD.date, datetime.date),
-            ("1921-05-01+00:00", XSD.date, datetime.date),
             ("1921-05-01T00:00:00Z", XSD.dateTime, datetime.datetime),
         ]
     ],
@@ -1005,6 +1003,17 @@ def test_literal_construction_value_class(
     else:
         assert literal.value is None
     assert lexical == f"{literal}"
+
+
+def test_date_timezone_round_trip() -> None:
+    graph = rdflib.Graph()
+    dates = {"2015-09-24Z", "2015-09-24-06:00", "2015-09-24+05:30"}
+    for lexical in dates:
+        literal = Literal(lexical, datatype=XSD.date, normalize=False)
+        graph.add((EGDC.s, EGDC.p, literal.normalize()))
+
+    parsed = rdflib.Graph().parse(data=graph.serialize(format="ttl"), format="ttl")
+    assert {str(obj) for obj in parsed.objects(EGDC.s, EGDC.p)} == dates
 
 
 def test_invalid_decimal_does_not_log_input(caplog: pytest.LogCaptureFixture) -> None:

@@ -688,7 +688,11 @@ class Literal(Identifier):
                 checker = _check_well_formed_types.get(dt_uri, _well_formed_by_value)
                 well_formed = checker(lexical_or_value, value)
                 ill_typed = ill_typed or (not well_formed)
-            if value is not None and normalize:
+            if (
+                value is not None
+                and normalize
+                and not (datatype == _XSD_DATE and _date_has_timezone(lexical_or_value))
+            ):
                 _value, _datatype = _castPythonToLiteral(value, datatype)
                 if _value is not None and _is_valid_unicode(_value):
                     lexical_or_value = _value
@@ -758,6 +762,8 @@ class Literal(Identifier):
         ```
         """
 
+        if self.datatype == _XSD_DATE and _date_has_timezone(self):
+            return self
         if self.value is not None:
             return Literal(self.value, datatype=self.datatype, lang=self.language)
         else:
@@ -2357,6 +2363,14 @@ def _castLexicalToPython(  # noqa: N802
             # NOTE for type ignore: code assumes that lexical is of type bytes
             # at this point.
             return str(lexical, "utf-8")  # type: ignore[arg-type]
+
+
+def _date_has_timezone(lexical: str | bytes) -> bool:
+    # Python dates cannot carry the timezone of an xsd:date lexical form.
+    if isinstance(lexical, bytes):
+        lexical = lexical.decode("utf-8")
+    pattern = r"-?[0-9]{4,}-[0-9]{2}-[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2})"
+    return re.fullmatch(pattern, lexical) is not None
 
 
 _AnyT = TypeVar("_AnyT", bound=Any)
