@@ -253,3 +253,16 @@ A query with no solutions still yields no rows. Examples include
 
 To retain the previous iteration behaviour, skip rows where every value
 is `None`.
+
+## Query result comparisons
+
+Comparing two `rdflib.query.Result` objects with `==` or `!=` now propagates
+errors raised during comparison. For example, if reading lazy `SELECT` bindings
+raises `ValueError`, `left == right` now raises that error. In RDFLib 7 it
+returned `False`. If your application needs to recover from an evaluation
+failure, catch the expected exception around the comparison.
+
+When the other operand is outside the `Result` class hierarchy,
+`Result.__eq__` now returns `NotImplemented`. Python can then try the other
+operand's equality method. Comparisons such as `result == None` still return
+`False`.
