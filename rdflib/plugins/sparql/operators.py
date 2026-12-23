@@ -185,7 +185,10 @@ def Builtin_CEIL(expr: Expr, ctx) -> Literal:
     """
 
     l_ = expr.arg
-    return Literal(int(math.ceil(numeric(l_))), datatype=l_.datatype)
+    value = _number(l_)
+    if not _is_finite(value):
+        return l_
+    return Literal(int(math.ceil(value)), datatype=l_.datatype)
 
 
 def Builtin_FLOOR(expr: Expr, ctx) -> Literal:
@@ -193,7 +196,10 @@ def Builtin_FLOOR(expr: Expr, ctx) -> Literal:
     http://www.w3.org/TR/sparql11-query/#func-floor
     """
     l_ = expr.arg
-    return Literal(int(math.floor(numeric(l_))), datatype=l_.datatype)
+    value = _number(l_)
+    if not _is_finite(value):
+        return l_
+    return Literal(int(math.floor(value)), datatype=l_.datatype)
 
 
 def Builtin_ROUND(expr: Expr, ctx) -> Literal:
@@ -202,7 +208,9 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
     """
 
     l_ = expr.arg
-    v = numeric(l_)
+    v = _number(l_)
+    if not _is_finite(v):
+        return l_
     value = Decimal(v)
     rounding = ROUND_HALF_UP if v > 0 else ROUND_HALF_DOWN
     with localcontext() as context:
@@ -210,6 +218,13 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
         context.prec = max(context.prec, value.adjusted() + 2)
         result = int(value.quantize(1, rounding))
     return Literal(result, datatype=l_.datatype)
+
+
+def _is_finite(value: Union[int, Decimal, float]) -> bool:
+    """Tell INF, -INF and NaN, which rounding leaves as they are, from other numbers."""
+    if isinstance(value, Decimal):
+        return value.is_finite()
+    return isinstance(value, int) or math.isfinite(value)
 
 
 # XPath regex flags (https://www.w3.org/TR/xpath-functions/#flags) that map to
