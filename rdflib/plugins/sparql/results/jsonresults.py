@@ -10,6 +10,7 @@ Authors: Drew Perttula, Gunnar Aastrand Grimnes
 
 from __future__ import annotations
 
+import codecs
 import json
 from collections.abc import Iterable, Iterator, Mapping, MutableSequence
 from json.encoder import encode_basestring
@@ -51,15 +52,14 @@ class JSONResultSerializer(ResultSerializer):
     def __init__(self, result: Result):
         ResultSerializer.__init__(self, result)
 
-    def _iter_json_chunks(
+    def _iter_json_str_chunks(
         self,
         bindings: Iterable[Mapping[Variable, Identifier]],
-        encoding: str = "utf-8",
         chunk_size: int = 65536,
-    ) -> Iterator[bytes]:
+    ) -> Iterator[str]:
         if self.result.type == "ASK":
             val = "true" if self.result.askAnswer else "false"
-            yield f'{{"head":{{}},"boolean":{val}}}'.encode(encoding)
+            yield f'{{"head":{{}},"boolean":{val}}}'
             return
 
         enc = encode_basestring
@@ -164,7 +164,7 @@ class JSONResultSerializer(ResultSerializer):
                 parts.append("}")
                 buf_len += 1
                 if buf_len >= chunk_size:
-                    yield "".join(parts).encode(encoding)
+                    yield "".join(parts)
                     parts.clear()
                     buf_len = 0
         finally:
@@ -173,7 +173,28 @@ class JSONResultSerializer(ResultSerializer):
                 close()
 
         parts.append("]}}")
-        yield "".join(parts).encode(encoding)
+        yield "".join(parts)
+
+    def _iter_json_chunks(
+        self,
+        bindings: Iterable[Mapping[Variable, Identifier]],
+        encoding: str = "utf-8",
+        chunk_size: int = 65536,
+    ) -> Iterator[bytes]:
+        encoder = codecs.getincrementalencoder(encoding)()
+        str_chunks = self._iter_json_str_chunks(bindings, chunk_size=chunk_size)
+        try:
+            for text in str_chunks:
+                encoded = encoder.encode(text)
+                if encoded:
+                    yield encoded
+            tail = encoder.encode("", final=True)
+            if tail:
+                yield tail
+        finally:
+            close = getattr(str_chunks, "close", None)
+            if close is not None:
+                close()
 
     def iter_chunks(
         self, encoding: str = "utf-8", chunk_size: int = 65536, **kwargs: Any
@@ -188,20 +209,31 @@ class JSONResultSerializer(ResultSerializer):
 
     # type error: Signature of "serialize" incompatible with supertype "ResultSerializer"
     def serialize(self, stream: IO, encoding: str = None) -> None:  # type: ignore[override]
-        out_encoding = encoding or "utf-8"
-        text_mode = encoding is None
         bindings: Iterable[Mapping[Variable, Identifier]] = (
             () if self.result.type == "ASK" else self.result.bindings
         )
-        for chunk in self._iter_json_chunks(bindings, encoding=out_encoding):
+        if encoding is None:
+            for text in self._iter_json_str_chunks(bindings):
+                stream.write(text)
+            return
+
+        encoder = codecs.getincrementalencoder(encoding)()
+        text_mode = False
+        for text in self._iter_json_str_chunks(bindings):
             if text_mode:
-                stream.write(chunk.decode(out_encoding))
+                stream.write(text)
             else:
                 try:
-                    stream.write(chunk)
+                    encoded = encoder.encode(text)
+                    if encoded:
+                        stream.write(encoded)
                 except (TypeError, ValueError):
                     text_mode = True
-                    stream.write(chunk.decode(out_encoding))
+                    stream.write(text)
+        if not text_mode:
+            tail = encoder.encode("", final=True)
+            if tail:
+                stream.write(tail)
 
     def _bindingToJSON(self, b: Mapping[Variable, Identifier]) -> dict[Variable, Any]:
         res = {}

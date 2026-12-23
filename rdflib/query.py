@@ -253,14 +253,15 @@ class Result:
         ``self._bindings``. If iteration stops early, the underlying generator
         is closed.
         """
-        if self._bindings:
-            yield from self._bindings
-        if self._genbindings is not None:
-            gen = self._genbindings
-            self._genbindings = None
-            try:
+        gen = self._genbindings
+        self._genbindings = None
+        try:
+            if self._bindings:
+                yield from self._bindings
+            if gen is not None:
                 yield from gen
-            finally:
+        finally:
+            if gen is not None:
                 close = getattr(gen, "close", None)
                 if close is not None:
                     close()

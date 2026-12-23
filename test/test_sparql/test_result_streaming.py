@@ -9,7 +9,7 @@ import pytest
 from rdflib import BNode, Graph, Literal, URIRef, Variable
 from rdflib.namespace import XSD
 from rdflib.plugins.sparql.results import jsonresults
-from rdflib.query import Result, ResultException
+from rdflib.query import Result, ResultException, ResultRow
 
 
 def _sample_graph(count: int = 200) -> Graph:
@@ -171,3 +171,82 @@ def test_iter_serialize_json_unknown_term_raises() -> None:
     res.bindings = [{Variable("x"): object()}]  # type: ignore[dict-item]
     with pytest.raises(ResultException):
         list(res.iter_serialize(format="json"))
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-8-sig"])
+def test_json_multi_chunk_bom_encoding(encoding: str) -> None:
+    g = _sample_graph(250)
+    query = "SELECT ?s ?label WHERE { ?s <http://example.org/label> ?label } ORDER BY ?s"
+
+    res_stream = g.query(query)
+    chunks = list(res_stream.iter_serialize(format="json", encoding=encoding, chunk_size=1024))
+    assert len(chunks) > 5
+    joined = b"".join(chunks)
+    decoded = joined.decode(encoding)
+    assert "\ufeff" not in decoded
+    parsed = json.loads(decoded)
+    assert len(parsed["results"]["bindings"]) == 250
+
+    # Also verify serialize() with >64 KiB payload under a BOM encoding.
+    res_big = Result("SELECT")
+    v = Variable("x")
+    res_big.vars = [v]
+    res_big.bindings = [{v: Literal(f"row-{i:05d}-" + "a" * 80)} for i in range(1000)]
+    raw = res_big.serialize(format="json", encoding=encoding)
+    assert raw is not None
+    decoded_big = raw.decode(encoding)
+    assert "\ufeff" not in decoded_big
+    assert len(json.loads(decoded_big)["results"]["bindings"]) == 1000
+
+
+def test_iter_bindings_closes_generator_after_peek() -> None:
+    closed_iter: list[bool] = []
+
+    def gen1():
+        try:
+            for i in range(10):
+                yield {Variable("x"): Literal(f"row-{i}")}
+        finally:
+            closed_iter.append(True)
+
+    res1 = Result("SELECT")
+    res1.vars = [Variable("x")]
+    res1.bindings = gen1()
+    peeked = next(iter(res1))
+    assert isinstance(peeked, ResultRow)
+    assert peeked[0] == Literal("row-0")
+    assert len(res1._bindings) == 1
+    assert res1._genbindings is not None
+
+    it = res1.iter_bindings()
+    assert next(it) == {Variable("x"): Literal("row-0")}
+    it.close()  # type: ignore[attr-defined]
+    assert closed_iter == [True]
+    assert getattr(res1, "_genbindings") is None
+
+
+def test_iter_serialize_closes_generator_after_peek() -> None:
+    closed_ser: list[bool] = []
+
+    def gen2():
+        try:
+            for i in range(50):
+                yield {Variable("x"): Literal(f"row-{i:03d}-" + "x" * 100)}
+        finally:
+            closed_ser.append(True)
+
+    res2 = Result("SELECT")
+    res2.vars = [Variable("x")]
+    res2.bindings = gen2()
+    row_it = iter(res2)
+    next(row_it)
+    next(row_it)
+    assert len(res2._bindings) == 2
+    assert res2._genbindings is not None
+
+    stream = res2.iter_serialize(format="json", chunk_size=64)
+    first_chunk = next(stream)
+    assert b"row-000" in first_chunk
+    stream.close()  # type: ignore[attr-defined]
+    assert closed_ser == [True]
+    assert getattr(res2, "_genbindings") is None
