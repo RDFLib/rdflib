@@ -7,6 +7,28 @@ from rdflib.collection import Collection
 from rdflib.term import Node
 
 
+@pytest.mark.parametrize("head", [RDF.nil, BNode()])
+def test_index_empty(head: Node) -> None:
+    collection = Collection(Graph(), head)
+    with pytest.raises(ValueError, match="is not in"):
+        collection.index(Literal("missing"))
+
+
+def test_index_after_clear() -> None:
+    collection = Collection(Graph(), BNode(), [Literal("a")])
+    collection.clear()
+    with pytest.raises(ValueError, match="is not in"):
+        collection.index(Literal("a"))
+
+
+def test_index_missing_rest() -> None:
+    graph = Graph()
+    head = BNode()
+    graph.add((head, RDF.first, Literal("a")))
+    with pytest.raises(Exception, match="Malformed RDF Collection"):
+        Collection(graph, head).index(Literal("missing"))
+
+
 def test_scenario() -> None:
     # Taken from https://github.com/RDFLib/rdflib/blob/8a92d3565bf2e502a7c4cadb34b29db72c89d623/rdflib/collection.py#L272-L304
     g = Graph()
