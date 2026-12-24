@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from coverage_artifacts import load_workflow
+from coverage_artifacts import expand_matrix, load_workflow
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/validate.yaml"
 
@@ -18,12 +18,12 @@ class CIGateTest(unittest.TestCase):
         (self.check,) = self.gate["steps"]
 
     def assert_gate_result(
-        self, event: str, expected_exit_code: int, **results: str
+        self, event: str, expected_exit_code: int, *, base: str, **results: str
     ) -> None:
         result_variables = {
             expression: variable for variable, expression in self.check["env"].items()
         }
-        env = {"GITHUB_EVENT_NAME": event}
+        env = {"GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base}
         for job in self.gate["needs"]:
             expression = "${{ needs." + job + ".result }}"
             self.assertIn(expression, result_variables)
@@ -76,22 +76,52 @@ class CIGateTest(unittest.TestCase):
         )
         self.assertEqual(self.gate["if"], "${{ always() }}")
 
-    def test_every_dependency_must_succeed_for_prs_and_merge_groups(self) -> None:
-        self.assertTrue(
-            {"validate", "extra-tasks", "coverage", "docker-build"}.issubset(
-                self.gate["needs"]
-            )
+    def test_core_uses_only_the_standard_minimum_python_job(self) -> None:
+        jobs = load_workflow(WORKFLOW)["jobs"]
+        (row,) = expand_matrix(jobs["core"]["strategy"]["matrix"])
+        self.assertEqual(row["os"], "ubuntu-latest")
+        self.assertEqual(row["python-version"], "3.11")
+        self.assertFalse(row["extensive-tests"])
+        self.assertFalse(row["TOXENV_SUFFIX"])
+        self.assertFalse(row["TOX_PYTEST_EXTRA_ARGS"])
+        self.assertEqual(jobs["core"]["steps"], jobs["validate"]["steps"])
+        self.assertEqual(
+            jobs["core"]["if"],
+            "${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}",
         )
-        for event in ("pull_request", "merge_group"):
-            with self.subTest(event=event):
-                self.assert_gate_result(event, 0)
-            for job in self.gate["needs"]:
-                for result in ("failure", "cancelled", "skipped"):
-                    with self.subTest(event=event, job=job, result=result):
-                        self.assert_gate_result(event, 1, **{job: result})
+        self.assertEqual(
+            jobs["validate"]["if"],
+            "${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}",
+        )
 
-    def test_push_and_manual_runs_allow_a_docker_skip(self) -> None:
-        for event in ("push", "workflow_dispatch"):
-            with self.subTest(event=event):
-                self.assert_gate_result(event, 0, **{"docker-build": "skipped"})
-                self.assert_gate_result(event, 1, **{"docker-build": "failure"})
+    def test_gate_requires_exactly_the_jobs_for_each_event(self) -> None:
+        self.assertCountEqual(
+            self.gate["needs"],
+            ["core", "validate", "extra-tasks", "coverage", "docker-build"],
+        )
+        for event, base, core, docker in (
+            ("pull_request", "main", True, True),
+            ("pull_request", "next", False, True),
+            ("push", "", True, False),
+            ("merge_group", "main", False, True),
+            ("workflow_dispatch", "", False, False),
+            ("other", "", False, False),
+        ):
+            expected = {
+                "core": "success" if core else "skipped",
+                "validate": "skipped" if core else "success",
+                "extra-tasks": "success",
+                "coverage": "skipped" if core else "success",
+                "docker-build": "success" if docker else "skipped",
+            }
+            with self.subTest(event=event, base=base):
+                self.assert_gate_result(event, 0, base=base, **expected)
+            for job, wanted in expected.items():
+                for result in ("success", "failure", "cancelled", "skipped"):
+                    if result != wanted:
+                        with self.subTest(
+                            event=event, base=base, job=job, result=result
+                        ):
+                            self.assert_gate_result(
+                                event, 1, base=base, **{**expected, job: result}
+                            )

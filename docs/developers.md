@@ -355,22 +355,30 @@ Please do *not* commit tests you know will fail, even if you're just pointing ou
 
 ### Required CI check
 
-The `Validate` workflow reports `CI passed` on pull requests to `main` and
-`next`, including documentation-only changes, and on merge groups when a
-branch uses GitHub's merge queue. The job runs with `always()` and
-requires `success` from the validation and lint matrices, the coverage job, and
-the Docker image build. A failed, cancelled, or unexpectedly skipped job makes
-the check fail. GitHub returns a result for each matrix job ID, so changes to
-Python versions or runner operating systems require no ruleset updates. When
-adding a mandatory CI job, add it to `needs` and check its result in `CI passed`.
+The `Validate` workflow reports `CI passed` on pull requests and merge groups,
+including documentation-only changes. The job runs with `always()` and checks
+that each dependency produced the result expected for that event.
+
+* **Core validation** runs on pull requests targeting `main` and pushes to
+  `main`. It runs the standard Ubuntu tests and mypy on the minimum supported
+  Python version, plus lint, formatting, wheel smoke tests and CI helper tests.
+* **Full validation** runs on merge groups, manual dispatches and pull requests
+  targeting other branches. It runs the full platform and Python matrix,
+  extra tasks and coverage aggregation.
+
+Pull requests and merge groups also require the Docker build. When adding a
+mandatory CI job, add it to `needs` and check its result in `CI passed`.
 
 The Docker build runs through a reusable workflow. On pushes and manual runs,
 `Validate` reports `Validation summary` and expects its Docker dependency to be
 skipped because the separate `Docker Images` workflow handles those builds and
 publishes images only from `main`. `Test Report` publishes diagnostics after
 validation. That workflow and external advisory checks such as Greptile are
-outside the required check. Coverage artifact validation and its existing
-Coveralls upload remain part of the required `coverage` job.
+outside the required check.
+
+Only full runs publish coverage. Coveralls receives the queue branch name
+for a merge group, so the `main` baseline may lag behind. To refresh it,
+run `Validate` manually on `main` from the Actions tab.
 
 Keep the pull request trigger free of path filters so GitHub can report the
 check for every change. GitHub can still defer or skip a workflow for reasons
@@ -380,10 +388,9 @@ See [GitHub's required-check troubleshooting guide][required-checks].
 
 When a pull request enters the queue, GitHub requests a fresh `CI passed`
 check on the merge group commit. This tests the proposed changes together
-with the base branch and any earlier queued changes. Each group runs the
-same full validation as a pull request, including the Docker build.
-Before enabling the queue in a branch ruleset, land the workflow on that
-branch. Verify the new check on the first queued merge before relying on it.
+with the base branch and any earlier queued changes. Keep the queue mandatory
+on `main`. Before disabling it, restore full PR validation and require fresh
+results for open PRs so that a core run alone cannot authorise a merge.
 
 Editing a pull request's title, description, or base branch does not start a
 new `Validate` run. After changing the base branch, push a new commit to the

@@ -22,7 +22,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Only main has a mandatory merge queue. Keep other PR targets fully tested.
   validate:
+    if: ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
     permissions:
       contents: read
     runs-on: ${{ matrix.os }}
@@ -63,7 +65,7 @@ jobs:
             os: ubuntu-latest
             TOXENV_SUFFIX: "-docs"
             TOX_PYTEST_EXTRA_ARGS: "-m 'not (testcontainer or webtest)'"
-    steps:
+    steps: &validation-steps
       - uses: actions/checkout@v7
       - name: Cache XDG_CACHE_HOME
         uses: actions/cache@v6
@@ -141,9 +143,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TOX_PYTEST_EXTRA_ARGS: ${{ matrix.TOX_PYTEST_EXTRA_ARGS || env.TOX_PYTEST_EXTRA_ARGS }}
-          TOX_TEST_HARNESS: ${{ matrix.TOX_TEST_HARNESS }}
           TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
       - name: Upload coverage data
+        if: ${{ github.job == 'validate' }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ matrix.python-version }}-${{ matrix.os }}${{ matrix.suffix }}
@@ -162,6 +164,27 @@ jobs:
         with:
           name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-pytest-junit-xml
           path: test_reports/*-pytest-junit.xml
+
+  core:
+    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
+    permissions:
+      contents: read
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        # Supply the standard defaults for the shared validation steps.
+        include:
+          - python-version: "3.11"
+            os: ubuntu-latest
+            suffix: ""
+            versions: ""
+            extensive-tests: false
+            PREPARATION: ""
+            TOXENV_SUFFIX: ""
+            TOX_PYTEST_EXTRA_ARGS: ""
+            TOX_EXTRA_COMMAND: ""
+    steps: *validation-steps
+
   extra-tasks:
     permissions:
       contents: read
@@ -270,29 +293,39 @@ jobs:
   ci-passed:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'CI passed' || 'Validation summary' }}
     if: ${{ always() }}
-    needs: [validate, extra-tasks, coverage, docker-build]
+    needs: [core, validate, extra-tasks, coverage, docker-build]
     permissions: {}
     runs-on: ubuntu-latest
     steps:
       - name: Check dependency results
         shell: bash
         env:
+          CORE_RESULT: ${{ needs.core.result }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           EXTRA_TASKS_RESULT: ${{ needs.extra-tasks.result }}
           COVERAGE_RESULT: ${{ needs.coverage.result }}
           DOCKER_BUILD_RESULT: ${{ needs.docker-build.result }}
         run: |
-          expected_docker_result=skipped
-          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
-            expected_docker_result=success
+          expected_core=skipped
+          expected_full=success
+          if [[ "$GITHUB_EVENT_NAME" == push ||
+                ("$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == main) ]]; then
+            expected_core=success
+            expected_full=skipped
           fi
 
-          printf 'validate: %s\nextra-tasks: %s\ncoverage: %s\ndocker-build: %s (expected %s)\n' \
-            "$VALIDATE_RESULT" "$EXTRA_TASKS_RESULT" "$COVERAGE_RESULT" \
-            "$DOCKER_BUILD_RESULT" "$expected_docker_result"
+          expected_docker=skipped
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            expected_docker=success
+          fi
 
-          if [[ "$VALIDATE_RESULT" != success || "$EXTRA_TASKS_RESULT" != success ||
-                "$COVERAGE_RESULT" != success || "$DOCKER_BUILD_RESULT" != "$expected_docker_result" ]]; then
-            echo '::error::One or more required CI jobs did not succeed.'
+          echo "core: $CORE_RESULT (expected $expected_core)"
+          echo "validate: $VALIDATE_RESULT, coverage: $COVERAGE_RESULT (expected $expected_full)"
+          echo "extra-tasks: $EXTRA_TASKS_RESULT, docker-build: $DOCKER_BUILD_RESULT (expected $expected_docker)"
+
+          if [[ "$CORE_RESULT" != "$expected_core" || "$VALIDATE_RESULT" != "$expected_full" ||
+                "$EXTRA_TASKS_RESULT" != success || "$COVERAGE_RESULT" != "$expected_full" ||
+                "$DOCKER_BUILD_RESULT" != "$expected_docker" ]]; then
+            echo '::error::Unexpected CI job results.'
             exit 1
           fi
