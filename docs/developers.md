@@ -376,9 +376,14 @@ publishes images only from `main`. `Test Report` publishes diagnostics after
 validation. That workflow and external advisory checks such as Greptile are
 outside the required check.
 
-Only full runs publish coverage. Coveralls receives the queue branch name
-for a merge group, so the `main` baseline may lag behind. To refresh it,
-run `Validate` manually on `main` from the Actions tab.
+Full validation requires complete, valid coverage data. Once the required
+checks pass, a separate job publishes the combined report to Coveralls.
+If saving or publishing that report fails, the workflow warns and the
+validation result stands. Core runs skip coverage.
+
+Coveralls receives the queue branch name for a merge group, so the `main`
+baseline may lag behind. To refresh it, run `Validate` manually on `main`
+from the Actions tab.
 
 Full runs request one GitHub-hosted macOS runner for all Python versions.
 The first step records `runner_started`. If that job fails or is cancelled

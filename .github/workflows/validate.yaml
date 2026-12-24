@@ -300,6 +300,8 @@ jobs:
       contents: read
       actions: read
     needs: [validate, macos, avrea]
+    outputs:
+      artifact_id: ${{ steps.stage.outputs.artifact-id }}
     if: >-
       ${{ !cancelled() && needs.validate.result == 'success' &&
           (needs.macos.result == 'success' || needs.avrea.result == 'success') }}
@@ -326,17 +328,19 @@ jobs:
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" > .coverage-artifacts.json
           uv run --frozen --only-group coverage python devtools/coverage_artifacts.py .coverage-artifacts.json .coverage-artifacts --macos-job "$MACOS_JOB"
           uv run --frozen --only-group coverage coverage report
-      - name: Upload coverage to Coveralls
-        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COVERALLS_SERVICE_NAME: github
+      - name: Save combined coverage for Coveralls
+        id: stage
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
         with:
-          timeout_minutes: 2
-          max_attempts: 4
-          retry_wait_seconds: 15
-          retry_on: error
-          command: uv run --frozen --only-group coverage coveralls
+          name: coveralls-${{ github.run_attempt }}
+          path: .coverage
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 31
+      - name: Warn if coverage could not be saved
+        if: ${{ steps.stage.outcome == 'failure' }}
+        run: echo '::warning::Could not save the combined report. Skipping Coveralls.'
 
   docker-build:
     # The Docker Images workflow handles pushes and manual runs.
@@ -401,3 +405,40 @@ jobs:
             echo '::error::Unexpected CI job results.'
             exit 1
           fi
+
+  coveralls:
+    needs: [ci-passed, coverage]
+    if: >-
+      ${{ !cancelled() && needs.ci-passed.result == 'success' &&
+          needs.coverage.result == 'success' && needs.coverage.outputs.artifact_id != '' }}
+    continue-on-error: true
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.coverage.outputs.artifact_id }}
+      - name: Upload coverage to Coveralls
+        id: upload
+        continue-on-error: true
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COVERALLS_SERVICE_NAME: github
+        with:
+          timeout_minutes: 2
+          max_attempts: 4
+          retry_wait_seconds: 15
+          retry_on: error
+          command: uv run --frozen --only-group coverage coveralls
+      - name: Warn if Coveralls did not receive the report
+        if: ${{ !cancelled() && steps.upload.outcome != 'success' }}
+        run: echo '::warning::Coveralls publishing failed. Validation passed.'

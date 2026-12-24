@@ -143,6 +143,45 @@ class CIGateTest(unittest.TestCase):
                                 event, 1, base=base, **{**expected, job: result}
                             )
 
+    def test_only_coveralls_publishing_is_optional(self) -> None:
+        jobs = load_workflow(WORKFLOW)["jobs"]
+        coverage = jobs["coverage"]
+        self.assertIn("coverage", self.gate["needs"])
+        self.assertFalse(coverage.get("continue-on-error"))
+        check = next(
+            s for s in coverage["steps"] if "coverage report" in s.get("run", "")
+        )
+        self.assertFalse(check.get("continue-on-error"))
+        stage = next(s for s in coverage["steps"] if s.get("id") == "stage")
+        self.assertTrue(stage["continue-on-error"])
+        self.assertEqual(stage["with"]["path"], ".coverage")
+        self.assertTrue(stage["with"]["include-hidden-files"])
+        self.assertEqual(
+            coverage["outputs"]["artifact_id"], "${{ steps.stage.outputs.artifact-id }}"
+        )
+
+        publish = jobs["coveralls"]
+        self.assertCountEqual(publish["needs"], ["ci-passed", "coverage"])
+        self.assertTrue(publish["continue-on-error"])
+        self.assertEqual(
+            " ".join(publish["if"].split()),
+            (
+                "${{ !cancelled() && needs.ci-passed.result == 'success' && "
+                "needs.coverage.result == 'success' && needs.coverage.outputs.artifact_id != '' }}"
+            ),
+        )
+        download = next(
+            s for s in publish["steps"] if "download-artifact" in s.get("uses", "")
+        )
+        self.assertEqual(
+            download["with"]["artifact-ids"],
+            "${{ needs.coverage.outputs.artifact_id }}",
+        )
+        upload = next(step for step in publish["steps"] if step.get("id") == "upload")
+        self.assertTrue(upload["continue-on-error"])
+        self.assertIn("coveralls", upload["with"]["command"])
+        self.assertIn("::warning::", publish["steps"][-1]["run"])
+
     def test_fallback_only_when_primary_did_not_report_starting(self) -> None:
         jobs = load_workflow(WORKFLOW)["jobs"]
         primary = jobs["macos"]
