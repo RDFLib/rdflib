@@ -380,6 +380,24 @@ Only full runs publish coverage. Coveralls receives the queue branch name
 for a merge group, so the `main` baseline may lag behind. To refresh it,
 run `Validate` manually on `main` from the Actions tab.
 
+Full runs request one GitHub-hosted macOS runner for all Python versions.
+The first step records `runner_started`. If that job fails or is cancelled
+without reporting the marker, an active workflow can retry once on Avrea.
+Both runners use tox's automatic parallelism. A failure after the marker is
+reported blocks the merge, as does a failed retry. A missing marker can
+also mean the runner stopped before it could send its outputs.
+
+After a recovery, the original attempt can still appear red. Check the
+`CI passed` log for the two results and the recovery notice. Coverage uses
+only the successful macOS job. A pending allocation has no result yet and
+cannot trigger a retry until GitHub concludes the job.
+
+Before queueing the rollout, confirm that the Avrea app can serve this
+repository and has available credit. Check the first merge group's SHA,
+coverage and required check. Runner labels live in `validate.yaml`.
+To roll back the fallback independently, revert the macOS changes while
+keeping the event selection and full validation requirement intact.
+
 Keep the pull request trigger free of path filters so GitHub can report the
 check for every change. GitHub can still defer or skip a workflow for reasons
 such as fork approval, merge conflicts, or a CI-skip commit message. Resolve the

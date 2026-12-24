@@ -15,15 +15,22 @@ WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/validate.yam
 class CIGateTest(unittest.TestCase):
     def setUp(self) -> None:
         self.gate = load_workflow(WORKFLOW)["jobs"]["ci-passed"]
-        (self.check,) = self.gate["steps"]
+        self.cancel, self.check = self.gate["steps"]
 
     def assert_gate_result(
-        self, event: str, expected_exit_code: int, *, base: str, **results: str
+        self,
+        event: str,
+        expected_exit_code: int,
+        *,
+        base: str,
+        started: str = "",
+        **results: str,
     ) -> None:
         result_variables = {
             expression: variable for variable, expression in self.check["env"].items()
         }
         env = {"GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base}
+        env[result_variables["${{ needs.macos.outputs.runner_started }}"]] = started
         for job in self.gate["needs"]:
             expression = "${{ needs." + job + ".result }}"
             self.assertIn(expression, result_variables)
@@ -97,7 +104,15 @@ class CIGateTest(unittest.TestCase):
     def test_gate_requires_exactly_the_jobs_for_each_event(self) -> None:
         self.assertCountEqual(
             self.gate["needs"],
-            ["core", "validate", "extra-tasks", "coverage", "docker-build"],
+            [
+                "core",
+                "validate",
+                "macos",
+                "avrea",
+                "extra-tasks",
+                "coverage",
+                "docker-build",
+            ],
         )
         for event, base, core, docker in (
             ("pull_request", "main", True, True),
@@ -110,6 +125,8 @@ class CIGateTest(unittest.TestCase):
             expected = {
                 "core": "success" if core else "skipped",
                 "validate": "skipped" if core else "success",
+                "macos": "skipped" if core else "success",
+                "avrea": "skipped",
                 "extra-tasks": "success",
                 "coverage": "skipped" if core else "success",
                 "docker-build": "success" if docker else "skipped",
@@ -125,3 +142,66 @@ class CIGateTest(unittest.TestCase):
                             self.assert_gate_result(
                                 event, 1, base=base, **{**expected, job: result}
                             )
+
+    def test_fallback_only_when_primary_did_not_report_starting(self) -> None:
+        jobs = load_workflow(WORKFLOW)["jobs"]
+        primary = jobs["macos"]
+        fallback = jobs["avrea"]
+        self.assertEqual(primary["if"], jobs["validate"]["if"])
+        self.assertEqual(primary["runs-on"], "macos-latest")
+        self.assertEqual(primary["steps"][0]["id"], "started")
+        self.assertIn("runner_started=true", primary["steps"][0]["run"])
+        self.assertEqual(
+            primary["outputs"]["runner_started"],
+            "${{ steps.started.outputs.runner_started }}",
+        )
+        self.assertEqual(fallback["runs-on"], "avrea-macos-26-8-vcpu")
+        self.assertEqual(fallback["steps"], primary["steps"])
+        self.assertEqual(fallback["needs"], "macos")
+        self.assertEqual(
+            " ".join(fallback["if"].split()),
+            (
+                "${{ !cancelled() && (needs.macos.result == 'failure' || "
+                "needs.macos.result == 'cancelled') && needs.macos.outputs.runner_started == '' }}"
+            ),
+        )
+        self.assertEqual(self.cancel["if"], "${{ cancelled() }}")
+        self.assertEqual(self.cancel["run"], "exit 1")
+
+    def test_recovery_does_not_hide_started_jobs_or_other_failures(self) -> None:
+        for result in ("failure", "cancelled"):
+            recovered = {"core": "skipped", "macos": result, "avrea": "success"}
+            with self.subTest(result=result):
+                self.assert_gate_result("merge_group", 0, base="main", **recovered)
+                self.assert_gate_result(
+                    "merge_group", 1, base="main", started="true", **recovered
+                )
+                for job in (
+                    "validate",
+                    "coverage",
+                    "docker-build",
+                    "extra-tasks",
+                    "avrea",
+                ):
+                    self.assert_gate_result(
+                        "merge_group", 1, base="main", **{**recovered, job: "failure"}
+                    )
+                self.assert_gate_result(
+                    "pull_request",
+                    1,
+                    base="main",
+                    **{
+                        **recovered,
+                        "core": "success",
+                        "validate": "skipped",
+                        "coverage": "skipped",
+                    },
+                )
+        self.assert_gate_result(
+            "merge_group",
+            1,
+            base="main",
+            core="skipped",
+            macos="skipped",
+            avrea="success",
+        )
