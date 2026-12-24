@@ -292,7 +292,7 @@ def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
 
     try:
         result = compiled.sub(replacement, text)
-    # ValueError: a group number with too many digits for int()
+    # IndexError: unknown group name, ValueError: too many digits for int()
     except (re.error, ValueError, IndexError) as e:
         raise SPARQLError(f"invalid replacement string: {e}") from e
 
