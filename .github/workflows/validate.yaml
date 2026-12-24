@@ -150,6 +150,7 @@ jobs:
     steps: *validation-steps
 
   macos:
+    name: validate (macOS, GitHub)
     if: *full-validation
     runs-on: macos-latest
     permissions:
@@ -225,6 +226,7 @@ jobs:
           path: test_reports/*-pytest-junit.xml
 
   avrea:
+    name: validate (macOS, Avrea fallback)
     needs: macos
     # A queued job can be cancelled without cancelling the entire workflow.
     if: >-
