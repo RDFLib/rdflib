@@ -101,6 +101,13 @@ class RecursiveSerializer(Serializer):
         for triple in self.store.triples((None, None, None)):
             self.preprocess_triple(triple)
 
+    def _declare_unresolved_names(self) -> None:
+        # A predicate ending in "." binds a prefix without declaring it. Names
+        # seen before that had no prefix then, but are written with it.
+        for uri in sorted(self._unresolved_names):
+            # type error: "RecursiveSerializer" has no attribute "get_pname"
+            self.get_pname(uri, gen_prefix=False)  # type: ignore[attr-defined]
+
     def preprocess_triple(self, spo: _TripleType) -> None:
         s, p, o = spo
         self._references[o] += 1
@@ -115,6 +122,8 @@ class RecursiveSerializer(Serializer):
         self._serialized: dict[_SubjectType, bool] = {}
         self._subjects: dict[_SubjectType, bool] = {}
         self._topLevels: dict[_SubjectType, bool] = {}
+        # URIs written in the body that had no prefix during preprocessing.
+        self._unresolved_names: set[URIRef] = set()
 
         if self.roundtrip_prefixes:
             if hasattr(self.roundtrip_prefixes, "__iter__"):
@@ -296,9 +305,16 @@ class OrigTurtleSerializer(RecursiveSerializer):
                     # The predicate will be written as a relative IRI.
                     continue
             # Don't use generated prefixes for subjects and objects
-            self.get_pname(node, gen_prefix=(i == VERB))
+            pname = self.get_pname(node, gen_prefix=(i == VERB))
+            if pname is None and isinstance(node, URIRef):
+                # label() looks up the relative form too.
+                self._unresolved_names.add(self.relativize(node))
             if isinstance(node, Literal) and node._written_datatype:
-                self.get_pname(node._written_datatype, gen_prefix=_GEN_QNAME_FOR_DT)
+                datatype = node._written_datatype
+                pname = self.get_pname(datatype, gen_prefix=_GEN_QNAME_FOR_DT)
+                # A plain literal such as 1 is written without its datatype.
+                if pname is None and node._plain_literal_n3() is None:
+                    self._unresolved_names.add(datatype)
         p = triple[1]
         if isinstance(p, BNode):  # hmm - when is P ever a bnode?
             self._references[p] += 1
@@ -352,6 +368,7 @@ class OrigTurtleSerializer(RecursiveSerializer):
 
     def start_document(self) -> None:
         self._started = True
+        self._declare_unresolved_names()
         ns_list = sorted(self.namespaces.items())
 
         if self.base:

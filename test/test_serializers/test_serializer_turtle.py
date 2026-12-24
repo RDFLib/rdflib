@@ -244,3 +244,43 @@ def test_turtle_rational_round_trips(format: str, value: Fraction) -> None:
         data=output, format=parse_format
     )
     assert list(parsed.objects()) == [literal]
+
+
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "n3", "trig"])
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param("eg:s <urn:p> <urn:o> .", id="subject"),
+        pytest.param("<urn:s> <urn:p> eg:o .", id="object"),
+        pytest.param('<urn:s> <urn:p> "v"^^eg:dt .', id="datatype"),
+        pytest.param("<urn:s> eg: <urn:o> .", id="predicate"),
+    ],
+)
+def test_prefix_bound_by_dotted_predicate_is_declared(data: str, format: str) -> None:
+    """
+    A predicate ending in "." is written in full, but binds a generated prefix.
+    Another name in its namespace must not be written with an undeclared prefix.
+    """
+    # This store keeps the order in which triples were added.
+    graph = Graph(store="SimpleMemory", bind_namespaces="none")
+    graph += Graph().parse(data=f"PREFIX eg: <http://example.org/> {data}")
+    graph.add((URIRef("urn:t"), URIRef("http://example.org/a."), Literal("v")))
+    output = graph.serialize(format=format)
+    parse_format = "turtle" if format == "longturtle" else format
+    result = Dataset().parse(data=output, format=parse_format)
+    assert {quad[:3] for quad in result.quads()} == set(graph)
+
+
+def test_prefix_bound_by_dotted_predicate_is_declared_for_graph_name() -> None:
+    dataset = Dataset(bind_namespaces="none")
+    triple = (URIRef("urn:s"), URIRef("http://example.org/a."), Literal("v"))
+    dataset.graph(URIRef("http://example.org/g")).add(triple)
+    output = dataset.serialize(format="trig")
+    parsed = Dataset().parse(data=output, format="trig")
+    assert set(parsed.quads()) == set(dataset.quads())
+
+
+def test_dotted_predicate_declares_no_unused_prefix() -> None:
+    graph = Graph(bind_namespaces="none")
+    graph.add((URIRef("urn:s"), URIRef("http://example.org/a."), Literal("v")))
+    assert "PREFIX" not in graph.serialize(format="turtle")

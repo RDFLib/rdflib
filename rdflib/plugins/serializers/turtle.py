@@ -153,9 +153,16 @@ class TurtleSerializer(RecursiveSerializer):
                     # The predicate will be written as a relative IRI.
                     continue
             # Don't use generated prefixes for subjects and objects
-            self.get_pname(node, gen_prefix=(i == VERB))
+            pname = self.get_pname(node, gen_prefix=(i == VERB))
+            if pname is None and isinstance(node, URIRef):
+                # label() looks up the relative form too.
+                self._unresolved_names.add(self.relativize(node))
             if isinstance(node, Literal) and node._written_datatype:
-                self.get_pname(node._written_datatype, gen_prefix=_GEN_QNAME_FOR_DT)
+                datatype = node._written_datatype
+                pname = self.get_pname(datatype, gen_prefix=_GEN_QNAME_FOR_DT)
+                # A plain literal such as 1 is written without its datatype.
+                if pname is None and node._plain_literal_n3() is None:
+                    self._unresolved_names.add(datatype)
         p = triple[1]
         if isinstance(p, BNode):  # hmm - when is P ever a bnode?
             self._references[p] += 1
@@ -204,6 +211,7 @@ class TurtleSerializer(RecursiveSerializer):
 
     def start_document(self):
         self._started = True
+        self._declare_unresolved_names()
         ns_list = sorted(self.namespaces.items())
 
         if self.base:
