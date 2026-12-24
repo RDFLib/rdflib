@@ -47,3 +47,6 @@ class TestHexBinaryCase:
         # Decode it to bytes instead of warning and returning None.
         l = Literal("#696969", datatype=XSD.hexBinary)  # noqa: E741
         assert l.toPython() == b"\x69\x69\x69"
+        # It is still outside the lexical space, so it stays ill-typed.
+        assert l.ill_typed is True
+        assert Literal("696969", datatype=XSD.hexBinary).ill_typed is False
