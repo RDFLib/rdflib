@@ -480,7 +480,11 @@ class RDFXMLHandler(handler.ContentHandler):
                     # All other values are treated as Literal
                     # See: http://www.w3.org/TR/rdf-syntax-grammar/
                     # parseTypeOtherPropertyElt
-                    object = Literal("", datatype=RDFVOC.XMLLiteral)
+                    # The text is collected in data; property_element_end makes
+                    # the literal, as creating one parses its XML.
+                    object = None
+                    current.data = ""
+                    current.datatype = RDFVOC.XMLLiteral
                     current.char = self.literal_element_char
                     current.declared = {XMLNS: "xml"}
                     next.start = self.literal_element_start
@@ -581,17 +585,17 @@ class RDFXMLHandler(handler.ContentHandler):
         if name[0]:
             prefix = self._current_context[name[0]]
             if prefix:
-                current.object = "<%s:%s" % (prefix, name[1])
+                current.data = "<%s:%s" % (prefix, name[1])
             else:
-                current.object = "<%s" % name[1]
+                current.data = "<%s" % name[1]
             if not name[0] in current.declared:  # noqa: E713
                 current.declared[name[0]] = prefix
                 if prefix:
-                    current.object += ' xmlns:%s="%s"' % (prefix, name[0])
+                    current.data += ' xmlns:%s="%s"' % (prefix, name[0])
                 else:
-                    current.object += ' xmlns="%s"' % name[0]
+                    current.data += ' xmlns="%s"' % name[0]
         else:
-            current.object = "<%s" % name[1]
+            current.data = "<%s" % name[1]
         # type error: Incompatible types in assignment (expression has type "str", variable has type "tuple[str, str]")
         for name, value in attrs.items():  # type: ignore[assignment, unused-ignore]
             if name[0]:
@@ -601,11 +605,11 @@ class RDFXMLHandler(handler.ContentHandler):
             else:
                 # type error: Incompatible types in assignment (expression has type "str", variable has type "tuple[str, str]")
                 name = name[1]  # type: ignore[assignment]
-            current.object += " %s=%s" % (name, quoteattr(value))
-        current.object += ">"
+            current.data += " %s=%s" % (name, quoteattr(value))
+        current.data += ">"
 
     def literal_element_char(self, data: str) -> None:
-        self.current.object += escape(data)
+        self.current.data += escape(data)
 
     def literal_element_end(self, name: tuple[str, str], qname) -> None:
         if name[0]:
@@ -616,7 +620,7 @@ class RDFXMLHandler(handler.ContentHandler):
                 end = "</%s>" % name[1]
         else:
             end = "</%s>" % name[1]
-        self.parent.object += self.current.object + end
+        self.parent.data += self.current.data + end
 
 
 def create_parser(target: InputSource, store: Graph) -> xmlreader.XMLReader:
