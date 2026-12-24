@@ -356,7 +356,8 @@ Please do *not* commit tests you know will fail, even if you're just pointing ou
 ### Required CI check
 
 The `Validate` workflow reports `CI passed` on pull requests to `main` and
-`next`, including documentation-only changes. The job runs with `always()` and
+`next`, including documentation-only changes, and on merge groups when a
+branch uses GitHub's merge queue. The job runs with `always()` and
 requires `success` from the validation and lint matrices, the coverage job, and
 the Docker image build. A failed, cancelled, or unexpectedly skipped job makes
 the check fail. GitHub returns a result for each matrix job ID, so changes to
@@ -374,9 +375,15 @@ Coveralls upload remain part of the required `coverage` job.
 Keep the pull request trigger free of path filters so GitHub can report the
 check for every change. GitHub can still defer or skip a workflow for reasons
 such as fork approval, merge conflicts, or a CI-skip commit message. Resolve the
-cause and trigger a fresh run if a pull request is waiting for the check. If a
-branch adopts a merge queue, add a `merge_group` trigger and run the same
-required jobs on it. See [GitHub's required-check troubleshooting guide][required-checks].
+cause and trigger a fresh run if a pull request is waiting for the check.
+See [GitHub's required-check troubleshooting guide][required-checks].
+
+When a pull request enters the queue, GitHub requests a fresh `CI passed`
+check on the merge group commit. This tests the proposed changes together
+with the base branch and any earlier queued changes. Each group runs the
+same full validation as a pull request, including the Docker build.
+Before enabling the queue in a branch ruleset, land the workflow on that
+branch. Verify the new check on the first queued merge before relying on it.
 
 Editing a pull request's title, description, or base branch does not start a
 new `Validate` run. After changing the base branch, push a new commit to the

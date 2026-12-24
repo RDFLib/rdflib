@@ -5,6 +5,8 @@ on:
     branches: ["main"]
   pull_request:
     types: [opened, synchronize, reopened]
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 env:
@@ -13,7 +15,10 @@ env:
   PIP_CACHE_DIR: ${{ github.workspace }}/.var/cache/pip
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Supersede older PR and push runs, but keep queue and manual runs independent.
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name }}-${{
+      (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -256,14 +261,14 @@ jobs:
 
   docker-build:
     # The Docker Images workflow handles pushes and manual runs.
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
     permissions:
       contents: read
       packages: read
     uses: ./.github/workflows/docker-build.yaml
 
   ci-passed:
-    name: ${{ github.event_name == 'pull_request' && 'CI passed' || 'Validation summary' }}
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'CI passed' || 'Validation summary' }}
     if: ${{ always() }}
     needs: [validate, extra-tasks, coverage, docker-build]
     permissions: {}
@@ -278,7 +283,7 @@ jobs:
           DOCKER_BUILD_RESULT: ${{ needs.docker-build.result }}
         run: |
           expected_docker_result=skipped
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
             expected_docker_result=success
           fi
 
