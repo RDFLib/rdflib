@@ -12,6 +12,11 @@ from rdflib.term import BNode, Identifier, Literal, URIRef
 
 EG = Namespace("https://example.com/")
 
+# Python's re cannot compile a pattern nested this deeply: RecursionError.
+DEEPLY_NESTED_PATTERN = "(" * 5000 + ")" * 5000
+# int() refuses more than 4300 digits by default: ValueError.
+LONG_NUMBER = "9" * 5000
+
 
 @pytest.mark.parametrize(
     ["expression", "expected_result"],
@@ -174,6 +179,22 @@ EG = Namespace("https://example.com/")
         # Flags that fail to evaluate make the call an error: nothing is bound.
         (r'REGEX("A", "a", STR(1 / 0))', None),
         (r'REPLACE("A", "a", "Z", STR(1 / 0))', None),
+        # So does a pattern or a replacement that Python's re rejects.
+        (r'REGEX("ab", "(")', None),
+        (r'REGEX("ab", "[")', None),
+        (r'REGEX("ab", "\\")', None),
+        (r'REGEX("ab", "a{99999999999}")', None),
+        (r'REGEX("ab", "(?a)(?u)a")', None),
+        pytest.param(f'REGEX("ab", "{DEEPLY_NESTED_PATTERN}")', None, id="nested"),
+        pytest.param(f'REGEX("ab", "a{{{LONG_NUMBER}}}")', None, id="long-repeat"),
+        (r'REPLACE("ab", "(a)", "[$1]")', Literal("[a]b")),
+        (r'REPLACE("ab", "(", "x")', None),
+        (r'REPLACE("ab", "a", "\\")', None),
+        (r'REPLACE("ab", "a", "\\q")', None),
+        (r'REPLACE("ab", "a", "\\g<a>")', None),
+        pytest.param(
+            rf'REPLACE("ab", "a", "\\g<{LONG_NUMBER}>")', None, id="long-group"
+        ),
         (r'MD5("abc")', Literal("900150983cd24fb0d6963f7d28e17f72")),
         (r'SHA1("abc")', Literal("a9993e364706816aba3e25717850c26c9cd0d89d")),
         (
@@ -213,6 +234,23 @@ def test_function(expression: str, expected_result: Identifier | type) -> None:
         assert isinstance(actual_result, expected_result)
     else:
         assert actual_result == expected_result
+
+
+@pytest.mark.parametrize(
+    ["condition", "expected_row_count"],
+    [
+        (r'REGEX(?o, "a")', 1),
+        (r'REGEX(?o, "(")', 0),
+        (r'REGEX(?o, "(") || true', 1),
+    ],
+)
+def test_regex_invalid_pattern_drops_row_in_filter(
+    condition: str, expected_row_count: int
+) -> None:
+    graph = Graph()
+    graph.add((EG.subject, EG.predicate, Literal("ab")))
+    query_string = f"SELECT ?s WHERE {{ ?s ?p ?o FILTER({condition}) }}"
+    assert len(list(graph.query(query_string))) == expected_row_count
 
 
 def test_round_preserves_decimal_precision() -> None:

@@ -256,7 +256,8 @@ def _compile_regex(pattern: str, cFlag: int) -> re.Pattern[str]:
     """
     try:
         return re.compile(pattern, cFlag)
-    except (re.error, OverflowError, RecursionError) as e:
+    # ValueError: conflicting flags, or a number with too many digits for int()
+    except (re.error, ValueError, OverflowError, RecursionError) as e:
         raise SPARQLError(f"invalid regular expression: {e}") from e
 
 
@@ -291,7 +292,8 @@ def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
 
     try:
         result = compiled.sub(replacement, text)
-    except (re.error, IndexError) as e:
+    # ValueError: a group number with too many digits for int()
+    except (re.error, ValueError, IndexError) as e:
         raise SPARQLError(f"invalid replacement string: {e}") from e
 
     # @@FIXME@@ either datatype OR lang, NOT both
