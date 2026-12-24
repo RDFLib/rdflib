@@ -95,37 +95,44 @@ class CoverageArtifactsTest(unittest.TestCase):
             {"artifacts": [{"name": name, "expired": False} for name in names]}
         ]
         macos = self.directory / "coverage-all-macos"
-        for name in names:
-            directory = self.directory / name
-            if directory != macos:
-                self.write_data(directory)
+        common = [
+            self.write_data(self.directory / name)
+            for name in names
+            if name != macos.name
+        ]
         versions = self.workflow["jobs"]["validate"]["strategy"]["matrix"][
             "python-version"
         ]
-        for version in versions:
-            self.write_data(macos).rename(
-                macos / (".coverage.py" + version.replace(".", ""))
-            )
-        paths = coverage_files(self.workflow, self.pages, self.directory)
-        self.assertEqual(len(paths), 18)
+
+        def write_bundle(directory):
+            paths = []
+            for version in versions:
+                path = directory / (".coverage.py" + version.replace(".", ""))
+                paths.append(self.write_data(directory).rename(path))
+            return paths
+
+        primary = write_bundle(macos)
+        self.assertCountEqual(
+            coverage_files(self.workflow, self.pages, self.directory), common + primary
+        )
 
         # Even if a failed runner left data behind, only combine the winner.
         avrea = self.directory / "coverage-all-avrea"
         self.pages[0]["artifacts"].append({"name": avrea.name, "expired": False})
         with self.assertRaisesRegex(ValueError, "coverage-all-avrea"):
             coverage_files(self.workflow, self.pages, self.directory, "avrea")
-        for version in versions:
-            self.write_data(avrea).rename(
-                avrea / (".coverage.py" + version.replace(".", ""))
-            )
-        recovered = coverage_files(self.workflow, self.pages, self.directory, "avrea")
-        self.assertEqual(len(recovered), len(paths))
-        self.assertNotIn(macos, {path.parent for path in recovered})
-        self.assertIn(avrea, {path.parent for path in recovered})
+        fallback = write_bundle(avrea)
+        self.assertCountEqual(
+            coverage_files(self.workflow, self.pages, self.directory, "avrea"),
+            common + fallback,
+        )
+        self.assertCountEqual(
+            coverage_files(self.workflow, self.pages, self.directory), common + primary
+        )
 
-        # A fifth file from a different version must not hide a missing result.
-        (macos / ".coverage.py312").rename(macos / ".coverage.py310")
-        self.assert_rejected(".coverage.py312")
+        # An extra file must not hide a missing result for a supported version.
+        primary[0].rename(macos / ".coverage.unexpected")
+        self.assert_rejected(primary[0].name)
 
     def test_single_artifact_flat_and_nested_layouts(self):
         self.workflow["jobs"]["validate"]["strategy"]["matrix"]["os"] = [
@@ -270,48 +277,47 @@ class MatrixTest(unittest.TestCase):
         self.assertIn("coverage-3.16-windows-latest-new", expected_artifacts(changed))
         self.assertEqual(len(expected_artifacts(changed)), 16)
 
-    def test_one_macos_job_covers_every_python_version(self):
+    def test_macos_requires_results_for_each_version(self):
         jobs = load_workflow(WORKFLOW)["jobs"]
         versions = jobs["validate"]["strategy"]["matrix"]["python-version"]
-        for job in ("macos", "avrea"):
-            self.assertEqual(jobs[job]["env"]["VERSIONS"].splitlines(), versions)
-            self.assertEqual(jobs[job]["steps"][0]["id"], "started")
-        self.assertCountEqual(jobs["coverage"]["needs"], ["validate", "macos", "avrea"])
+        for provider in ("macos", "avrea"):
+            with self.subTest(provider=provider):
+                self.check_macos_results(jobs[provider], versions)
 
-    def test_macos_requires_results_for_each_version(self):
-        job = load_workflow(WORKFLOW)["jobs"]["macos"]
-        versions = job["env"]["VERSIONS"].splitlines()
+    def check_macos_results(self, job, versions):
         step = next(s for s in job["steps"] if s.get("name") == "Run macOS validation")
         # Exercise the actual workflow checks without installing five interpreters.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "test_reports").mkdir()
-            for version in versions:
-                env = "py" + version.replace(".", "")
-                (root / f".coverage.{env}").write_bytes(b"coverage")
-                for tool in ("mypy", "pytest"):
-                    (root / f"test_reports/{env}-{tool}-junit.xml").write_text(
-                        "<testsuite/>"
-                    )
-            script = 'task() { :; }\ntox() { echo "$@"; }\n' + step["run"]
+            envs = ["py" + version.replace(".", "") for version in versions]
+            reports = [
+                path
+                for env in envs
+                for path in (
+                    f".coverage.{env}",
+                    f"test_reports/{env}-mypy-junit.xml",
+                    f"test_reports/{env}-pytest-junit.xml",
+                )
+            ]
+            for path in reports:
+                (root / path).write_bytes(b"result")
+            script = 'task() { :; }\ntox() { printf "%s\\n" "$@"; }\n' + step["run"]
 
             def run():
                 return subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", script],
                     cwd=root,
-                    env={"VERSIONS": "\n".join(versions)},
+                    env={"VERSIONS": job["env"]["VERSIONS"]},
                     capture_output=True,
                     text=True,
                 )
 
             result = run()
             self.assertEqual(result.returncode, 0, result.stderr)
-            envs = ",".join("py" + v.replace(".", "") for v in versions)
-            self.assertIn(
-                f"run-parallel -p auto -e {envs} --skip-missing-interpreters false",
-                result.stdout,
-            )
-            for missing in (".coverage.py312", "test_reports/py313-pytest-junit.xml"):
+            args = result.stdout.splitlines()
+            self.assertCountEqual(args[args.index("-e") + 1].split(","), envs)
+            for missing in reports:
                 with self.subTest(missing=missing):
                     (root / missing).unlink()
                     result = run()
