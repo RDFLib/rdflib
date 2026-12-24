@@ -381,9 +381,11 @@ checks pass, a separate job publishes the combined report to Coveralls.
 If saving or publishing that report fails, the workflow warns and the
 validation result stands. Core runs skip coverage.
 
-Coveralls receives the queue branch name for a merge group, so the `main`
-baseline may lag behind. To refresh it, run `Validate` manually on `main`
-from the Actions tab.
+For merge groups targeting `main`, the Coveralls upload reports `main` as
+the branch because the README badge tracks that branch. The report keeps
+the tested merge group SHA, which may differ from the final squash commit.
+Other uploads keep their original refs. To refresh coverage for the exact
+commit on `main`, run `Validate` manually on `main` from the Actions tab.
 
 Full runs request one GitHub-hosted macOS runner for all Python versions.
 The first step records `runner_started`. If that job fails or is cancelled

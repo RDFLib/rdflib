@@ -182,6 +182,43 @@ class CIGateTest(unittest.TestCase):
         self.assertIn("coveralls", upload["with"]["command"])
         self.assertIn("::warning::", publish["steps"][-1]["run"])
 
+    def test_coveralls_reports_main_only_for_its_merge_queue(self) -> None:
+        steps = load_workflow(WORKFLOW)["jobs"]["coveralls"]["steps"]
+        checkout = next(
+            s for s in steps if s.get("uses", "").startswith("actions/checkout@")
+        )
+        self.assertEqual(checkout["with"]["ref"], "${{ github.sha }}")
+        upload = next(step for step in steps if step.get("id") == "upload")
+        main_queue = "refs/heads/gh-readonly-queue/main/pr-1-test"
+        next_queue = "refs/heads/gh-readonly-queue/next/pr-2-test"
+        for event, ref, base, expected in (
+            ("merge_group", main_queue, "refs/heads/main", "refs/heads/main"),
+            ("merge_group", next_queue, "refs/heads/next", next_queue),
+            ("workflow_dispatch", "refs/heads/next", "", "refs/heads/next"),
+            ("pull_request", "refs/pull/1/merge", "", "refs/pull/1/merge"),
+        ):
+            with self.subTest(event=event, base=base):
+                result = subprocess.run(
+                    [
+                        "bash",
+                        "-ec",
+                        'uv() { echo "$GITHUB_REF"; }\n' + upload["with"]["command"],
+                    ],
+                    env={
+                        "GITHUB_EVENT_NAME": event,
+                        "GITHUB_REF": ref,
+                        "MERGE_GROUP_BASE_REF": base,
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(result.stdout.strip(), expected)
+        self.assertEqual(
+            upload["env"]["MERGE_GROUP_BASE_REF"],
+            "${{ github.event.merge_group.base_ref }}",
+        )
+
     def test_fallback_only_when_primary_did_not_report_starting(self) -> None:
         jobs = load_workflow(WORKFLOW)["jobs"]
         primary = jobs["macos"]

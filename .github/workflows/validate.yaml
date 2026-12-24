@@ -433,12 +433,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COVERALLS_SERVICE_NAME: github
+          MERGE_GROUP_BASE_REF: ${{ github.event.merge_group.base_ref }}
         with:
           timeout_minutes: 2
           max_attempts: 4
           retry_wait_seconds: 15
           retry_on: error
-          command: uv run --frozen --only-group coverage coveralls
+          command: |
+            # The README badge tracks main. Keep the tested merge group's commit.
+            if [[ "$GITHUB_EVENT_NAME" == merge_group && "$MERGE_GROUP_BASE_REF" == refs/heads/main ]]; then
+              export GITHUB_REF=refs/heads/main
+            fi
+            uv run --frozen --only-group coverage coveralls
       - name: Warn if Coveralls did not receive the report
         if: ${{ !cancelled() && steps.upload.outcome != 'success' }}
         run: echo '::warning::Coveralls publishing failed. Validation passed.'
