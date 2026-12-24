@@ -58,24 +58,37 @@ class CIGateTest(unittest.TestCase):
             ["opened", "synchronize", "reopened"],
         )
 
-    def test_check_name_is_reserved_for_pull_requests(self) -> None:
+    def test_merge_group_runs_the_required_check_and_docker_build(self) -> None:
+        workflow: dict[Any, Any] = load_workflow(WORKFLOW)
+        self.assertEqual(
+            (workflow.get("on") or workflow[True])["merge_group"],
+            {"types": ["checks_requested"]},
+        )
+        required = (
+            "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
+        )
+        self.assertEqual(
+            workflow["jobs"]["docker-build"]["if"], "${{ " + required + " }}"
+        )
         self.assertEqual(
             self.gate["name"],
-            "${{ github.event_name == 'pull_request' && 'CI passed' || 'Validation summary' }}",
+            "${{ (" + required + ") && 'CI passed' || 'Validation summary' }}",
         )
         self.assertEqual(self.gate["if"], "${{ always() }}")
 
-    def test_pull_request_requires_success_from_every_dependency(self) -> None:
+    def test_every_dependency_must_succeed_for_prs_and_merge_groups(self) -> None:
         self.assertTrue(
             {"validate", "extra-tasks", "coverage", "docker-build"}.issubset(
                 self.gate["needs"]
             )
         )
-        self.assert_gate_result("pull_request", 0)
-        for job in self.gate["needs"]:
-            for result in ("failure", "cancelled", "skipped"):
-                with self.subTest(job=job, result=result):
-                    self.assert_gate_result("pull_request", 1, **{job: result})
+        for event in ("pull_request", "merge_group"):
+            with self.subTest(event=event):
+                self.assert_gate_result(event, 0)
+            for job in self.gate["needs"]:
+                for result in ("failure", "cancelled", "skipped"):
+                    with self.subTest(event=event, job=job, result=result):
+                        self.assert_gate_result(event, 1, **{job: result})
 
     def test_push_and_manual_runs_allow_a_docker_skip(self) -> None:
         for event in ("push", "workflow_dispatch"):
