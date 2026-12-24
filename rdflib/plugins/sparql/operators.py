@@ -250,6 +250,16 @@ def _xpath_regex(pattern: str, flags: Any) -> tuple[str, int]:
     )
 
 
+def _compile_regex(pattern: str, cFlag: int) -> re.Pattern[str]:
+    """Compile a pattern written in a query. A pattern that Python cannot
+    compile is an error of the expression, not of the whole query.
+    """
+    try:
+        return re.compile(pattern, cFlag)
+    except (re.error, OverflowError, RecursionError) as e:
+        raise SPARQLError(f"invalid regular expression: {e}") from e
+
+
 def Builtin_REGEX(expr: Expr, ctx) -> Literal:
     """
     http://www.w3.org/TR/sparql11-query/#func-regex
@@ -262,7 +272,7 @@ def Builtin_REGEX(expr: Expr, ctx) -> Literal:
     text = string(expr.text)
     pattern, cFlag = _xpath_regex(string(expr.pattern), expr.flags)
 
-    return Literal(bool(re.search(pattern, text, cFlag)))
+    return Literal(bool(_compile_regex(pattern, cFlag).search(text)))
 
 
 def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
@@ -277,11 +287,17 @@ def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
     replacement = re.sub("\\$([0-9]*)", r"\\\1", replacement)  # type: ignore[assignment]
 
     pattern, cFlag = _xpath_regex(string(expr.pattern), expr.flags)
+    compiled = _compile_regex(pattern, cFlag)
+
+    try:
+        result = compiled.sub(replacement, text)
+    except (re.error, IndexError) as e:
+        raise SPARQLError(f"invalid replacement string: {e}") from e
 
     # @@FIXME@@ either datatype OR lang, NOT both
 
     return Literal(
-        re.sub(pattern, replacement, text, flags=cFlag),
+        result,
         datatype=text.datatype,
         lang=text.language,
     )
