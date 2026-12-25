@@ -1,6 +1,7 @@
 import pytest
 
 import rdflib
+from rdflib.graph import QuotedGraph
 
 
 @pytest.fixture(scope="function", params=["SimpleMemory", "Memory"])
@@ -46,3 +47,27 @@ def test_sparql_bindings_creating_new_graph():
     # Ensure it doesn't raise RuntimeError: Set changed size during iteration
     results = dataset.query(sparql_query)
     assert len(results) == 1
+
+
+@pytest.mark.parametrize("quoted", [False, True])
+def test_memory_contexts_survive_membership_changes(quoted: bool) -> None:
+    dataset = rdflib.Dataset()
+    store = dataset.store
+    first = (
+        QuotedGraph(store, rdflib.URIRef("urn:first"))
+        if quoted
+        else dataset.graph(rdflib.URIRef("urn:first"))
+    )
+    second = dataset.graph(rdflib.URIRef("urn:second"))
+    triple = (rdflib.URIRef("urn:s"), rdflib.URIRef("urn:p"), rdflib.Literal(1))
+    first.add(triple)
+
+    # Each iterator must retain the memberships at the time of the lookup.
+    _, original = next(store.triples((None, None, None), context=first))
+    second.add(triple)
+    shared = store.contexts(triple)
+    first.remove(triple)
+
+    assert list(original) == ([] if quoted else [first])
+    assert set(shared) == ({second} if quoted else {first, second})
+    assert list(store.contexts(triple)) == [second]
