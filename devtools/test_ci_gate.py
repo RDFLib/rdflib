@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import subprocess
 import unittest
 from pathlib import Path
@@ -10,6 +11,37 @@ from typing import Any
 from coverage_artifacts import expand_matrix, load_workflow
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/validate.yaml"
+
+
+def avrea_triggered(
+    condition: str, result: str, outputs: dict[str, str], cancelled: bool
+) -> bool:
+    """Evaluate only the boolean operations and string comparisons in Avrea's if."""
+    values = {
+        "needs.macos.result": result,
+        # A missing Actions output compares equal to the empty string.
+        "needs.macos.outputs.runner_started": outputs.get("runner_started", ""),
+    }
+
+    def evaluate(node: ast.expr) -> bool:
+        match node:
+            case ast.BoolOp(ast.And(), parts):
+                return all(evaluate(part) for part in parts)
+            case ast.BoolOp(ast.Or(), parts):
+                return any(evaluate(part) for part in parts)
+            case ast.UnaryOp(ast.Not(), operand):
+                return not evaluate(operand)
+            case ast.Call(ast.Name("cancelled"), [], []):
+                return cancelled
+            case ast.Compare(left, [ast.Eq()], [ast.Constant(value=str(value))]):
+                return values[ast.unparse(left)].casefold() == value.casefold()
+            case _:
+                raise ValueError(f"Unsupported Actions expression: {ast.unparse(node)}")
+
+    # Use Python's parser for grouping and precedence without executing workflow text.
+    expr = condition.strip().removeprefix("${{").removesuffix("}}")
+    expr = expr.replace("&&", " and ").replace("||", " or ").replace("!", " not ")
+    return evaluate(ast.parse(f"({expr})", mode="eval").body)
 
 
 class CIGateTest(unittest.TestCase):
@@ -158,6 +190,27 @@ class CIGateTest(unittest.TestCase):
                     check=True,
                 )
                 self.assertEqual(result.stdout.strip(), expected)
+
+    def test_avrea_trigger(self) -> None:
+        condition = load_workflow(WORKFLOW)["jobs"]["avrea"]["if"]
+        for result, outputs, cancelled, expected in (
+            ("abandoned", {}, False, True),
+            ("abandoned", {"runner_started": ""}, False, True),
+            ("abandoned", {"runner_started": "true"}, False, False),
+            ("abandoned", {"runner_started": "false"}, False, False),
+            ("abandoned", {}, True, False),
+            ("failure", {}, False, True),
+            ("failure", {"runner_started": "true"}, False, False),
+            ("cancelled", {}, False, True),
+            ("cancelled", {}, True, False),
+            ("success", {}, False, False),
+            ("skipped", {}, False, False),
+            ("unknown", {}, False, False),
+        ):
+            with self.subTest(result=result, outputs=outputs, cancelled=cancelled):
+                self.assertEqual(
+                    avrea_triggered(condition, result, outputs, cancelled), expected
+                )
 
     def test_recovery_does_not_hide_started_jobs_or_other_failures(self) -> None:
         for result in ("failure", "cancelled", "abandoned"):
