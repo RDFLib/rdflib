@@ -115,7 +115,13 @@ class CIGateTest(unittest.TestCase):
             with self.subTest(event=event, base=base):
                 self.assert_gate_result(event, 0, base=base, **expected)
             for job, wanted in expected.items():
-                for result in ("success", "failure", "cancelled", "skipped"):
+                for result in (
+                    "success",
+                    "failure",
+                    "cancelled",
+                    "abandoned",
+                    "skipped",
+                ):
                     if result != wanted:
                         with self.subTest(
                             event=event, base=base, job=job, result=result
@@ -154,7 +160,7 @@ class CIGateTest(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), expected)
 
     def test_recovery_does_not_hide_started_jobs_or_other_failures(self) -> None:
-        for result in ("failure", "cancelled"):
+        for result in ("failure", "cancelled", "abandoned"):
             recovered = {"core": "skipped", "macos": result, "avrea": "success"}
             with self.subTest(result=result):
                 self.assert_gate_result("merge_group", 0, base="main", **recovered)
