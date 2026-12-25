@@ -25,6 +25,7 @@ from io import BytesIO
 from typing import (
     TYPE_CHECKING,
     Any,
+    TypeGuard,
     Union,
 )
 
@@ -149,11 +150,17 @@ class _GraphScan:
     Only direct subclasses opt in. Derived stores keep their own triples() semantics.
     """
 
-    def _triples_for_context(
-        self, context: _ContextType
-    ) -> Iterable[_TripleType] | None:
-        """Return the visible triples or None to fall back to Store.triples()."""
+    def _triples_for_context(self, context: _ContextType) -> Iterable[_TripleType]:
+        """Return the triples visible in the given graph."""
         raise NotImplementedError
+
+
+def _supports_graph_scan(store: Store) -> TypeGuard[_GraphScan]:
+    # Proxies can advertise the wrapped class, and subclasses can filter triples.
+    for base in type(store).__bases__:
+        if base is _GraphScan:
+            return True
+    return False
 
 
 class Store:

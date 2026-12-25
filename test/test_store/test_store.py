@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, PropertyMock, patch
 
 from rdflib import Dataset, Graph, URIRef
 from rdflib.graph import QuotedGraph, _ContextType, _TriplePatternType, _TripleType
@@ -50,7 +50,11 @@ def test_graph_and_quads_preserve_custom_triples_override() -> None:
 def test_full_graph_scan_respects_replaced_triples() -> None:
     graph = Graph()
     graph.add((URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")))
-    with patch.object(Memory, "triples", lambda *args, **kwargs: iter(())):
+    # A descriptor may supply a different filter on each access.
+    methods = PropertyMock(
+        side_effect=[lambda *args, **kwargs: iter(()), graph.store.triples]
+    )
+    with patch.object(Memory, "triples", methods):
         assert list(graph) == []
 
 
@@ -64,7 +68,14 @@ def test_full_graph_scan_respects_wrapped_triples() -> None:
 
 
 def test_full_graph_scan_ignores_unrelated_store_helpers() -> None:
-    class CustomStore(Memory):
+    class EqualMeta(type):
+        def __eq__(cls, other: object) -> bool:
+            return True
+
+    class Parent(Memory, metaclass=EqualMeta):
+        pass
+
+    class CustomStore(Parent):
         def _triples_for_context(self, context: Graph) -> tuple[()]:
             return ()
 
