@@ -13,7 +13,7 @@ from statistics import median
 from tempfile import TemporaryDirectory, mkdtemp
 from zipfile import ZipFile
 
-RUNNER = Path(__file__).with_name("run.py").resolve()
+BENCHMARKS = Path(__file__).resolve().parent
 
 
 def export(ref: str, target: Path) -> tuple[str, str]:
@@ -35,12 +35,21 @@ def measure(source: Path, output: Path) -> dict[str, float]:
     env = dict(
         os.environ,
         BENCHMARK_SOURCE=str(source),
-        PYTHONPATH=str(source),
+        # Import rdflib from the export and benchmarks from the working tree.
+        PYTHONPATH=os.pathsep.join((str(source), str(BENCHMARKS.parent))),
         PYTHONHASHSEED="0",
     )
     # Each side of each pair already has its own fresh interpreter.
     subprocess.run(
-        [sys.executable, str(RUNNER), "--in-process", "-q", "-o", str(output)],
+        [
+            sys.executable,
+            "-m",
+            "benchmarks.run",
+            "--in-process",
+            "-q",
+            "-o",
+            str(output),
+        ],
         env=env,
         cwd=source,
         check=True,
@@ -97,6 +106,18 @@ def fingerprint(path: Path) -> str:
     return sha256(path.read_bytes()).hexdigest()[:12] if path.is_file() else "absent"
 
 
+def workload_fingerprint(directory: Path) -> str:
+    """Identify the complete Python harness, excluding the separately hashed policy."""
+    digest = sha256()
+    for path in sorted(directory.rglob("*.py")):
+        if path == directory / "compare.py":
+            continue
+        digest.update(path.relative_to(directory).as_posix().encode())
+        digest.update(b"\0")
+        digest.update(sha256(path.read_bytes()).digest())
+    return digest.hexdigest()[:12]
+
+
 def compare(base: str, candidate: str, output: Path) -> str:
     pairs: list[Pair] = []
     with TemporaryDirectory() as tmp:
@@ -129,8 +150,8 @@ def compare(base: str, candidate: str, output: Path) -> str:
         "",
         f"Base `{left[:12]}` vs candidate `{right[:12]}` · {len(pairs)} pairs · Python {sys.version.split()[0]}",
         "",
-        f"Workload `{fingerprint(RUNNER)}` · Policy `{fingerprint(Path(__file__))}` · "
-        f"Lockfile `{fingerprint(RUNNER.parents[1] / 'uv.lock')}`",
+        f"Workload `{workload_fingerprint(BENCHMARKS)}` · Policy `{fingerprint(Path(__file__))}` · "
+        f"Lockfile `{fingerprint(BENCHMARKS.parent / 'uv.lock')}`",
         "",
         "Identical RDFLib trees. This is a noise check. Warnings are disabled."
         if control

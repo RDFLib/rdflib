@@ -2,7 +2,7 @@
 
 The advisory Performance workflow runs on pull requests to main that change
 RDFLib, the benchmarks, dependencies or this workflow. It compares the base
-commit with GitHub's test merge commit on one Linux runner with Python 3.12.
+commit with GitHub's test merge commit on one Ubuntu 24.04 runner with Python 3.12.
 A manual run compares the selected revision with itself to estimate noise.
 The workflow is independent of the required CI passed check.
 
@@ -46,7 +46,7 @@ uv run --locked --group benchmark python -m benchmarks.run --in-process
 To run the policy tests and the optional pyperf subprocess test together, use
 
 ```sh
-uv run --locked --group benchmark pytest --earl-output-dir /tmp/rdflib-earl test/test_benchmark_compare.py
+uv run --locked --group benchmark pytest --earl-output-dir /tmp/rdflib-earl test/test_benchmarks
 ```
 
 ## Interpret the table
@@ -56,9 +56,11 @@ first. Each process runs the suite once. pyperf calibrates the loop count,
 warms up and collects five timed values per operation. The comparison uses
 the median of those values. The table shows median times across processes and
 the median of paired percentage changes. A positive change means slower code.
-Thresholds apply before display rounding. Workload, policy and lockfile record
-the first 12 SHA-256 digits of benchmarks/run.py, benchmarks/compare.py and
-uv.lock in the working checkout, including uncommitted changes.
+Thresholds apply before display rounding. The workload fingerprint covers the
+relative paths and contents of the Python files under `benchmarks/` except
+`compare.py`. The policy and lockfile fingerprints cover `benchmarks/compare.py`
+and `uv.lock` separately. All three use the first 12 SHA-256 digits and include
+uncommitted changes in the working checkout.
 
 After six pairs, a median slowdown of at least 10% on any benchmark triggers
 two more pairs for the whole suite. The final report includes all pairs.
@@ -84,6 +86,12 @@ Review the samples and rerun noisy comparisons before attributing a change
 to a PR. No timing blocks a merge.
 
 ## Add a case
+
+See the [developer guide](../docs/developers.md#add-a-workload) for a worked example.
+Add cases to `workloads/stores.py` or `workloads/serializers.py`. For a new area,
+add a module under `workloads/` and call its `register(runner)` in `run.register`.
+Use a stable, unique name and check the result in
+`test/test_benchmarks/test_workloads.py`.
 
 Use deterministic data without network access. Check the operation's result
 before timing and consume lazy iterators fully. Keep setup outside the measured

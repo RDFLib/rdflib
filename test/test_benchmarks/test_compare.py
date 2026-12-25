@@ -1,13 +1,19 @@
 """Test the comparison policy without timing assertions."""
 
-import gc
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 
 from benchmarks import run
-from benchmarks.compare import compare, measure, paired_changes, relative_mad, verdict
+from benchmarks.compare import (
+    compare,
+    measure,
+    paired_changes,
+    relative_mad,
+    verdict,
+    workload_fingerprint,
+)
 
 
 @pytest.mark.parametrize(
@@ -112,51 +118,6 @@ def test_wrong_revision(monkeypatch, tmp_path):
         run.main()
 
 
-def test_workloads():
-    runner = Mock()
-    run.stores(runner)
-    run.serializers(runner)
-    assert runner.bench_func.call_count == 15
-    runner.bench_time_func.assert_called_once()
-
-
-def test_wrong_graph_name(monkeypatch):
-    quads = run.Dataset.quads
-
-    def wrong_graph(self, *args, **kwargs):
-        for s, p, o, _ in quads(self, *args, **kwargs):
-            yield s, p, o, run.URIRef("urn:a")
-
-    monkeypatch.setattr(run.Dataset, "quads", wrong_graph)
-    with pytest.raises(ValueError, match="dataset.shared"):
-        run.stores(Mock())
-
-
-def test_missing_serializer_input(monkeypatch):
-    monkeypatch.setattr(run.Graph, "add", lambda self, triple: self)
-    with pytest.raises(ValueError, match="plain"):
-        run.serializers(Mock())
-
-
-@pytest.mark.parametrize("enabled", [True, False])
-def test_insert_batches(monkeypatch, enabled):
-    initial = gc.isenabled()
-    collected = Mock()
-    monkeypatch.setattr(gc, "collect", collected)
-    try:
-        (gc.enable if enabled else gc.disable)()
-        load = Mock()
-        run.time_insert(5, load)
-        assert load.call_count == 5
-        assert collected.call_count == 2
-        assert gc.isenabled() == enabled
-        with pytest.raises(RuntimeError):
-            run.time_insert(1, Mock(side_effect=RuntimeError))
-        assert gc.isenabled() == enabled
-    finally:
-        (gc.enable if initial else gc.disable)()
-
-
 @pytest.mark.parametrize(
     ("high", "expected"), [(126, "Major slowdown"), (127, "Inconclusive")]
 )
@@ -168,19 +129,6 @@ def test_spread_boundary(high, expected):
     assert verdict(changes) == expected
 
 
-@pytest.mark.parametrize("fmt", ["nt", "turtle"])
-def test_duplicate_serialized_statements(monkeypatch, fmt):
-    serialize = run.Graph.serialize
-
-    def duplicate(self, destination, format):
-        text = serialize(self, destination, format)
-        return text * 2 if format == fmt else text
-
-    monkeypatch.setattr(run.Graph, "serialize", duplicate)
-    with pytest.raises(ValueError, match="Duplicate serialized"):
-        run.serializers(Mock())
-
-
 def test_pyperf_worker(tmp_path, monkeypatch):
     """Exercise the process boundary and JSON reader with the benchmark group."""
     pytest.importorskip("pyperf")
@@ -188,37 +136,30 @@ def test_pyperf_worker(tmp_path, monkeypatch):
     source.mkdir()
     (source / "rdflib").mkdir()
     (source / "rdflib" / "__init__.py").write_text("revision = 42")
-    worker = tmp_path / "worker.py"
-    worker.write_text(
+    package = tmp_path / "benchmarks"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    (package / "workloads.py").write_text("def probe(): return abs(-1)")
+    (package / "run.py").write_text(
+        "from .workloads import probe\n"
         "import os, pyperf, rdflib\n"
         "assert rdflib.revision == 42\n"
         "assert os.getcwd() == os.environ['BENCHMARK_SOURCE']\n"
         "runner = pyperf.Runner(processes=1, values=5, loops=1000)\n"
-        "runner.bench_func('probe', abs, -1)\n"
+        "runner.bench_func('probe', probe)\n"
     )
-    monkeypatch.setattr("benchmarks.compare.RUNNER", worker)
+    monkeypatch.setattr("benchmarks.compare.BENCHMARKS", package)
     assert list(measure(source, tmp_path / "output.json")) == ["probe"]
 
 
-def test_changed_literal_spelling(monkeypatch):
-    serialize = run.Graph.serialize
-
-    def changed(self, *args, **kwargs):
-        return serialize(self, *args, **kwargs).replace('"17"^^', '"017"^^')
-
-    monkeypatch.setattr(run.Graph, "serialize", changed)
-    before = run.rdflib.NORMALIZE_LITERALS
-    with pytest.raises(ValueError, match="nt.typed"):
-        run.serializers(Mock())
-    assert run.rdflib.NORMALIZE_LITERALS == before
-
-
-def test_serializer_must_return_text(monkeypatch):
-    serialize = run.Graph.serialize
-
-    def as_bytes(self, *args, **kwargs):
-        return serialize(self, *args, **kwargs).encode()
-
-    monkeypatch.setattr(run.Graph, "serialize", as_bytes)
-    with pytest.raises(TypeError, match="Expected text from nt.plain"):
-        run.serializers(Mock())
+def test_workload_fingerprint(tmp_path):
+    workloads = tmp_path / "workloads"
+    workloads.mkdir()
+    module = workloads / "stores.py"
+    module.write_text("size = 100")
+    original = workload_fingerprint(tmp_path)
+    (tmp_path / "compare.py").write_text("threshold = 10")
+    (workloads / "stores.pyc").touch()
+    assert workload_fingerprint(tmp_path) == original
+    module.write_text("size = 200")
+    assert workload_fingerprint(tmp_path) != original

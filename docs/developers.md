@@ -56,6 +56,9 @@ In general, maintainers will only merge PRs if the following conditions are met:
   behaviour, or the PR should include tests. For more information about what is
   considered adequate testing see the [Tests section](#tests).
 
+* Changes that materially affect performance include a reproducible
+  [before-and-after comparison](#performance-comparisons).
+
 * Documentation that covers something that changed has been updated.
 
 * Type checks and unit tests that are part of our continuous integration workflow pass.
@@ -352,6 +355,99 @@ We used GitHub Actions for CI, see: [https://github.com/RDFLib/rdflib/actions](h
 If you make a pull-request to RDFLib on GitHub, GitHub Actions will automatically test your code and we will only merge code passing all tests.
 
 Please do *not* commit tests you know will fail, even if you're just pointing out a bug. If you commit such tests, flag them as expecting to fail.
+
+### Performance comparisons
+
+The advisory `Performance` workflow runs on pull requests to `main` that touch
+RDFLib, the benchmarks or their tests, the project dependencies or the
+workflow itself. It compares the base commit with GitHub's test merge commit
+on one Ubuntu 24.04 runner using Python 3.12. It runs independently of
+`CI passed`. A manual run compares the selected revision with itself to
+measure noise.
+
+For a material performance change, include representative before-and-after
+results and a reproduction command in the PR. If the operation is worth
+tracking on every PR, add a small, repeatable benchmark alongside the change.
+Keep functional assertions in the test suite.
+
+#### Run a comparison
+
+Only use trusted checkouts, revisions and dependencies. From the repository
+root, compare two locally available commits with the current benchmark suite.
+
+```sh
+uv run --locked --group benchmark python -m benchmarks.compare origin/main HEAD
+```
+
+Commit library changes first. The command exports each revision's `rdflib/`
+directory and uses the same interpreter, locked dependencies and workloads
+for both. This isolates library changes, so a dependency-only change measures
+noise. To reproduce a PR comparison, use its test merge commit and compare
+`HEAD^1` with `HEAD`. A branch that has fallen behind `main` can otherwise
+include unrelated upstream changes in the comparison.
+
+The runner alternates execution order across six pairs of fresh Python
+processes. Within each process, pyperf warms up each workload and collects five
+measurements. The report shows the median percentage change across pairs.
+Positive values mean the candidate took longer. A median slowdown of at least
+10% triggers two more pairs. Check the spread and rerun inconclusive results
+before attributing a slowdown to the change. The workflow warns about
+consistent slowdowns of at least 10% and groups inconclusive slowdowns of
+that size in one informational notice. Identical-code controls suppress both.
+
+Find the table in the Actions job summary or under `.var/performance/` locally.
+The `performance` artifact includes the summary and raw pyperf JSON for 14 days.
+See the [benchmark README](https://github.com/RDFLib/rdflib/blob/main/benchmarks/README.md)
+for the exact thresholds, input sizes and isolated reproduction command.
+
+#### Add a workload
+
+The suite covers in-memory stores and datasets in `benchmarks/workloads/stores.py`
+and serialization in `benchmarks/workloads/serializers.py`. Add a case to the
+appropriate module's `register(runner)` function. For a new area, create a module
+under `benchmarks/workloads/`, import it inside `benchmarks.run.register` and
+call its `register(runner)` in a fixed order. The comparison and workflow pick
+up each registered name automatically.
+
+Use a unique, stable name such as `graph.subjects`. Build deterministic inputs
+without network access. Keep setup and correctness checks outside the timed
+call unless setup is the operation being measured. Consume lazy iterators fully.
+For example, a new module could measure reading all subjects for one predicate.
+
+```python
+from rdflib import Graph, Literal, URIRef
+
+from benchmarks.workloads import check_rows
+
+
+def register(runner):
+    graph = Graph()
+    predicate = URIRef("urn:p")
+    subjects = [URIRef(f"urn:s{i}") for i in range(1000)]
+    for subject in subjects:
+        graph.add((subject, predicate, Literal("value")))
+
+    def read_subjects():
+        return list(graph.subjects(predicate))
+
+    check_rows("graph.subjects", read_subjects(), subjects)
+    runner.bench_func("graph.subjects", read_subjects)
+```
+
+Use the same callable for validation and timing. Both revisions must support
+the operation. Each workload runs in 12 or 16 processes across both revisions, so
+keep inputs small enough for the whole comparison to fit its eight-minute
+budget. Document the input size and timed unit in `benchmarks/README.md`
+and add a result assertion in `test/test_benchmarks/test_workloads.py`.
+The registration test runs each callback once and rejects empty or duplicate
+names. Avoid assertions about elapsed time in unit tests.
+
+Run the tests and a single pass over the working checkout, including local edits.
+
+```sh
+uv run --locked --group benchmark pytest --earl-output-dir /tmp/rdflib-earl test/test_benchmarks
+uv run --locked --group benchmark python -m benchmarks.run --in-process
+```
 
 ### Required CI check
 
