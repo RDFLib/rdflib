@@ -73,6 +73,9 @@ docs = [
     "httpx2>=2.15.1,<3",
 ]
 lint = ["ruff==0.17.6"]
+benchmark = [
+    "pyperf>=2.11.0",
+]
 
 [tool.uv]
 # Install the tests and lint groups too, so `uv run pytest`, `uv run ruff` and
@@ -96,7 +99,6 @@ extend-exclude = [
     ".github",
     "site",
     "htmlcov",
-    "benchmarks",
     "test_reports",
     "rdflib.egg-info",
     "buck-out",
@@ -214,7 +216,7 @@ log_cli_format = "%(asctime)s.%(msecs)03d %(levelname)-8s %(name)-12s %(filename
 log_cli_date_format = "%Y-%m-%dT%H:%M:%S"
 
 [tool.mypy]
-files = ['rdflib', 'test', 'devtools', 'examples']
+files = ['rdflib', 'test', 'devtools', 'examples', 'benchmarks']
 python_version = "3.11"
 warn_unused_configs = true
 ignore_missing_imports = true

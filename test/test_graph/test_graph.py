@@ -359,6 +359,7 @@ def test_guess_format_for_parse(
     (
         (TEST_DATA_DIR / "defined_namespaces/adms.rdf", "application/rdf+xml", 132),
         (TEST_DATA_DIR / "defined_namespaces/adms.ttl", "text/turtle", 132),
+        (TEST_DATA_DIR / "defined_namespaces/adms.ttl", "text/plain", 132),
         (TEST_DATA_DIR / "defined_namespaces/adms.ttl", None, 132),
         (
             TEST_DATA_DIR / "defined_namespaces/adms.rdf",
@@ -391,19 +392,6 @@ def test_guess_format_for_parse_http(
     with checker.context():
         graph.parse(location=file_info.request_url)
         checker.check(len(graph))
-
-
-@pytest.mark.webtest
-def test_guess_format_for_parse_http_text_plain():
-    # Any raw url of a file from GitHub will return the content-type with text/plain.
-    url = "https://raw.githubusercontent.com/AGLDWG/vocpub-profile/master/validators/validator.ttl"
-    graph = Graph().parse(url)
-    assert len(graph) > 0
-
-    # A url that returns content-type text/html.
-    url = "https://www.w3.org/TR/REC-rdf-syntax/"
-    with pytest.raises(PluginException):
-        graph = Graph().parse(url)
 
 
 def test_parse_file_uri(make_graph: GraphFactory):

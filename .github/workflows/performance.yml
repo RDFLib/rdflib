@@ -1,0 +1,62 @@
+name: Performance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "rdflib/**"
+      - "benchmarks/**"
+      - "test/test_benchmarks/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/performance.yml"
+  # Compare the selected revision with itself to measure runner noise.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Pull requests check out the test merge commit and its parents.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Compare base and candidate on this runner
+        # Leave time to report failures and upload completed samples.
+        timeout-minutes: 8
+        run: |
+          base=HEAD
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # The merge may use a newer base than the event's SHA.
+            base=HEAD^1
+          fi
+          uv run --locked --no-default-groups --group benchmark \
+            python -m benchmarks.compare "$base" HEAD --output "$RUNNER_TEMP/performance"
+          cat "$RUNNER_TEMP/performance/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Explain missing results
+        if: failure()
+        run: echo "Performance comparison failed. Check the logs before drawing conclusions." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: performance
+          path: |
+            ${{ runner.temp }}/performance/*.json
+            ${{ runner.temp }}/performance/summary.md
+          retention-days: 14

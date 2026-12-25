@@ -401,6 +401,10 @@ class Memory(Store):
             # remove the whole context
             self.__all_contexts.remove(context)
 
+    def __context_snapshot(self, key: str | None) -> Collection[_TripleType]:
+        triples = self.__contextTriples.get(key)
+        return triples.copy() if triples else ()
+
     def triples(
         self,
         triple_pattern: _TriplePatternType,
@@ -414,10 +418,7 @@ class Memory(Store):
 
         # all triples case (no triple parts given as pattern)
         if subject is None and predicate is None and object_ is None:
-            # Just dump all known triples from the given graph
-            if req_ctx not in self.__contextTriples:
-                return
-            for triple in self.__contextTriples[req_ctx].copy():
+            for triple in self.__context_snapshot(req_ctx):
                 yield triple, self.__contexts(triple)
 
         # optimize "triple in graph" case (all parts given)
@@ -506,6 +507,17 @@ class Memory(Store):
                         triple = (s, p, o)
                         if self.__triple_has_context(triple, req_ctx):
                             yield triple, self.__contexts(triple)
+
+    def triples_for_context(self, context: _ContextType) -> Iterator[_TripleType]:
+        """Scan one graph without resolving memberships in other graphs.
+
+        Subclasses use the default scan so their triples() overrides apply.
+        A plain Memory store reads the snapshot directly, bypassing triples().
+        """
+        if type(self) is not Memory:
+            return super().triples_for_context(context)
+
+        return iter(self.__context_snapshot(self.__ctx_to_str(context)))
 
     def bind(self, prefix: str, namespace: URIRef, override: bool = True) -> None:
         # should be identical to `SimpleMemory.bind`
@@ -692,9 +704,20 @@ class Memory(Store):
                 return ctx_str
             raise RuntimeError("Cannot use that type of object as a Graph context")
 
+    def __default_contexts(self) -> Generator[_ContextType, None, None]:
+        if self.__defaultContexts:
+            for ctx, quoted in self.__defaultContexts.items():
+                if ctx is not None and not quoted:
+                    yield self.__context_obj_map[ctx]
+
     def __contexts(self, triple: _TripleType) -> Generator[_ContextType, None, None]:
         """return a generator for all the non-quoted contexts
         (dereferenced) the encoded triple appears in"""
+        # With no per-triple overrides, all triples share the same immutable
+        # membership. Defer filtering until a caller actually requests contexts.
+        if not self.__tripleContexts:
+            return self.__default_contexts()
+
         # type error: Argument 2 to "get" of "Mapping" has incompatible type "str"; expected "Optional[Graph]"
         return (
             self.__context_obj_map.get(ctx_str, ctx_str)  # type: ignore[arg-type]
