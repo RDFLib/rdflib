@@ -119,5 +119,11 @@ graphs, N-Triples literal forms and a Turtle control. The store inputs have
 cases use batches of 200 lookups with freshly constructed, value-equal terms
 for hits and absent objects for misses. Each serializer writes 256 statements.
 The plain case repeats the same literal. The other cases use distinct values.
+The short mixed text in `nt.escaped` includes a quote, a tab, a backslash and a
+newline. Two additional N-Triples cases exercise frequent escapes. After a
+four-digit prefix, `nt.dense` repeats a double quote, tab, backslash and newline
+256 times. `nt.controls` repeats U+0000, U+000B, U+001F and U+007F 64 times
+to exercise six-character Unicode escapes.
+
 The insertion case times graph creation and 2,000 adds. It collects cyclic
 garbage outside timing after at most four loads, so it excludes collection cost.
