@@ -23,3 +23,7 @@ class INVALID_REMOTE_CONTEXT(JSONLDException):
 
 class INVALID_CONTEXT_ENTRY(JSONLDException):
     code = "invalid context entry"
+
+
+class INVALID_TYPE_VALUE(JSONLDException):
+    code = "invalid type value"
