@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Generator, Iterator, Mapping
+from types import MethodType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -10,7 +11,7 @@ from typing import (
     overload,
 )
 
-from rdflib.store import Store
+from rdflib.store import Store, _GraphScan
 from rdflib.util import _coalesce
 
 if TYPE_CHECKING:
@@ -259,7 +260,7 @@ class SimpleMemory(Store):
         )
 
 
-class Memory(Store):
+class Memory(Store, _GraphScan):
     """An in memory implementation of a triple store.
 
     Same as SimpleMemory above, but is Context-aware, Graph-aware, and Formula-aware
@@ -515,7 +516,12 @@ class Memory(Store):
     ) -> Collection[_TripleType] | None:
         """Scan one graph without building iterators for its other memberships."""
         # A replacement triples() may restrict which triples are visible.
-        if self.triples != self.__original_triples:
+        triples = self.triples
+        if (
+            type(triples) is not MethodType
+            or triples.__func__ is not Memory.__original_triples
+            or triples.__self__ is not self
+        ):
             return None
         return self.__context_snapshot(self.__ctx_to_str(context))
 

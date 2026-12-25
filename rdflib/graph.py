@@ -302,7 +302,7 @@ from rdflib.parser import InputSource, Parser, _stream_name, create_input_source
 from rdflib.paths import Path
 from rdflib.resource import Resource
 from rdflib.serializer import Serializer
-from rdflib.store import Store
+from rdflib.store import Store, _GraphScan
 from rdflib.term import (
     BNode,
     Genid,
@@ -681,11 +681,15 @@ class Graph(Node):
             Triples matching the given pattern.
         """
         s, p, o = triple
-        if s is None and p is None and o is None:
-            # Only use an explicit store implementation, never a forwarded
-            # attribute from a wrapper that may filter triples.
-            scan = getattr(type(self.__store), "_triples_for_context", None)
-            triples = scan(self.__store, self) if scan is not None else None
+        if (
+            s is None
+            and p is None
+            and o is None
+            and issubclass(type(self.__store), _GraphScan)
+        ):
+            # Proxies may advertise the wrapped store's __class__ while
+            # filtering its triples. Only use a directly implemented scan.
+            triples = cast(_GraphScan, self.__store)._triples_for_context(self)
             if triples is not None:
                 for _s, _p, _o in triples:
                     yield _s, _p, _o

@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 from rdflib import Dataset, Graph, URIRef
 from rdflib.graph import QuotedGraph, _ContextType, _TriplePatternType, _TripleType
 from rdflib.namespace import NamespaceManager
-from rdflib.plugins.stores.memory import Memory
+from rdflib.plugins.stores.memory import Memory, SimpleMemory
 from rdflib.store import NodePickler, Store
 
 
@@ -54,9 +54,29 @@ def test_full_graph_scan_respects_replaced_triples() -> None:
         assert list(graph) == []
 
 
+def test_full_graph_scan_respects_wrapped_triples() -> None:
+    graph = Graph()
+    graph.add((URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")))
+    # A transparent proxy can compare equal to the method it wraps.
+    filtered = Mock(return_value=iter(()), __eq__=lambda self, other: True)
+    with patch.object(graph.store, "triples", filtered):
+        assert list(graph) == []
+
+
+def test_full_graph_scan_ignores_unrelated_store_helpers() -> None:
+    class CustomStore(SimpleMemory):
+        def _triples_for_context(self, context: Graph) -> tuple[()]:
+            return ()
+
+    triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
+    graph = Graph(store=CustomStore())
+    graph.add(triple)
+    assert list(graph) == [triple]
+
+
 def test_full_graph_scan_falls_back_to_triples() -> None:
     triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
-    store = Mock(spec=Store)
+    store = Mock(spec=Memory)
     store.triples.return_value = iter([(triple, iter(()))])
     graph = Graph(store=store)
     assert list(graph.triples((None, None, None))) == [triple]

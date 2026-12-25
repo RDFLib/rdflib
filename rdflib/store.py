@@ -143,6 +143,16 @@ class NodePickler:
         self._get_object = self._objects.__getitem__
 
 
+class _GraphScan:
+    """Opt in to scanning a graph without resolving other graph memberships."""
+
+    def _triples_for_context(
+        self, context: _ContextType
+    ) -> Iterable[_TripleType] | None:
+        """Return the visible triples or None to fall back to Store.triples()."""
+        raise NotImplementedError
+
+
 class Store:
     # Properties
     context_aware: bool = False
