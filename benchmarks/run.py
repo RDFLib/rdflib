@@ -64,7 +64,7 @@ def stores(runner):
     scan("memory.filter", lambda: graph.triples(pattern), triples[::5])
 
     # Independent terms exercise equality as well as hashing on lookup.
-    hits = [triple(i) for i in range(200)]
+    hits = [(URIRef(s), URIRef(p), Literal(o)) for s, p, o in triples[:200]]
     misses = [(s, p, Literal(-1)) for s, p, _ in hits]
     if not all(t in graph for t in hits) or any(t in graph for t in misses):
         raise ValueError("Unexpected Memory membership")

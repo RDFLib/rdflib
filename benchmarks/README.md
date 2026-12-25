@@ -17,8 +17,13 @@ uv run --locked --group benchmark python -m benchmarks.compare origin/main HEAD
 
 This compares the commits as they stand, including any changes on main since
 your branch diverged. To reproduce a PR run, check out its trusted test merge
-commit and compare `HEAD^1` with `HEAD` using Python 3.12. Add
-`--no-default-groups` before `--group benchmark` to match the CI environment.
+commit and compare it with its first parent. Use a fresh Python 3.12
+environment with the CI dependency groups.
+
+```sh
+uv run --locked --isolated --python 3.12 --no-default-groups --group benchmark \
+  python -m benchmarks.compare HEAD^1 HEAD
+```
 
 The command exports only each commit's rdflib directory into temporary
 directories. Both sides run the current checkout's benchmarks with the same
@@ -36,6 +41,12 @@ To exercise the current checkout, including uncommitted edits, run a single pass
 
 ```sh
 uv run --locked --group benchmark python -m benchmarks.run --in-process
+```
+
+To run the policy tests and the optional pyperf subprocess test together, use
+
+```sh
+uv run --locked --group benchmark pytest --earl-output-dir /tmp/rdflib-earl test/test_benchmark_compare.py
 ```
 
 ## Interpret the table

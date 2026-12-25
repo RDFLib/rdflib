@@ -66,6 +66,23 @@ def test_alternating_order_and_retry(
     assert ("::warning::" in capsys.readouterr().out) == warning
 
 
+def test_retry_can_withdraw_warning(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    candidates = iter([1.1] * 6 + [1.0, 0.99])
+
+    def sample(source, output):
+        return {"scan": next(candidates) if source.name == "candidate" else 1.0}
+
+    with (
+        patch("benchmarks.compare.export", side_effect=[("main", "a"), ("HEAD", "b")]),
+        patch("benchmarks.compare.measure", sample),
+    ):
+        summary = compare("main", "HEAD", tmp_path)
+    assert "8 pairs" in summary
+    assert "Inconclusive" in summary
+    assert "::warning::" not in capsys.readouterr().out
+
+
 def test_missing_benchmark(tmp_path: Path):
     with (
         patch("benchmarks.compare.export", return_value=("abc", "tree")),

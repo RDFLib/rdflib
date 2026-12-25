@@ -136,7 +136,7 @@ def compare(base: str, candidate: str, output: Path) -> str:
         if control
         else "Both revisions use the same benchmark suite and locked dependencies.",
         "",
-        "Median milliseconds per operation. Positive changes mean slower execution. "
+        "Median milliseconds per workload. Membership tests batch 200 lookups. Positive changes mean slower execution. "
         "Spread is the relative median absolute deviation of paired time ratios. Thresholds apply before display rounding.",
         "",
         "| Benchmark | Base | Candidate | Paired change | Spread | Signal |",
