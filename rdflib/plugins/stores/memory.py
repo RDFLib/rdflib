@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Generator, Iterator, Mapping
+from types import MethodType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -512,13 +513,13 @@ class Memory(Store):
 
     def triples_for_context(self, context: _ContextType) -> Iterator[_TripleType]:
         """Scan one graph without resolving memberships in other graphs."""
-        # Subclasses and replacements of triples() may filter the results.
-        if (
-            type(self) is not Memory
-            or "triples" in vars(self)
-            or vars(Memory).get("triples") is not Memory.__original_triples
-        ):
+        if type(self) is not Memory:
             return super().triples_for_context(context)
+
+        # A decorator or instance replacement may filter the results.
+        triples = self.triples
+        if type(triples) is not MethodType or triples != self.__original_triples:
+            return (t for t, _ in triples((None, None, None), context=context))
         return iter(self.__context_snapshot(self.__ctx_to_str(context)))
 
     def bind(self, prefix: str, namespace: URIRef, override: bool = True) -> None:

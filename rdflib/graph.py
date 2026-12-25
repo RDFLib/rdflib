@@ -686,8 +686,7 @@ class Graph(Node):
             scan = getattr(
                 type(self.__store), "triples_for_context", Store.triples_for_context
             )
-            for _s, _p, _o in scan(self.__store, self):
-                yield _s, _p, _o
+            yield from map(tuple, scan(self.__store, self))
         elif isinstance(p, Path):
             for _s, _o in p.eval(self, s, o):
                 yield _s, p, _o

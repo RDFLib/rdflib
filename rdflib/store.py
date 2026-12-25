@@ -351,8 +351,9 @@ class Store:
         """Iterate over the triples visible in a single graph.
 
         By default, use triples() and discard each triple's graph memberships.
-        Stores can override this method to scan a graph directly, preserving
-        the same visibility rules as triples((None, None, None), context).
+        A store can override this instance method to scan a graph directly.
+        It must return the same triples as `triples((None, None, None), context)`,
+        including any visibility restrictions imposed by the store.
         """
         for triple, _ in self.triples((None, None, None), context=context):
             yield triple
