@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Generator, Iterator, Mapping
-from types import MethodType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -509,22 +508,15 @@ class Memory(Store):
                         if self.__triple_has_context(triple, req_ctx):
                             yield triple, self.__contexts(triple)
 
-    __original_triples = triples
-
     def triples_for_context(self, context: _ContextType) -> Iterator[_TripleType]:
-        """Scan one graph without resolving memberships in other graphs."""
+        """Scan one graph without resolving memberships in other graphs.
+
+        Subclasses use the default scan so their triples() overrides apply.
+        A plain Memory store reads the snapshot directly, bypassing triples().
+        """
         if type(self) is not Memory:
             return super().triples_for_context(context)
 
-        # A replacement may filter triples. Use the method we checked, since
-        # looking it up again can return a different callable.
-        triples = self.triples
-        if (
-            type(triples) is not MethodType
-            or triples.__func__ is not Memory.__original_triples
-            or triples.__self__ is not self
-        ):
-            return (t for t, _ in triples((None, None, None), context=context))
         return iter(self.__context_snapshot(self.__ctx_to_str(context)))
 
     def bind(self, prefix: str, namespace: URIRef, override: bool = True) -> None:

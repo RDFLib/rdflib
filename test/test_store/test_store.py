@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from types import MethodType
-from unittest.mock import Mock, PropertyMock, patch
+from unittest.mock import Mock
 
 from rdflib import Dataset, Graph, URIRef
 from rdflib.graph import QuotedGraph, _ContextType, _TriplePatternType, _TripleType
@@ -46,28 +45,6 @@ def test_graph_and_quads_preserve_custom_triples_override() -> None:
         (*triple, dataset.default_graph.identifier),
         (*triple, named.identifier),
     }
-
-
-def test_full_graph_scan_respects_replaced_triples() -> None:
-    graph = Graph()
-    graph.add((URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")))
-    # A descriptor may supply a different filter on each access.
-    methods = PropertyMock(
-        side_effect=[lambda *args, **kwargs: iter(()), graph.store.triples]
-    )
-    with patch.object(Memory, "triples", methods):
-        assert list(graph) == []
-
-
-def test_full_graph_scan_respects_wrapped_triples() -> None:
-    graph = Graph()
-    graph.add((URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")))
-    # A transparent proxy can compare equal to the method it wraps.
-    filtered = Mock(return_value=iter(()), __eq__=lambda self, other: True)
-    other = Memory()
-    for replacement in (filtered, MethodType(filtered, graph.store), other.triples):
-        with patch.object(graph.store, "triples", replacement):
-            assert list(graph) == []
 
 
 def test_store_triples_for_context() -> None:
