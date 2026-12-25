@@ -401,6 +401,10 @@ class Memory(Store):
             # remove the whole context
             self.__all_contexts.remove(context)
 
+    def __context_snapshot(self, key: str | None) -> Collection[_TripleType]:
+        triples = self.__contextTriples.get(key)
+        return triples.copy() if triples else ()
+
     def triples(
         self,
         triple_pattern: _TriplePatternType,
@@ -414,10 +418,7 @@ class Memory(Store):
 
         # all triples case (no triple parts given as pattern)
         if subject is None and predicate is None and object_ is None:
-            # Just dump all known triples from the given graph
-            if req_ctx not in self.__contextTriples:
-                return
-            for triple in self.__contextTriples[req_ctx].copy():
+            for triple in self.__context_snapshot(req_ctx):
                 yield triple, self.__contexts(triple)
 
         # optimize "triple in graph" case (all parts given)
@@ -506,6 +507,17 @@ class Memory(Store):
                         triple = (s, p, o)
                         if self.__triple_has_context(triple, req_ctx):
                             yield triple, self.__contexts(triple)
+
+    __original_triples = triples
+
+    def _triples_for_context(
+        self, context: _ContextType
+    ) -> Collection[_TripleType] | None:
+        """Scan one graph without building iterators for its other memberships."""
+        # A replacement triples() may restrict which triples are visible.
+        if self.triples != self.__original_triples:
+            return None
+        return self.__context_snapshot(self.__ctx_to_str(context))
 
     def bind(self, prefix: str, namespace: URIRef, override: bool = True) -> None:
         # should be identical to `SimpleMemory.bind`

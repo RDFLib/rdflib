@@ -681,6 +681,16 @@ class Graph(Node):
             Triples matching the given pattern.
         """
         s, p, o = triple
+        if s is None and p is None and o is None:
+            # Only use an explicit store implementation, never a forwarded
+            # attribute from a wrapper that may filter triples.
+            scan = getattr(type(self.__store), "_triples_for_context", None)
+            triples = scan(self.__store, self) if scan is not None else None
+            if triples is not None:
+                for _s, _p, _o in triples:
+                    yield _s, _p, _o
+                return
+
         if isinstance(p, Path):
             for _s, _o in p.eval(self, s, o):
                 yield _s, p, _o

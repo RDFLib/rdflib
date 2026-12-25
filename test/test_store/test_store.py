@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from unittest.mock import Mock, patch
 
 from rdflib import Dataset, Graph, URIRef
 from rdflib.graph import QuotedGraph, _ContextType, _TriplePatternType, _TripleType
@@ -9,7 +10,7 @@ from rdflib.plugins.stores.memory import Memory
 from rdflib.store import NodePickler, Store
 
 
-def test_quads_preserves_custom_triples_override() -> None:
+def test_graph_and_quads_preserve_custom_triples_override() -> None:
     hidden_predicate = URIRef("urn:hidden")
 
     class FilteredMemory(Memory):
@@ -31,7 +32,10 @@ def test_quads_preserves_custom_triples_override() -> None:
     dataset.add(triple)
     named.add(triple)
     named.add((triple[0], hidden_predicate, triple[2]))
-    named.add((URIRef("urn:other"), triple[1], triple[2]))
+    other = (URIRef("urn:other"), triple[1], triple[2])
+    named.add(other)
+
+    assert set(named) == {triple, other}
 
     assert set(store.quads((triple[0], None, None))) == {
         (*triple, dataset.default_graph),
@@ -41,6 +45,42 @@ def test_quads_preserves_custom_triples_override() -> None:
         (*triple, dataset.default_graph.identifier),
         (*triple, named.identifier),
     }
+
+
+def test_full_graph_scan_respects_replaced_triples() -> None:
+    graph = Graph()
+    graph.add((URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")))
+    with patch.object(Memory, "triples", lambda *args, **kwargs: iter(())):
+        assert list(graph) == []
+
+
+def test_full_graph_scan_falls_back_to_triples() -> None:
+    triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
+    store = Mock(spec=Store)
+    store.triples.return_value = iter([(triple, iter(()))])
+    graph = Graph(store=store)
+    assert list(graph.triples((None, None, None))) == [triple]
+
+
+def test_full_graph_scan_preserves_snapshot() -> None:
+    dataset = Dataset()
+    first = dataset.graph(URIRef("urn:first"))
+    second = dataset.graph(URIRef("urn:second"))
+    original = {
+        (URIRef(s), URIRef("urn:p"), URIRef("urn:o")) for s in ("urn:a", "urn:b")
+    }
+    scan = iter(first)
+    for triple in original:
+        first.add(triple)
+        second.add(triple)
+    second.add((URIRef("urn:other"), URIRef("urn:p"), URIRef("urn:o")))
+
+    # The first read takes the snapshot, even if the graph is cleared later.
+    start = next(scan)
+    first.remove((None, None, None))
+    assert {start, *scan} == original
+    assert list(first) == []
+    assert len(second) == 3
 
 
 def test_quads_requested_context_does_not_leak_memberships() -> None:
@@ -65,6 +105,8 @@ def test_quads_preserves_quoted_graph_selection() -> None:
     asserted.add(triple)
     quoted.add(quoted_triple)
 
+    assert list(asserted) == [triple]
+    assert list(quoted) == [quoted_triple]
     assert list(store.quads((None, None, None))) == [(*triple, asserted)]
     assert list(store.quads((None, None, None), context=quoted)) == [
         (*quoted_triple, quoted)
