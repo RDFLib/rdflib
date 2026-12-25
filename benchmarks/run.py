@@ -6,6 +6,7 @@ import gc
 import os
 from pathlib import Path
 from time import perf_counter
+from unittest.mock import patch
 
 import rdflib
 from rdflib import XSD, Dataset, Graph, Literal, URIRef
@@ -116,7 +117,9 @@ def serializers(runner):
         for fmt in ("nt", "turtle") if kind == "plain" else ("nt",):
             name = f"{fmt}.{kind}"
             text = graph.serialize(format=fmt)
-            check_rows(name, _CheckedGraph().parse(data=text, format=fmt), triples)
+            # Preserve lexical differences such as "017" vs "17" on readback.
+            with patch.object(rdflib, "NORMALIZE_LITERALS", False):
+                check_rows(name, _CheckedGraph().parse(data=text, format=fmt), triples)
             runner.bench_func(name, graph.serialize, None, fmt)
 
 

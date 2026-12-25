@@ -184,3 +184,16 @@ def test_pyperf_worker(tmp_path, monkeypatch):
     )
     monkeypatch.setattr("benchmarks.compare.RUNNER", worker)
     assert list(measure(source, tmp_path / "output.json")) == ["probe"]
+
+
+def test_changed_literal_spelling(monkeypatch):
+    serialize = run.Graph.serialize
+
+    def changed(self, *args, **kwargs):
+        return serialize(self, *args, **kwargs).replace('"17"^^', '"017"^^')
+
+    monkeypatch.setattr(run.Graph, "serialize", changed)
+    before = run.rdflib.NORMALIZE_LITERALS
+    with pytest.raises(ValueError, match="nt.typed"):
+        run.serializers(Mock())
+    assert run.rdflib.NORMALIZE_LITERALS == before
