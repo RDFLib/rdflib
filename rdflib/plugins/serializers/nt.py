@@ -117,7 +117,7 @@ def _quoteLiteral(l_: Literal) -> str:  # noqa: N802
 
 # JSON string quoting matches N-Triples except for controls without short
 # escapes. N-Triples uses uppercase hex digits and also escapes DEL.
-_UNICODE_ESCAPE = re.compile(r"[\x00-\x07\x0b\x0e-\x1f\x7f]")
+_NEEDS_UNICODE_ESCAPE = re.compile(r"[\x00-\x07\x0b\x0e-\x1f\x7f]")
 _LITERAL_ESCAPES = str.maketrans(
     {
         **{chr(i): f"\\u{i:04X}" for i in (*range(32), 127)},
@@ -134,7 +134,7 @@ _LITERAL_ESCAPES = str.maketrans(
 
 def _quote_encode(l_: str) -> str:
     s = str(l_)
-    if _UNICODE_ESCAPE.search(s):
+    if _NEEDS_UNICODE_ESCAPE.search(s):
         return '"' + s.translate(_LITERAL_ESCAPES) + '"'
     return encode_basestring(s)
 

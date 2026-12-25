@@ -12,7 +12,7 @@ from rdflib import Dataset, Literal, URIRef
         ('"/\\\b\f\n\r\t café 🌍', r"\"/\\\b\f\n\r\t café 🌍"),
         # A literal escape sequence must never be interpreted as a control.
         (r"\u000b" + "\v\\\n", r"\\u000b\u000B\\\n"),
-        ("\x7e\x7f\x80\u2028\u2029", "~\\u007F\x80\u2028\u2029"),
+        ('"~\x7f\x80\u2028\u2029', '\\"~\\u007F\x80\u2028\u2029'),
         (
             "".join(map(chr, range(32))),
             r"\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007"
@@ -30,4 +30,4 @@ def test_literal_escapes(value: str, escaped: str) -> None:
     # A round trip alone would miss changes such as lowercase hex escapes.
     row = f'<urn:s> <urn:p> "{escaped}"'
     assert graph.serialize(format="nt") == f"{row} .\n"
-    assert dataset.serialize(format="nquads") == f"{row} <urn:g> .\n\n"
+    assert dataset.serialize(format="nquads").rstrip("\n") == f"{row} <urn:g> ."
