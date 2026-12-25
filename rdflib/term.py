@@ -12,12 +12,10 @@ Those that extend the RDF model into N3:
 * [`QuotedGraph`][rdflib.graph.QuotedGraph] - Formulae
 * [`Variable`][rdflib.term.Variable] - Universal Quantifications (Variables)
 
-And those that are primarily for matching against 'Nodes' in the
-underlying Graph:
-
-* REGEX Expressions
-* Date Ranges
-* Numerical Ranges
+For regular expression matching, the REGEXMatching store wrapper accepts
+`REGEXTerm` patterns from `rdflib.plugins.stores.regexmatching`. To select
+a range of dates or numbers, compare typed literals in a SPARQL `FILTER`.
+This module has no date or numeric range term classes.
 """
 
 from __future__ import annotations
