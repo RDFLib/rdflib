@@ -692,9 +692,20 @@ class Memory(Store):
                 return ctx_str
             raise RuntimeError("Cannot use that type of object as a Graph context")
 
+    def __default_contexts(self) -> Generator[_ContextType, None, None]:
+        if self.__defaultContexts:
+            for ctx, quoted in self.__defaultContexts.items():
+                if ctx is not None and not quoted:
+                    yield self.__context_obj_map[ctx]
+
     def __contexts(self, triple: _TripleType) -> Generator[_ContextType, None, None]:
         """return a generator for all the non-quoted contexts
         (dereferenced) the encoded triple appears in"""
+        # With no per-triple overrides, all triples share the same immutable
+        # membership. Defer filtering until a caller actually requests contexts.
+        if not self.__tripleContexts:
+            return self.__default_contexts()
+
         # type error: Argument 2 to "get" of "Mapping" has incompatible type "str"; expected "Optional[Graph]"
         return (
             self.__context_obj_map.get(ctx_str, ctx_str)  # type: ignore[arg-type]
