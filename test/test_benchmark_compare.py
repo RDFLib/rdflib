@@ -90,7 +90,7 @@ def test_retry_can_withdraw_warning(tmp_path, monkeypatch, capsys, control):
     assert "Inconclusive" in summary
     log = capsys.readouterr().out
     assert "::warning::" not in log
-    assert ("::notice::" in log) == (not control)
+    assert log.count("::notice::") == (0 if control else 1)
     assert ("Rerun the comparison" in summary) == (not control)
     if not control:
         assert "scan (+10.00%), insert (+200.00%)." in log
