@@ -33,6 +33,7 @@ from pyparsing import ParseException, ParseResults
 
 from rdflib import __version__
 from rdflib.graph import Graph
+from rdflib.namespace import XSD
 from rdflib.plugins.sparql import CUSTOM_EVALS, parser
 from rdflib.plugins.sparql.aggregates import Aggregator
 from rdflib.plugins.sparql.algebra import traverse
@@ -464,7 +465,14 @@ def _buildQueryStringForServiceCall(ctx: QueryContext, service_query: str) -> st
     sol = [v for v in ctx.solution() if isinstance(v, Variable)]
     if len(sol) > 0:
         variables = " ".join([v.n3() for v in sol])
-        variables_bound = " ".join([ctx.get(v).n3() for v in sol])
+        variables_bound = " ".join(
+            [
+                "UNDEF"
+                if (val := ctx.get(v)) is None or isinstance(val, BNode)
+                else val.n3()
+                for v in sol
+            ]
+        )
         service_query = (
             service_query + "VALUES (" + variables + ") {(" + variables_bound + ")}"
         )
@@ -494,18 +502,34 @@ def _serviceQueryPrologue(prologue: Prologue, parse: ParseResults) -> str:
     return "".join(declarations)
 
 
+def _same_service_term(a: Identifier, b: Identifier) -> bool:
+    """Return True if two RDF terms match under RDF 1.1 / SPARQL term equality."""
+    if a == b:
+        return True
+    if isinstance(a, Literal) and isinstance(b, Literal):
+        return (
+            a.language is None
+            and b.language is None
+            and a.datatype in (None, XSD.string)
+            and b.datatype in (None, XSD.string)
+            and str(a) == str(b)
+        )
+    return False
+
+
 def _yieldBindingsFromServiceCallResult(
     ctx: QueryContext, r: dict[str, dict[str, str]], variables: list[str]
 ) -> Generator[FrozenBindings, None, None]:
     res_dict: dict[Variable, Identifier] = {}
     for var in variables:
         if var in r and r[var]:
+            var_obj = Variable(var)
             var_binding = r[var]
             var_type = var_binding["type"]
             if var_type == "uri":
-                res_dict[Variable(var)] = URIRef(var_binding["value"])
+                res_dict[var_obj] = URIRef(var_binding["value"])
             elif var_type == "literal":
-                res_dict[Variable(var)] = Literal(
+                res_dict[var_obj] = Literal(
                     var_binding["value"],
                     datatype=var_binding.get("datatype"),
                     lang=var_binding.get("xml:lang"),
@@ -513,13 +537,19 @@ def _yieldBindingsFromServiceCallResult(
             # This is here because of
             # https://www.w3.org/TR/2006/NOTE-rdf-sparql-json-res-20061004/#variable-binding-results
             elif var_type == "typed-literal":
-                res_dict[Variable(var)] = Literal(
+                res_dict[var_obj] = Literal(
                     var_binding["value"], datatype=URIRef(var_binding["datatype"])
                 )
             elif var_type == "bnode":
-                res_dict[Variable(var)] = BNode(var_binding["value"])
+                res_dict[var_obj] = BNode(var_binding["value"])
             else:
                 raise ValueError(f"invalid type {var_type!r} for variable {var!r}")
+            existing = ctx.get(var_obj)
+            if existing is not None and (
+                isinstance(existing, BNode)
+                or not _same_service_term(res_dict[var_obj], existing)
+            ):
+                return
     yield FrozenBindings(ctx, res_dict)
 
 
