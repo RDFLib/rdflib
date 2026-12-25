@@ -2,7 +2,8 @@
 
 The advisory Performance workflow runs on pull requests to main that change
 RDFLib, the benchmarks, dependencies or this workflow. It compares the base
-commit with GitHub's test merge commit on one Ubuntu 24.04 runner with Python 3.12.
+commit with GitHub's test merge commit on a single `ubuntu-latest` runner
+using Python 3.12.
 A manual run compares the selected revision with itself to estimate noise.
 The workflow is independent of the required CI passed check.
 

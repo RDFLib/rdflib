@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   compare:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
     steps:
