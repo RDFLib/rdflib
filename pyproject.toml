@@ -72,7 +72,7 @@ docs = [
     "mkdocstrings[python]>=1.0.6",
     "httpx2>=2.15.1,<3",
 ]
-lint = ["ruff==0.17.6"]
+lint = ["ruff==0.17.8"]
 benchmark = [
     "pyperf>=2.11.0",
 ]
