@@ -2,8 +2,7 @@
 #
 from __future__ import annotations
 
-from collections.abc import Collection, Generator, Iterable, Iterator, Mapping
-from types import MethodType
+from collections.abc import Collection, Generator, Iterator, Mapping
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -11,7 +10,7 @@ from typing import (
     overload,
 )
 
-from rdflib.store import Store, _GraphScan
+from rdflib.store import Store
 from rdflib.util import _coalesce
 
 if TYPE_CHECKING:
@@ -260,7 +259,7 @@ class SimpleMemory(Store):
         )
 
 
-class Memory(Store, _GraphScan):
+class Memory(Store):
     """An in memory implementation of a triple store.
 
     Same as SimpleMemory above, but is Context-aware, Graph-aware, and Formula-aware
@@ -511,17 +510,16 @@ class Memory(Store, _GraphScan):
 
     __original_triples = triples
 
-    def _triples_for_context(self, context: _ContextType) -> Iterable[_TripleType]:
-        """Scan one graph without building iterators for its other memberships."""
-        # A replacement triples() may restrict which triples are visible.
-        triples = self.triples
+    def triples_for_context(self, context: _ContextType) -> Iterator[_TripleType]:
+        """Scan one graph without resolving memberships in other graphs."""
+        # Subclasses and replacements of triples() may filter the results.
         if (
-            type(triples) is not MethodType
-            or triples.__func__ is not Memory.__original_triples
-            or triples.__self__ is not self
+            type(self) is not Memory
+            or "triples" in vars(self)
+            or vars(Memory).get("triples") is not Memory.__original_triples
         ):
-            return (t for t, _ in triples((None, None, None), context=context))
-        return self.__context_snapshot(self.__ctx_to_str(context))
+            return super().triples_for_context(context)
+        return iter(self.__context_snapshot(self.__ctx_to_str(context)))
 
     def bind(self, prefix: str, namespace: URIRef, override: bool = True) -> None:
         # should be identical to `SimpleMemory.bind`

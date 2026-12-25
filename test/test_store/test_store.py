@@ -6,7 +6,7 @@ from unittest.mock import Mock, PropertyMock, patch
 from rdflib import Dataset, Graph, URIRef
 from rdflib.graph import QuotedGraph, _ContextType, _TriplePatternType, _TripleType
 from rdflib.namespace import NamespaceManager
-from rdflib.plugins.stores.memory import Memory
+from rdflib.plugins.stores.memory import Memory, SimpleMemory
 from rdflib.store import NodePickler, Store
 
 
@@ -67,22 +67,29 @@ def test_full_graph_scan_respects_wrapped_triples() -> None:
         assert list(graph) == []
 
 
-def test_full_graph_scan_ignores_unrelated_store_helpers() -> None:
-    class EqualMeta(type):
-        def __eq__(cls, other: object) -> bool:
-            return True
-
-    class Parent(Memory, metaclass=EqualMeta):
-        pass
-
-    class CustomStore(Parent):
-        def _triples_for_context(self, context: Graph) -> tuple[()]:
-            return ()
-
+def test_store_triples_for_context() -> None:
     triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
+    for store in (SimpleMemory(), Memory()):
+        graph = Graph(store=store)
+        graph.add(triple)
+        assert list(store.triples_for_context(graph)) == [triple]
+
+
+def test_graph_uses_store_scan_only_for_full_graph() -> None:
+    class CustomStore(Store):
+        def triples_for_context(self, context: Graph):
+            assert context is graph
+            yield triple
+
+        def triples(self, triple_pattern, context=None):
+            assert context is graph
+            assert triple_pattern == (triple[0], None, None)
+            yield triple, iter(())
+
     graph = Graph(store=CustomStore())
-    graph.add(triple)
-    assert list(graph) == [triple]
+    triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
+    assert list(graph.triples((None, None, None))) == [triple]
+    assert list(graph.triples((triple[0], None, None))) == [triple]
 
 
 def test_full_graph_scan_respects_filtering_proxy() -> None:

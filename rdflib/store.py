@@ -25,7 +25,6 @@ from io import BytesIO
 from typing import (
     TYPE_CHECKING,
     Any,
-    TypeGuard,
     Union,
 )
 
@@ -142,25 +141,6 @@ class NodePickler:
         self._ids = dict(self._ids)
         self._objects = dict(self._objects)
         self._get_object = self._objects.__getitem__
-
-
-class _GraphScan:
-    """Opt in to scanning a graph without resolving other graph memberships.
-
-    Only direct subclasses opt in. Derived stores keep their own triples() semantics.
-    """
-
-    def _triples_for_context(self, context: _ContextType) -> Iterable[_TripleType]:
-        """Return the triples visible in the given graph."""
-        raise NotImplementedError
-
-
-def _supports_graph_scan(store: Store) -> TypeGuard[_GraphScan]:
-    # Proxies can advertise the wrapped class, and subclasses can filter triples.
-    for base in type(store).__bases__:
-        if base is _GraphScan:
-            return True
-    return False
 
 
 class Store:
@@ -366,6 +346,16 @@ class Store:
                 queries by passing a Graph instance (if store is context aware).
         """
         subject, predicate, object = triple_pattern
+
+    def triples_for_context(self, context: _ContextType) -> Iterator[_TripleType]:
+        """Iterate over the triples visible in a single graph.
+
+        By default, use triples() and discard each triple's graph memberships.
+        Stores can override this method to scan a graph directly, preserving
+        the same visibility rules as triples((None, None, None), context).
+        """
+        for triple, _ in self.triples((None, None, None), context=context):
+            yield triple
 
     def quads(
         self,
