@@ -167,9 +167,16 @@ class FrozenDict(Mapping):
 
 
 class FrozenBindings(FrozenDict):
-    def __init__(self, ctx: QueryContext, *args, **kwargs):
+    def __init__(
+        self,
+        ctx: QueryContext,
+        *args: Any,
+        _undef_vars: frozenset[Variable] = frozenset(),
+        **kwargs: Any,
+    ):
         FrozenDict.__init__(self, *args, **kwargs)
         self.ctx = ctx
+        self._undef_vars = _undef_vars
 
     def __getitem__(self, key: Union[Identifier, str]) -> Identifier:
         if not isinstance(key, Node):
@@ -186,10 +193,30 @@ class FrozenBindings(FrozenDict):
             return self._d[key]
 
     def project(self, vars: Container[Variable]) -> FrozenBindings:
-        return FrozenBindings(self.ctx, (x for x in self.items() if x[0] in vars))
+        undef = (
+            frozenset(v for v in self._undef_vars if v in vars)
+            if self._undef_vars
+            else frozenset()
+        )
+        return FrozenBindings(
+            self.ctx, (x for x in self.items() if x[0] in vars), _undef_vars=undef
+        )
 
     def merge(self, other: t.Mapping[Identifier, Identifier]) -> FrozenBindings:
-        res = FrozenBindings(self.ctx, itertools.chain(self.items(), other.items()))
+        other_undef: frozenset[Variable] = getattr(other, "_undef_vars", frozenset())
+        if self._undef_vars or other_undef:
+            bound_self = {k for k in self if k not in self._undef_vars}
+            bound_other = {k for k in other if k not in other_undef}
+            merged_undef: frozenset[Variable] = (self._undef_vars | other_undef) - (
+                bound_self | bound_other
+            )
+        else:
+            merged_undef = frozenset()
+        res = FrozenBindings(
+            self.ctx,
+            itertools.chain(self.items(), other.items()),
+            _undef_vars=merged_undef,
+        )
         return res
 
     @property
@@ -215,7 +242,7 @@ class FrozenBindings(FrozenDict):
             _except = []
 
         # bindings from initBindings are newer forgotten
-        return FrozenBindings(
+        res = FrozenBindings(
             self.ctx,
             (
                 x
@@ -228,12 +255,18 @@ class FrozenBindings(FrozenDict):
                 )
             ),
         )
+        if self._undef_vars:
+            res._undef_vars = frozenset(v for v in self._undef_vars if v in res)
+        return res
 
     def remember(self, these) -> FrozenBindings:
         """
         return a frozen dict only of bindings in these
         """
-        return FrozenBindings(self.ctx, (x for x in self.items() if x[0] in these))
+        res = FrozenBindings(self.ctx, (x for x in self.items() if x[0] in these))
+        if self._undef_vars:
+            res._undef_vars = frozenset(v for v in self._undef_vars if v in res)
+        return res
 
 
 class QueryContext:
@@ -252,6 +285,11 @@ class QueryContext:
         self.bindings = Bindings(d=bindings or [])
         if initBindings:
             self.bindings.update(initBindings)
+        self._undef_vars: frozenset[Variable] = (
+            bindings._undef_vars
+            if isinstance(bindings, FrozenBindings)
+            else frozenset()
+        )
 
         self.graph: Graph | None
         self._dataset: Dataset | ConjunctiveGraph | None
@@ -310,6 +348,11 @@ class QueryContext:
         # NOW() returns one time for the whole query execution, so a clone
         # shares it instead of reading the clock again.
         r._now = self.now
+        r._undef_vars = (
+            bindings._undef_vars
+            if isinstance(bindings, FrozenBindings)
+            else self._undef_vars
+        )
         return r
 
     @property
@@ -399,11 +442,26 @@ class QueryContext:
         Return a static copy of the current variable bindings as dict
         """
         if vars:
+            var_set = set(vars)
+            undef = (
+                frozenset(
+                    v for v in self._undef_vars if v in var_set and v in self.bindings
+                )
+                if self._undef_vars
+                else frozenset()
+            )
             return FrozenBindings(
-                self, ((k, v) for k, v in self.bindings.items() if k in vars)
+                self,
+                ((k, v) for k, v in self.bindings.items() if k in var_set),
+                _undef_vars=undef,
             )
         else:
-            return FrozenBindings(self, self.bindings.items())
+            undef = (
+                frozenset(v for v in self._undef_vars if v in self.bindings)
+                if self._undef_vars
+                else frozenset()
+            )
+            return FrozenBindings(self, self.bindings.items(), _undef_vars=undef)
 
     def __setitem__(self, key: str, value: str) -> None:
         if key in self.bindings and self.bindings[key] != value:
