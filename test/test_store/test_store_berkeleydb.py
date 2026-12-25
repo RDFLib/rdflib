@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from rdflib import ConjunctiveGraph, Dataset, Namespace, URIRef
-from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, QuotedGraph
+from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, QuotedGraph, _TriplePatternType
 from rdflib.plugins.stores.berkeleydb import has_bsddb
 from rdflib.query import ResultRow
 from rdflib.store import VALID_STORE
@@ -234,16 +234,26 @@ def test_contexts_triple_patterns(tmp_path: Path) -> None:
         ds.close()
 
 
-def test_contexts_after_clearing_yielded_graph(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        (URIRef("urn:example:s"), URIRef("urn:example:p"), None),
+        (None, None, None),
+        None,
+    ],
+)
+def test_contexts_after_clearing_yielded_graph(
+    tmp_path: Path, pattern: _TriplePatternType | None
+) -> None:
     ex = Namespace("urn:example:")
     ds = Dataset("BerkeleyDB")
     assert ds.open(str(tmp_path / "bdb_clear"), create=True) == VALID_STORE
     try:
         # Clearing g0 also removes the next key in the scan.
-        for i, graph_id in enumerate((ex.g0, ex.g0, ex.g1, ex.g2)):
+        for i, graph_id in enumerate((ex.g0, ex.g0, ex.g1, ex.g2, ex.g3)):
             ds.graph(graph_id).add((ex.s, ex.p, ex[f"o{i}"]))
 
-        for graph in ds.store.contexts((ex.s, ex.p, None)):
+        for graph in ds.store.contexts(pattern):
             graph.remove((None, None, None))
 
         assert len(ds) == 0

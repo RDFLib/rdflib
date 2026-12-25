@@ -627,9 +627,10 @@ class BerkeleyDB(Store):
                 yield context  # type: ignore[misc]
                 cursor = index.cursor()
                 try:
-                    cursor.set_range(key)
-                    # Hack to stop 2to3 converting this to next(cursor)
-                    current = getattr(cursor, "next")()
+                    current = cursor.set_range(key)
+                    # Clearing the yielded graph can remove its key.
+                    if current and current[0] == key:
+                        current = getattr(cursor, "next")()
                 except db.DBNotFoundError:
                     current = None
                 cursor.close()
