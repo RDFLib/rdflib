@@ -271,7 +271,7 @@ class Memory(Store):
     graph_aware = True
 
     # Older pickles restore instance state without calling __init__.
-    __last_contexts: tuple[_TripleType, Collection[str | None]] | None = None
+    __last_contexts: tuple[dict[str | None, bool], Collection[str | None]] | None = None
 
     def __init__(
         self,
@@ -702,12 +702,15 @@ class Memory(Store):
         (dereferenced) the encoded triple appears in"""
         # Dataset difference probes a shared triple once per graph it occurs in.
         cached = self.__last_contexts
-        if cached is not None and cached[0] == triple:
+        # Use the store's own mapping. Equal lookup terms can own another store.
+        if cached is not None and cached[0] is self.__tripleContexts.get(triple):
             contexts = cached[1]
         else:
             contexts = self.__get_context_for_triple(triple, skipQuoted=True)
             # A single graph already has two entries (its ID and the union).
-            self.__last_contexts = (triple, contexts) if len(contexts) > 2 else None
+            self.__last_contexts = (
+                (self.__tripleContexts[triple], contexts) if len(contexts) > 2 else None
+            )
         # type error: Argument 2 to "get" of "Mapping" has incompatible type "str"; expected "Optional[Graph]"
         return (
             self.__context_obj_map.get(ctx_str, ctx_str)  # type: ignore[arg-type]

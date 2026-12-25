@@ -102,3 +102,17 @@ def test_memory_contexts_are_snapshots_across_changes():
     assert set(original) == {first, second}
     assert set(expanded) == {first, second, third}
     assert set(dataset.store.contexts(triple)) == {second, third}
+
+
+def test_membership_does_not_pickle_lookup_graph():
+    dataset = rdflib.Dataset()
+    stored = rdflib.Graph(identifier=rdflib.URIRef("urn:obj"))
+    lookup = rdflib.Graph(identifier=stored.identifier)
+    subject, predicate = rdflib.URIRef("urn:s"), rdflib.URIRef("urn:p")
+    lookup.add((subject, predicate, rdflib.URIRef("urn:foreign")))
+    first, second = rdflib.URIRef("urn:first"), rdflib.URIRef("urn:second")
+    for graph_id in (first, second):
+        dataset.graph(graph_id).add((subject, predicate, stored))
+
+    assert (subject, predicate, lookup, first) in dataset
+    assert b"urn:foreign" not in pickle.dumps(dataset)
