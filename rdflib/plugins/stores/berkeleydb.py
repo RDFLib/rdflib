@@ -675,9 +675,10 @@ class BerkeleyDB(Store):
                 break
             cursor = index.cursor()
             try:
-                cursor.set_range(key)
-                # Hack to stop 2to3 converting this to next(cursor)
-                current = getattr(cursor, "next")()
+                current = cursor.set_range(key)
+                # If the caller removed this key, set_range already found its successor.
+                if current and current[0] == key:
+                    current = getattr(cursor, "next")()
             except db.DBNotFoundError:
                 current = None
             cursor.close()

@@ -232,3 +232,20 @@ def test_contexts_triple_patterns(tmp_path: Path) -> None:
         assert ctx_ids((ex.q_subj, None, None)) == []
     finally:
         ds.close()
+
+
+def test_contexts_after_clearing_yielded_graph(tmp_path: Path) -> None:
+    ex = Namespace("urn:example:")
+    ds = Dataset("BerkeleyDB")
+    assert ds.open(str(tmp_path / "bdb_clear"), create=True) == VALID_STORE
+    try:
+        # Clearing g0 also removes the next key in the scan.
+        for i, graph_id in enumerate((ex.g0, ex.g0, ex.g1, ex.g2)):
+            ds.graph(graph_id).add((ex.s, ex.p, ex[f"o{i}"]))
+
+        for graph in ds.store.contexts((ex.s, ex.p, None)):
+            graph.remove((None, None, None))
+
+        assert len(ds) == 0
+    finally:
+        ds.close()
