@@ -22,6 +22,7 @@ from __future__ import annotations
 import pickle
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from io import BytesIO
+from operator import itemgetter
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -355,8 +356,7 @@ class Store:
         It must return the same triples as `triples((None, None, None), context)`,
         including any visibility restrictions imposed by the store.
         """
-        for triple, _ in self.triples((None, None, None), context=context):
-            yield triple
+        return map(itemgetter(0), self.triples((None, None, None), context=context))
 
     def quads(
         self,
