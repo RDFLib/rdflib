@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 from rdflib import Dataset, Graph, URIRef
 from rdflib.graph import QuotedGraph, _ContextType, _TriplePatternType, _TripleType
 from rdflib.namespace import NamespaceManager
-from rdflib.plugins.stores.memory import Memory, SimpleMemory
+from rdflib.plugins.stores.memory import Memory
 from rdflib.store import NodePickler, Store
 
 
@@ -64,7 +64,7 @@ def test_full_graph_scan_respects_wrapped_triples() -> None:
 
 
 def test_full_graph_scan_ignores_unrelated_store_helpers() -> None:
-    class CustomStore(SimpleMemory):
+    class CustomStore(Memory):
         def _triples_for_context(self, context: Graph) -> tuple[()]:
             return ()
 
@@ -72,6 +72,24 @@ def test_full_graph_scan_ignores_unrelated_store_helpers() -> None:
     graph = Graph(store=CustomStore())
     graph.add(triple)
     assert list(graph) == [triple]
+
+
+def test_full_graph_scan_respects_filtering_proxy() -> None:
+    class FilteredMemory(Memory):
+        def __init__(self) -> None:
+            self._wrapped = Memory()
+
+        def __getattribute__(self, name: str):
+            if name in ("_wrapped", "triples"):
+                return object.__getattribute__(self, name)
+            return getattr(self._wrapped, name)
+
+        def triples(self, triple_pattern, context=None):
+            return iter(())
+
+    graph = Graph(store=FilteredMemory())
+    graph.add((URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")))
+    assert list(graph) == []
 
 
 def test_full_graph_scan_falls_back_to_triples() -> None:

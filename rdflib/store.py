@@ -144,7 +144,10 @@ class NodePickler:
 
 
 class _GraphScan:
-    """Opt in to scanning a graph without resolving other graph memberships."""
+    """Opt in to scanning a graph without resolving other graph memberships.
+
+    Only direct subclasses opt in. Derived stores keep their own triples() semantics.
+    """
 
     def _triples_for_context(
         self, context: _ContextType

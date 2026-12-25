@@ -685,10 +685,10 @@ class Graph(Node):
             s is None
             and p is None
             and o is None
-            and issubclass(type(self.__store), _GraphScan)
+            and _GraphScan in type(self.__store).__bases__
         ):
-            # Proxies may advertise the wrapped store's __class__ while
-            # filtering its triples. Only use a directly implemented scan.
+            # Only concrete stores that opt in directly can bypass triples().
+            # A subclass or proxy may filter the underlying store's results.
             triples = cast(_GraphScan, self.__store)._triples_for_context(self)
             if triples is not None:
                 for _s, _p, _o in triples:
