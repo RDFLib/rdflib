@@ -142,6 +142,8 @@ def compare(base: str, candidate: str, output: Path) -> str:
         "| Benchmark | Base | Candidate | Paired change | Spread | Signal |",
         "|---|---:|---:|---:|---:|---|",
     ]
+    rerun = []
+    actions = os.environ.get("GITHUB_ACTIONS") == "true"
     for name in pairs[0][0]:
         old = median(x[name] for x, _ in pairs) * 1000
         new = median(y[name] for _, y in pairs) * 1000
@@ -151,14 +153,23 @@ def compare(base: str, candidate: str, output: Path) -> str:
         lines.append(
             f"| {name} | {old:.3f} | {new:.3f} | {change:+.2f}% | {relative_mad(changes):.2f}% | {signal} |"
         )
-        if (
-            not control
-            and os.environ.get("GITHUB_ACTIONS") == "true"
-            and signal in ("Slower", "Major slowdown")
-        ):
+        if control:
+            continue
+        if signal == "Inconclusive" and change >= RETRY_PERCENT:
+            rerun.append(f"{name} ({change:+.2f}%)")
+        if actions and signal in ("Slower", "Major slowdown"):
             print(
                 f"::warning::{name} took {change:.1f}% longer in the paired comparison."
             )
+    if rerun:
+        message = (
+            "Inconclusive slowdowns. Rerun the comparison before drawing conclusions about "
+            + ", ".join(rerun)
+            + "."
+        )
+        lines.extend(["", message])
+        if actions:
+            print(f"::notice::{message}")
     return "\n".join(lines) + "\n"
 
 

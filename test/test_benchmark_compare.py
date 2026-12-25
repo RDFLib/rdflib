@@ -66,21 +66,35 @@ def test_alternating_order_and_retry(
     assert ("::warning::" in capsys.readouterr().out) == warning
 
 
-def test_retry_can_withdraw_warning(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("control", [False, True])
+def test_retry_can_withdraw_warning(tmp_path, monkeypatch, capsys, control):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     candidates = iter([1.1] * 6 + [1.0, 0.99])
+    inserts = iter([2.5, 3.5] * 4)
+    noise = iter([0.9, 1.2] * 4)
 
     def sample(source, output):
-        return {"scan": next(candidates) if source.name == "candidate" else 1.0}
+        if source.name == "base":
+            return {"scan": 1.0, "insert": 1.0, "noise": 1.0}
+        return {"scan": next(candidates), "insert": next(inserts), "noise": next(noise)}
 
     with (
-        patch("benchmarks.compare.export", side_effect=[("main", "a"), ("HEAD", "b")]),
+        patch(
+            "benchmarks.compare.export",
+            side_effect=[("main", "a"), ("HEAD", "a" if control else "b")],
+        ),
         patch("benchmarks.compare.measure", sample),
     ):
         summary = compare("main", "HEAD", tmp_path)
     assert "8 pairs" in summary
     assert "Inconclusive" in summary
-    assert "::warning::" not in capsys.readouterr().out
+    log = capsys.readouterr().out
+    assert "::warning::" not in log
+    assert ("::notice::" in log) == (not control)
+    assert ("Rerun the comparison" in summary) == (not control)
+    if not control:
+        assert "scan (+10.00%), insert (+200.00%)." in log
+        assert "noise" not in log
 
 
 def test_missing_benchmark(tmp_path: Path):

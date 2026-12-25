@@ -70,8 +70,13 @@ two more pairs for the whole suite. The final report includes all pairs.
   inconclusive. Results are also inconclusive when
   the median absolute deviation of paired time ratios exceeds 5% of their median.
 
-Only slower and major slowdown results generate GitHub warnings. Spread is the
-median absolute deviation of the ratios divided by their median, as a percentage.
+Only slower and major slowdown results generate GitHub warnings. If a median
+slowdown of at least 10% remains inconclusive, the summary suggests rerunning
+the comparison. GitHub displays one informational notice for these rows.
+Identical-tree controls suppress notices as well as warnings.
+
+Spread is the median absolute deviation of the ratios divided by their median,
+as a percentage.
 
 These thresholds are advisory heuristics. Multiple operations, adaptive retries
 and shared runner load mean the signals are not formal significance tests.
