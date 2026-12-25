@@ -105,6 +105,7 @@ class TurtleSerializer(RecursiveSerializer):
         self._shortNames: dict[None, None] = {}
         self._started = False
         self._ns_rewrite = {}
+        self._invalid_lists: set[Node] = set()
         self.canonize()
 
     def serialize(
@@ -284,6 +285,8 @@ class TurtleSerializer(RecursiveSerializer):
             self.depth -= 2
             self.do_list(node)
             self.write("\n" + self.indent() + ")")
+        elif self.depth >= self.max_depth:
+            return False
         else:
             # this is a Blank Node
             self.subject_done(node)
@@ -299,39 +302,57 @@ class TurtleSerializer(RecursiveSerializer):
         """
         Checks if l is a valid RDF list, i.e. no nodes have other properties,
         and no node in the list (including the head) is the object of more
-        than one statement.
+        than one statement or has already been serialized.
 
         The second condition matters because ``( … )`` collection syntax
         inlines the whole chain at a single reference: if some other
         statement also points at one of the list's cells, that statement
         would be left referring to a node that the inline form never writes
-        out on its own, and the serialization would not round-trip.
+        out on its own, and the serialization would not round-trip. Similarly,
+        if any cell in the chain has already been serialized (e.g. because
+        subject ordering visited a tail cell first), inlining the chain would
+        re-emit that cell as fresh blank nodes.
         """
         try:
             if self.store.value(l_, RDF.first) is None:
                 return False
         except Exception:
             return False
-        while l_:
-            if l_ != RDF.nil:
-                if len(list(self.store.predicate_objects(l_))) != 2:
-                    return False
-                if len(list(self.store.subject_predicates(l_))) != 1:
-                    return False
+        seen: set[Node] = set()
+        while l_ != RDF.nil:
+            if (
+                not isinstance(l_, BNode)
+                or l_ in seen
+                or l_ in self._invalid_lists
+                or self.is_done(l_)
+            ):
+                self._invalid_lists.update(seen)
+                return False
+            seen.add(l_)
+            pred_objs = list(self.store.predicate_objects(l_))
+            if len(pred_objs) != 2 or {p for p, _ in pred_objs} != {
+                RDF.first,
+                RDF.rest,
+            }:
+                self._invalid_lists.update(seen)
+                return False
+            if len(list(self.store.subject_predicates(l_))) != 1:
+                self._invalid_lists.update(seen)
+                return False
             l_ = self.store.value(l_, RDF.rest)
         return True
 
     def do_list(self, l_):
         i = 0
-        while l_:
+        while l_ and l_ != RDF.nil:
             item = self.store.value(l_, RDF.first)
             if item is not None:
                 if i == 0:
                     self.write(self.indent(1))
                 else:
                     self.write("\n" + self.indent(1))
-                self.path(item, OBJECT, newline=True)
                 self.subject_done(l_)
+                self.path(item, OBJECT, newline=True)
             l_ = self.store.value(l_, RDF.rest)
             i += 1
 
