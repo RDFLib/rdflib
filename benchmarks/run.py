@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import gc
 import os
 from pathlib import Path
+from time import perf_counter
 
 import rdflib
 from rdflib import XSD, Dataset, Graph, Literal, URIRef
@@ -12,48 +14,79 @@ P = URIRef("urn:p")
 Q = URIRef("urn:q")
 
 
-def count(rows):
-    return sum(1 for _ in rows)
+def check_rows(name, rows, expected):
+    actual = list(rows)
+    if len(actual) != len(expected) or set(actual) != set(expected):
+        raise ValueError(f"Unexpected rows for {name}")
+
+
+def time_insert(loops, load):
+    # Memory keeps graph contexts alive in cycles. Bound the number of
+    # unreachable graphs and keep full collections out of this timing.
+    enabled = gc.isenabled()
+    gc.disable()
+    elapsed = 0.0
+    try:
+        for start in range(0, loops, 4):
+            batch = range(min(4, loops - start))
+            before = perf_counter()
+            for _ in batch:
+                load()
+            elapsed += perf_counter() - before
+            gc.collect()
+    finally:
+        if enabled:
+            gc.enable()
+    return elapsed
 
 
 def stores(runner):
-    triples = [
-        (URIRef(f"urn:s{i}"), Q if i % 5 == 0 else P, Literal(i)) for i in range(2000)
-    ]
+    def triple(i):
+        return URIRef(f"urn:s{i}"), Q if i % 5 == 0 else P, Literal(i)
+
+    triples = [triple(i) for i in range(2000)]
 
     def load(store="Memory"):
         graph = Graph(store=store)
-        for triple in triples:
-            graph.add(triple)
+        for row in triples:
+            graph.add(row)
         return graph
+
+    def scan(name, rows, expected):
+        check_rows(name, rows(), expected)
+        runner.bench_func(name, lambda: sum(1 for _ in rows()))
 
     graph = load()
     simple = load("SimpleMemory")
-    dataset = Dataset()
-    first = dataset.graph(URIRef("urn:a"))
-    second = dataset.graph(URIRef("urn:b"))
-    for triple in triples:
-        first.add(triple)
-        second.add(triple)
-
-    def check(name, operation, expected):
-        # Validate outside the timed loop so an empty iterator cannot win.
-        if operation() != expected:
-            raise ValueError(f"Unexpected result for {name}")
-        runner.bench_func(name, operation)
-
-    hits = triples[:200]
-    misses = [(s, Q, o) for s, _, o in triples[1::10]]
     pattern = (None, Q, None)
-    check("memory.scan", lambda: count(graph), 2000)
-    check("simplememory.scan", lambda: count(simple), 2000)
-    check("memory.filter", lambda: count(graph.triples(pattern)), 400)
-    check("memory.hit", lambda: sum(t in graph for t in hits), 200)
-    check("memory.miss", lambda: sum(t in graph for t in misses), 0)
-    check("memory.insert", lambda: len(load()), 2000)
-    check("dataset.shared", lambda: count(dataset.quads()), 4000)
-    check("dataset.filter", lambda: count(dataset.quads(pattern)), 800)
-    check("dataset.named", lambda: count(first), 2000)
+    scan("memory.scan", lambda: graph, triples)
+    scan("simplememory.scan", lambda: simple, triples)
+    scan("memory.filter", lambda: graph.triples(pattern), triples[::5])
+
+    # Independent terms exercise equality as well as hashing on lookup.
+    hits = [triple(i) for i in range(200)]
+    misses = [(s, p, Literal(-1)) for s, p, _ in hits]
+    if not all(t in graph for t in hits) or any(t in graph for t in misses):
+        raise ValueError("Unexpected Memory membership")
+    runner.bench_func("memory.hit", lambda: sum(t in graph for t in hits))
+    runner.bench_func("memory.miss", lambda: sum(t in graph for t in misses))
+    runner.bench_time_func("memory.insert", time_insert, load)
+
+    dataset = Dataset()
+    first, second = URIRef("urn:a"), URIRef("urn:b")
+    quads = []
+    for identifier, rows in (
+        (first, triples),
+        (second, [triple(i) for i in range(500, 2500)]),
+    ):
+        named = dataset.graph(identifier)
+        for row in rows:
+            named.add(row)
+            quads.append((*row, identifier))
+    scan("dataset.shared", dataset.quads, quads)
+    scan("dataset.filter", lambda: dataset.quads(pattern), quads[::5])
+    named_graph = dataset.graph(first)
+    scan("dataset.named", lambda: named_graph, triples)
 
 
 def serializers(runner):
@@ -67,22 +100,23 @@ def serializers(runner):
     }
     for kind, value in literals.items():
         graph = Graph()
-        for i in range(256):
-            graph.add((URIRef(f"urn:s{i}"), P, value))
+        triples = [(URIRef(f"urn:s{i}"), P, value) for i in range(256)]
+        for triple in triples:
+            graph.add(triple)
+        check_rows(kind, graph, triples)
         for fmt in ("nt", "turtle") if kind == "plain" else ("nt",):
             name = f"{fmt}.{kind}"
             text = graph.serialize(format=fmt)
-            if set(Graph().parse(data=text, format=fmt)) != set(graph):
-                raise ValueError(f"Round trip failed for {name}")
+            check_rows(name, Graph().parse(data=text, format=fmt), triples)
             runner.bench_func(name, graph.serialize, None, fmt)
 
 
 def main():
-    import pyperf
-
     source = os.environ.get("BENCHMARK_SOURCE")
     if source and Path(rdflib.__file__).resolve().parent != Path(source) / "rdflib":
         raise RuntimeError(f"Loaded RDFLib from the wrong revision: {rdflib.__file__}")
+    import pyperf
+
     runner = pyperf.Runner(processes=1, values=5, min_time=0.02)
     stores(runner)
     serializers(runner)

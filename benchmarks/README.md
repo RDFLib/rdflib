@@ -8,17 +8,25 @@ The workflow is independent of the required CI passed check.
 
 ## Run locally
 
-From the repository root, compare two trusted, locally available commits.
+Run from the repository root. Only use a trusted checkout, dependencies and
+commits. The harness executes code from both revisions with your privileges.
 
 ```sh
 uv run --locked --group benchmark python -m benchmarks.compare origin/main HEAD
 ```
+
+This compares the commits as they stand, including any changes on main since
+your branch diverged. To reproduce a PR run, check out its trusted test merge
+commit and compare `HEAD^1` with `HEAD` using Python 3.12. Add
+`--no-default-groups` before `--group benchmark` to match the CI environment.
 
 The command exports only each commit's rdflib directory into temporary
 directories. Both sides run the current checkout's benchmarks with the same
 Python executable, installed package metadata and locked dependencies. Commit
 library changes before comparing them. If a revision requires incompatible
 dependencies, investigate the run failure before interpreting any timings.
+A dependency-only change therefore measures noise. The summary identifies
+identical RDFLib trees and suppresses GitHub warnings for these controls.
 
 The command prints the results and saves summary.md and raw pyperf JSON files
 in a fresh directory under .var/performance. Pass --output with a new directory
@@ -43,11 +51,17 @@ two more pairs for the whole suite. The final report includes all pairs.
 
 * Changes within 5% are stable. Larger improvements are marked faster.
 * Slowdowns over 5% are marked watch, from 10% slower, and from 20% major slowdown.
-* A change outside the stable range must agree in direction across every pair.
-  Otherwise the result is inconclusive. Results are also inconclusive when
+* A change outside the stable range must agree in direction in all six
+  pairs, or at least seven of eight after a retry. Otherwise the result is
+  inconclusive. Results are also inconclusive when
   the median absolute deviation of paired time ratios exceeds 5% of their median.
 
-These thresholds are initial heuristics. Review the samples and rerun noisy
+Only slower and major slowdown results generate GitHub warnings. Spread is the
+median absolute deviation of the ratios divided by their median, as a percentage.
+
+These thresholds are advisory heuristics. Multiple operations, adaptive retries
+and shared runner load mean the signals are not formal significance tests.
+Review the samples and rerun noisy
 comparisons before attributing a change to a PR. No timing blocks a merge.
 
 ## Add a case
@@ -60,5 +74,8 @@ on both revisions and explain any benchmark changes in the PR.
 The initial suite covers Memory and SimpleMemory scans, filtered reads,
 membership hits and misses, construction and insertion, shared and named
 graphs, N-Triples literal forms and a Turtle control. The store inputs have
-2,000 triples, shared across two graphs for dataset tests. Membership cases
-use batches of 200 lookups. Each serializer writes 256 statements.
+2,000 triples per graph. The two dataset graphs share 1,500 of them. Membership
+cases use batches of 200 lookups with freshly constructed, value-equal terms
+for hits and absent objects for misses. Each serializer writes 256 statements.
+The insertion case times graph creation and 2,000 adds. It collects cyclic
+garbage outside timing after at most four loads, so it excludes collection cost.

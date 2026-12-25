@@ -216,7 +216,7 @@ log_cli_format = "%(asctime)s.%(msecs)03d %(levelname)-8s %(name)-12s %(filename
 log_cli_date_format = "%Y-%m-%dT%H:%M:%S"
 
 [tool.mypy]
-files = ['rdflib', 'test', 'devtools', 'examples']
+files = ['rdflib', 'test', 'devtools', 'examples', 'benchmarks']
 python_version = "3.11"
 warn_unused_configs = true
 ignore_missing_imports = true

@@ -6,6 +6,7 @@ on:
     paths:
       - "rdflib/**"
       - "benchmarks/**"
+      - "test/test_benchmark_compare.py"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/performance.yml"
