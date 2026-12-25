@@ -13,6 +13,8 @@ from statistics import median
 from tempfile import TemporaryDirectory, mkdtemp
 from zipfile import ZipFile
 
+from benchmarks import AREAS
+
 BENCHMARKS = Path(__file__).resolve().parent
 
 
@@ -29,7 +31,7 @@ def export(ref: str, target: Path) -> tuple[str, str]:
     return sha, tree.strip()
 
 
-def measure(source: Path, output: Path) -> dict[str, float]:
+def measure(source: Path, output: Path, area: str) -> dict[str, float]:
     import pyperf
 
     env = dict(
@@ -45,6 +47,8 @@ def measure(source: Path, output: Path) -> dict[str, float]:
             sys.executable,
             "-m",
             "benchmarks.run",
+            "--area",
+            area,
             "--in-process",
             "-q",
             "-o",
@@ -118,6 +122,31 @@ def workload_fingerprint(directory: Path) -> str:
     return digest.hexdigest()[:12]
 
 
+def measure_round(
+    paths: dict[str, Path],
+    output: Path,
+    number: int,
+    expected: dict[str, set[str]],
+) -> Pair:
+    """Run the two revisions back to back for each area, one process at a time."""
+    values: dict[str, dict[str, float]] = {side: {} for side in paths}
+    for area in AREAS:
+        for side in paths if number % 2 else reversed(paths):
+            print(f"Round {number} {area} {side}", flush=True)
+            samples = measure(
+                paths[side], output / f"{area}-{side}-{number}.json", area
+            )
+            if not samples or expected.setdefault(area, set(samples)) != samples.keys():
+                raise ValueError(f"Missing or mismatched benchmarks for {area}")
+            duplicates = values[side].keys() & samples.keys()
+            if duplicates:
+                raise ValueError(
+                    f"Duplicate benchmark names across areas: {sorted(duplicates)}"
+                )
+            values[side].update(samples)
+    return values["base"], values["candidate"]
+
+
 def compare(base: str, candidate: str, output: Path) -> str:
     pairs: list[Pair] = []
     with TemporaryDirectory() as tmp:
@@ -125,22 +154,13 @@ def compare(base: str, candidate: str, output: Path) -> str:
         left, base_tree = export(base, paths["base"])
         right, candidate_tree = export(candidate, paths["candidate"])
         print(f"Comparing {left} and {right}", flush=True)
-        for i in range(8):
-            values = {}
-            for side in reversed(paths) if i % 2 else paths:
-                print(f"Pair {i + 1} {side}", flush=True)
-                values[side] = measure(paths[side], output / f"{side}-{i + 1}.json")
-            a, b = values["base"], values["candidate"]
-            if (
-                not a
-                or a.keys() != b.keys()
-                or (pairs and a.keys() != pairs[0][0].keys())
-            ):
-                raise ValueError("Missing or mismatched benchmarks")
-            pairs.append((a, b))
+        expected: dict[str, set[str]] = {}
+        for number in range(1, 9):
+            pairs.append(measure_round(paths, output, number, expected))
             # Two extra pairs give potential regressions a second look.
             if len(pairs) == 6 and all(
-                median_change(paired_changes(pairs, k)) < RETRY_PERCENT for k in a
+                median_change(paired_changes(pairs, k)) < RETRY_PERCENT
+                for k in pairs[0][0]
             ):
                 break
 
@@ -148,7 +168,7 @@ def compare(base: str, candidate: str, output: Path) -> str:
     lines = [
         "## RDFLib performance",
         "",
-        f"Base `{left[:12]}` vs candidate `{right[:12]}` · {len(pairs)} pairs · Python {sys.version.split()[0]}",
+        f"Base `{left[:12]}` vs candidate `{right[:12]}` · {len(pairs)} pairs per area · Python {sys.version.split()[0]}",
         "",
         f"Workload `{workload_fingerprint(BENCHMARKS)}` · Policy `{fingerprint(Path(__file__))}` · "
         f"Lockfile `{fingerprint(BENCHMARKS.parent / 'uv.lock')}`",

@@ -43,6 +43,9 @@ To exercise the current checkout, including uncommitted edits, run a single pass
 uv run --locked --group benchmark python -m benchmarks.run --in-process
 ```
 
+Add `--area stores` or `--area serializers` to that command to run one area.
+The comparison command always runs all registered areas.
+
 To run the policy tests and the optional pyperf subprocess test together, use
 
 ```sh
@@ -51,10 +54,20 @@ uv run --locked --group benchmark pytest --earl-output-dir /tmp/rdflib-earl test
 
 ## Interpret the table
 
-Each pair runs two fresh Python processes, alternating which revision runs
-first. Each process runs the suite once. pyperf calibrates the loop count,
-warms up and collects five timed values per operation. The comparison uses
-the median of those values. The table shows median times across processes and
+Each round pairs the revisions within each area. On odd rounds the order is
+stores base, stores candidate, serializers base, serializers candidate. Even
+rounds reverse the two revisions within each area. Every step uses its own
+Python process. All steps run sequentially on one runner. This brings matching
+measurements closer in time at the cost of extra interpreter startups.
+
+Each raw file holds one area, revision and round. For example,
+`stores-base-1.json` pairs with `stores-candidate-1.json`. The summary combines
+all areas. A missing area, mismatched workload set or duplicate name across
+areas fails the comparison.
+
+For each workload, pyperf calibrates the loop count, warms up and collects
+five timed values. The comparison uses their median. The table shows median
+times across processes and
 the median of paired percentage changes. A positive change means slower code.
 Thresholds apply before display rounding. The workload fingerprint covers the
 relative paths and contents of the Python files under `benchmarks/` except
@@ -62,8 +75,8 @@ relative paths and contents of the Python files under `benchmarks/` except
 and `uv.lock` separately. All three use the first 12 SHA-256 digits and include
 uncommitted changes in the working checkout.
 
-After six pairs, a median slowdown of at least 10% on any benchmark triggers
-two more pairs for the whole suite. The final report includes all pairs.
+After six rounds, a median slowdown of at least 10% on any benchmark triggers
+two more rounds for all areas. The final report includes all pairs.
 
 * Changes within 5% are stable. Larger improvements are marked faster.
 * Slowdowns over 5% are marked watch, from 10% slower, and from 20% major slowdown.
@@ -89,7 +102,8 @@ to a PR. No timing blocks a merge.
 
 See the [developer guide](../docs/developers.md#add-a-workload) for a worked example.
 Add cases to `workloads/stores.py` or `workloads/serializers.py`. For a new area,
-add a module under `workloads/` and call its `register(runner)` in `run.register`.
+add a module with a `register(runner)` function under `workloads/` and list its
+module name in `AREAS` in `benchmarks/__init__.py`.
 Use a stable, unique name and check the result in
 `test/test_benchmarks/test_workloads.py`.
 

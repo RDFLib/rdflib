@@ -51,9 +51,12 @@ def test_alternating_order_and_retry(
 ):
     order = []
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr("benchmarks.compare.AREAS", ("stores", "serializers"))
 
-    def measure(source, output):
-        order.append(source.name)
+    def measure(source, output, area):
+        order.append((area, source.name, output.name))
+        if area == "serializers":
+            return {"nt.plain": 0.002}
         return {"scan": candidate if source.name == "candidate" else 0.005}
 
     with (
@@ -65,7 +68,14 @@ def test_alternating_order_and_retry(
     ):
         summary = compare("main", "HEAD", tmp_path)
 
-    assert order == ["base", "candidate", "candidate", "base"] * (pairs // 2)
+    expected = []
+    for number in range(1, pairs + 1):
+        first, second = ("base", "candidate") if number % 2 else ("candidate", "base")
+        for area in ("stores", "serializers"):
+            expected.append((area, first, f"{area}-{first}-{number}.json"))
+            expected.append((area, second, f"{area}-{second}-{number}.json"))
+    assert order == expected
+    assert summary.count("| scan |") == summary.count("| nt.plain |") == 1
     assert f"{pairs} pairs" in summary
     assert f"{(candidate / 0.005 - 1) * 100:+.2f}%" in summary
     assert ("noise check" in summary) == control
@@ -75,11 +85,14 @@ def test_alternating_order_and_retry(
 @pytest.mark.parametrize("control", [False, True])
 def test_retry_can_withdraw_warning(tmp_path, monkeypatch, capsys, control):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr("benchmarks.compare.AREAS", ("stores", "serializers"))
     candidates = iter([1.1] * 6 + [1.0, 0.99])
     inserts = iter([2.5, 3.5] * 4)
     noise = iter([0.9, 1.2] * 4)
 
-    def sample(source, output):
+    def sample(source, output, area):
+        if area == "stores":
+            return {"read": 0.1}
         if source.name == "base":
             return {"scan": 1.0, "insert": 1.0, "noise": 1.0}
         return {"scan": next(candidates), "insert": next(inserts), "noise": next(noise)}
@@ -103,11 +116,21 @@ def test_retry_can_withdraw_warning(tmp_path, monkeypatch, capsys, control):
         assert "noise" not in log
 
 
-def test_missing_benchmark(tmp_path: Path):
+@pytest.mark.parametrize(
+    ("samples", "error"),
+    [
+        ([{}], "Missing"),
+        ([{"a": 1.0}, {"b": 1.0}], "mismatched"),
+        ([{"a": 1.0}] * 4, "Duplicate"),
+        ([{"a": 1.0}] * 2 + [{"b": 1.0}] * 2 + [{"b": 1.0}], "mismatched"),
+    ],
+)
+def test_area_consistency(tmp_path, samples, error):
     with (
+        patch("benchmarks.compare.AREAS", ("first", "second")),
         patch("benchmarks.compare.export", return_value=("abc", "tree")),
-        patch("benchmarks.compare.measure", side_effect=[{"a": 1.0}, {"b": 1.0}]),
-        pytest.raises(ValueError, match="mismatched"),
+        patch("benchmarks.compare.measure", side_effect=samples),
+        pytest.raises(ValueError, match=error),
     ):
         compare("main", "HEAD", tmp_path)
 
@@ -146,10 +169,12 @@ def test_pyperf_worker(tmp_path, monkeypatch):
         "assert rdflib.revision == 42\n"
         "assert os.getcwd() == os.environ['BENCHMARK_SOURCE']\n"
         "runner = pyperf.Runner(processes=1, values=5, loops=1000)\n"
+        "runner.argparser.add_argument('--area', required=True)\n"
+        "assert runner.parse_args().area == 'stores'\n"
         "runner.bench_func('probe', probe)\n"
     )
     monkeypatch.setattr("benchmarks.compare.BENCHMARKS", package)
-    assert list(measure(source, tmp_path / "output.json")) == ["probe"]
+    assert list(measure(source, tmp_path / "output.json", "stores")) == ["probe"]
 
 
 def test_workload_fingerprint(tmp_path):

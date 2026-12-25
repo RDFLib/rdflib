@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 import rdflib
-from benchmarks import run
+from benchmarks import AREAS, run
 from benchmarks.workloads import serializers, stores
 from rdflib import Dataset, Graph, URIRef
 
@@ -54,6 +54,18 @@ def test_registered_workloads():
     ):
         text = runner.results[name]
         assert isinstance(text, str) and text
+
+
+def test_areas_partition_the_suite():
+    full = _CheckingRunner()
+    run.register(full)
+    names = []
+    for area in AREAS:
+        worker = _CheckingRunner()
+        run.register(worker, area)
+        assert worker.results, area
+        names.extend(worker.results)
+    assert names == list(full.results)
 
 
 def test_wrong_graph_name(monkeypatch):

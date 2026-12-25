@@ -386,14 +386,33 @@ noise. To reproduce a PR comparison, use its test merge commit and compare
 `HEAD^1` with `HEAD`. A branch that has fallen behind `main` can otherwise
 include unrelated upstream changes in the comparison.
 
-The runner alternates execution order across six pairs of fresh Python
-processes. Within each process, pyperf warms up each workload and collects five
-measurements. The report shows the median percentage change across pairs.
+#### How the runner pairs revisions
+
+The runner compares one workload area at a time. It finishes both revisions
+of an area before starting the next. Each step runs in a fresh Python
+process on the same machine. Read each round from left to right.
+
+| Round | First | Second | Third | Fourth |
+| --- | --- | --- | --- | --- |
+| Odd | Stores, base | Stores, candidate | Serializers, base | Serializers, candidate |
+| Even | Stores, candidate | Stores, base | Serializers, candidate | Serializers, base |
+
+Pairing by area brings equivalent measurements closer together and isolates
+each area's setup and memory use. It adds Python startup time and cannot
+eliminate runner noise. Running areas concurrently on one machine could make
+them compete for CPU and memory, so the workflow uses one sequential job.
+
+Each workload gets six pairs. Within each process, pyperf calibrates the loop
+count, warms up and collects five timed values. The runner compares the two
+medians in each pair and reports the median percentage change across pairs.
 Positive values mean the candidate took longer. A median slowdown of at least
-10% triggers two more pairs. Check the spread and rerun inconclusive results
-before attributing a slowdown to the change. The workflow warns about
-consistent slowdowns of at least 10% and groups inconclusive slowdowns of
-that size in one informational notice. Identical-code controls suppress both.
+10% anywhere triggers two more rounds for **all** areas. The current two areas
+use 24 processes, or 32 with retries.
+
+Check the spread and rerun inconclusive results before attributing a slowdown
+to the change. The workflow warns about consistent slowdowns of at least 10%
+and groups inconclusive slowdowns of that size in one informational notice.
+Identical-code controls suppress both.
 
 Find the table in the Actions job summary or under `.var/performance/` locally.
 The `performance` artifact includes the summary and raw pyperf JSON for 14 days.
@@ -405,9 +424,10 @@ for the exact thresholds, input sizes and isolated reproduction command.
 The suite covers in-memory stores and datasets in `benchmarks/workloads/stores.py`
 and serialization in `benchmarks/workloads/serializers.py`. Add a case to the
 appropriate module's `register(runner)` function. For a new area, create a module
-under `benchmarks/workloads/`, import it inside `benchmarks.run.register` and
-call its `register(runner)` in a fixed order. The comparison and workflow pick
-up each registered name automatically.
+under `benchmarks/workloads/` with a `register(runner)` function. Add the module
+name without `.py` to `AREAS` in `benchmarks/__init__.py`. This tuple defines
+the execution order for local runs and CI. Keep benchmark names unique across
+areas so the runner can combine the results into one table.
 
 Use a unique, stable name such as `graph.subjects`. Build deterministic inputs
 without network access. Keep setup and correctness checks outside the timed
@@ -435,18 +455,21 @@ def register(runner):
 ```
 
 Use the same callable for validation and timing. Both revisions must support
-the operation. Each workload runs in 12 or 16 processes across both revisions, so
-keep inputs small enough for the whole comparison to fit its eight-minute
-budget. Document the input size and timed unit in `benchmarks/README.md`
+the operation. Adding an area starts another 12 or 16 processes across both
+revisions. Keep inputs small enough for the full comparison to fit its
+eight-minute budget. Document the input size and timed unit in `benchmarks/README.md`
 and add a result assertion in `test/test_benchmarks/test_workloads.py`.
 The registration test runs each callback once and rejects empty or duplicate
 names. Avoid assertions about elapsed time in unit tests.
 
 Run the tests and a single pass over the working checkout, including local edits.
+The last command exercises just the stores area. These single passes skip
+revision pairing and are useful for developing workloads.
 
 ```sh
 uv run --locked --group benchmark pytest --earl-output-dir /tmp/rdflib-earl test/test_benchmarks
 uv run --locked --group benchmark python -m benchmarks.run --in-process
+uv run --locked --group benchmark python -m benchmarks.run --in-process --area stores
 ```
 
 ### Required CI check
