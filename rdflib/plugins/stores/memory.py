@@ -623,7 +623,11 @@ class Memory(Store):
 
         def _matching_contexts() -> Generator[_ContextType, None, None]:
             seen: set[_ContextType] = set()
-            for _, cg in self.triples(triple):
+            for match, cg in self.triples(triple):
+                # Clearing a yielded graph can leave stale keys in triples().
+                # Reject them before they pick up the default contexts.
+                if match not in self.__contextTriples[None]:
+                    continue
                 for ctx in cg:
                     if ctx is not None and ctx not in seen:
                         seen.add(ctx)

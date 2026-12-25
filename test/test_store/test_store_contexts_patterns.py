@@ -449,3 +449,17 @@ def test_berkeleydb_contexts_on_empty_store_no_writes(
     assert list(store.contexts((EX.a, EX.b, EX.c))) == []
     assert _db_write_state(k2i) == (0, 0, 0, 0)
     assert _db_write_state(i2k) == (0, 0, 0, 0)
+
+
+def test_memory_clearing_matches_preserves_unrelated_graph() -> None:
+    ds = Dataset()
+    other = ds.graph(EX.other)
+    other.add((EX.x, EX.q, EX.y))
+    for i, graph_id in enumerate((EX.g0, EX.g0, EX.g1, EX.g2)):
+        ds.graph(graph_id).add((EX.s, EX.p, EX[f"o{i}"]))
+
+    for graph in ds.store.contexts((EX.s, EX.p, None)):
+        graph.remove((None, None, None))
+
+    assert (EX.x, EX.q, EX.y) in other
+    assert len(ds) == 1
