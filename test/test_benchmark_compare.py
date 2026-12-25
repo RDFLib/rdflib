@@ -1,4 +1,4 @@
-"""Test the comparison policy without timing assertions or a pyperf dependency."""
+"""Test the comparison policy without timing assertions."""
 
 import gc
 from pathlib import Path
@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from benchmarks import run
-from benchmarks.compare import compare, verdict
+from benchmarks.compare import compare, measure, paired_changes, relative_mad, verdict
 
 
 @pytest.mark.parametrize(
@@ -124,3 +124,46 @@ def test_insert_batches(monkeypatch, enabled):
         assert gc.isenabled() == enabled
     finally:
         (gc.enable if initial else gc.disable)()
+
+
+@pytest.mark.parametrize(
+    ("high", "expected"), [(126, "Major slowdown"), (127, "Inconclusive")]
+)
+def test_spread_boundary(high, expected):
+    pairs = [({"scan": 100.0}, {"scan": float(v)}) for v in [114, high] * 4]
+    changes = paired_changes(pairs, "scan")
+    if high == 126:
+        assert relative_mad(changes) == 5
+    assert verdict(changes) == expected
+
+
+@pytest.mark.parametrize("fmt", ["nt", "turtle"])
+def test_duplicate_serialized_statements(monkeypatch, fmt):
+    serialize = run.Graph.serialize
+
+    def duplicate(self, *args, **kwargs):
+        text = serialize(self, *args, **kwargs)
+        return text * 2 if kwargs.get("format") == fmt else text
+
+    monkeypatch.setattr(run.Graph, "serialize", duplicate)
+    with pytest.raises(ValueError, match="Duplicate serialized"):
+        run.serializers(Mock())
+
+
+def test_pyperf_worker(tmp_path, monkeypatch):
+    """Exercise the process boundary and JSON reader with the benchmark group."""
+    pytest.importorskip("pyperf")
+    source = (tmp_path / "source").resolve()
+    source.mkdir()
+    (source / "rdflib").mkdir()
+    (source / "rdflib" / "__init__.py").write_text("revision = 42")
+    worker = tmp_path / "worker.py"
+    worker.write_text(
+        "import os, pyperf, rdflib\n"
+        "assert rdflib.revision == 42\n"
+        "assert os.getcwd() == os.environ['BENCHMARK_SOURCE']\n"
+        "runner = pyperf.Runner(processes=1, values=5, loops=1000)\n"
+        "runner.bench_func('probe', abs, -1)\n"
+    )
+    monkeypatch.setattr("benchmarks.compare.RUNNER", worker)
+    assert list(measure(source, tmp_path / "output.json")) == ["probe"]

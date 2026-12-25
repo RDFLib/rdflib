@@ -89,25 +89,34 @@ def stores(runner):
     scan("dataset.named", lambda: named_graph, triples)
 
 
+class _CheckedGraph(Graph):
+    """Keep graph set semantics from hiding duplicate serialized statements."""
+
+    def add(self, triple):
+        if triple in self:
+            raise ValueError("Duplicate serialized statement")
+        return super().add(triple)
+
+
 def serializers(runner):
     literals = {
-        "plain": Literal("ordinary text"),
-        "unicode": Literal("日本語 café 🌍"),
-        "escaped": Literal('a "quote"\tand a backslash \\\n'),
-        "long": Literal("abcdefgh" * 256),
-        "typed": Literal("42", datatype=XSD.integer),
-        "language": Literal("bonjour", lang="fr"),
+        "plain": lambda i: Literal("ordinary text"),
+        "unicode": lambda i: Literal(f"日本語 café 🌍 {i}"),
+        "escaped": lambda i: Literal(f'{i} a "quote"\tand a backslash \\\n'),
+        "long": lambda i: Literal(f"{i:04d}" + "abcdefgh" * 255 + "abcd"),
+        "typed": lambda i: Literal(i, datatype=XSD.integer),
+        "language": lambda i: Literal(f"bonjour {i}", lang="fr"),
     }
     for kind, value in literals.items():
         graph = Graph()
-        triples = [(URIRef(f"urn:s{i}"), P, value) for i in range(256)]
+        triples = [(URIRef(f"urn:s{i}"), P, value(i)) for i in range(256)]
         for triple in triples:
             graph.add(triple)
         check_rows(kind, graph, triples)
         for fmt in ("nt", "turtle") if kind == "plain" else ("nt",):
             name = f"{fmt}.{kind}"
             text = graph.serialize(format=fmt)
-            check_rows(name, Graph().parse(data=text, format=fmt), triples)
+            check_rows(name, _CheckedGraph().parse(data=text, format=fmt), triples)
             runner.bench_func(name, graph.serialize, None, fmt)
 
 

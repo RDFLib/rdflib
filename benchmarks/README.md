@@ -45,6 +45,9 @@ first. Each process runs the suite once. pyperf calibrates the loop count,
 warms up and collects five timed values per operation. The comparison uses
 the median of those values. The table shows median times across processes and
 the median of paired percentage changes. A positive change means slower code.
+Thresholds apply before display rounding. Workload, policy and lockfile record
+the first 12 SHA-256 digits of benchmarks/run.py, benchmarks/compare.py and
+uv.lock in the working checkout, including uncommitted changes.
 
 After six pairs, a median slowdown of at least 10% on any benchmark triggers
 two more pairs for the whole suite. The final report includes all pairs.
@@ -61,8 +64,8 @@ median absolute deviation of the ratios divided by their median, as a percentage
 
 These thresholds are advisory heuristics. Multiple operations, adaptive retries
 and shared runner load mean the signals are not formal significance tests.
-Review the samples and rerun noisy
-comparisons before attributing a change to a PR. No timing blocks a merge.
+Review the samples and rerun noisy comparisons before attributing a change
+to a PR. No timing blocks a merge.
 
 ## Add a case
 
@@ -77,5 +80,6 @@ graphs, N-Triples literal forms and a Turtle control. The store inputs have
 2,000 triples per graph. The two dataset graphs share 1,500 of them. Membership
 cases use batches of 200 lookups with freshly constructed, value-equal terms
 for hits and absent objects for misses. Each serializer writes 256 statements.
+The plain case repeats the same literal. The other cases use distinct values.
 The insertion case times graph creation and 2,000 adds. It collects cyclic
 garbage outside timing after at most four loads, so it excludes collection cost.

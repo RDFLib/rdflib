@@ -6,6 +6,7 @@ import argparse
 import os
 import subprocess
 import sys
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from statistics import median
@@ -70,7 +71,7 @@ def median_change(changes: list[float]) -> float:
 
 def relative_mad(changes: list[float]) -> float:
     change = median(changes)
-    return 100 * median(abs(x - change) for x in changes) / (100 + change)
+    return round(100 * median(abs(x - change) for x in changes) / (100 + change), 8)
 
 
 def verdict(changes: list[float]) -> str:
@@ -90,6 +91,10 @@ def verdict(changes: list[float]) -> str:
     if change >= RETRY_PERCENT:
         return "Slower"
     return "Watch"
+
+
+def fingerprint(path: Path) -> str:
+    return sha256(path.read_bytes()).hexdigest()[:12] if path.is_file() else "absent"
 
 
 def compare(base: str, candidate: str, output: Path) -> str:
@@ -124,12 +129,15 @@ def compare(base: str, candidate: str, output: Path) -> str:
         "",
         f"Base `{left[:12]}` vs candidate `{right[:12]}` · {len(pairs)} pairs · Python {sys.version.split()[0]}",
         "",
+        f"Workload `{fingerprint(RUNNER)}` · Policy `{fingerprint(Path(__file__))}` · "
+        f"Lockfile `{fingerprint(RUNNER.parents[1] / 'uv.lock')}`",
+        "",
         "Identical RDFLib trees. This is a noise check. Warnings are disabled."
         if control
         else "Both revisions use the same benchmark suite and locked dependencies.",
         "",
         "Median milliseconds per operation. Positive changes mean slower execution. "
-        "Spread is the relative median absolute deviation of paired time ratios.",
+        "Spread is the relative median absolute deviation of paired time ratios. Thresholds apply before display rounding.",
         "",
         "| Benchmark | Base | Candidate | Paired change | Spread | Signal |",
         "|---|---:|---:|---:|---:|---|",
@@ -146,11 +154,7 @@ def compare(base: str, candidate: str, output: Path) -> str:
         if (
             not control
             and os.environ.get("GITHUB_ACTIONS") == "true"
-            and signal
-            in {
-                "Slower",
-                "Major slowdown",
-            }
+            and signal in ("Slower", "Major slowdown")
         ):
             print(
                 f"::warning::{name} took {change:.1f}% longer in the paired comparison."
