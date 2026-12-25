@@ -22,6 +22,7 @@ from __future__ import annotations
 import pickle
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from io import BytesIO
+from operator import itemgetter
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -346,6 +347,16 @@ class Store:
                 queries by passing a Graph instance (if store is context aware).
         """
         subject, predicate, object = triple_pattern
+
+    def triples_for_context(self, context: _ContextType) -> Iterator[_TripleType]:
+        """Iterate over the triples visible in a single graph.
+
+        By default, use triples() and discard each triple's graph memberships.
+        A store can override this instance method to scan a graph directly.
+        It must return the same triples as `triples((None, None, None), context)`,
+        including any visibility restrictions imposed by the store.
+        """
+        return map(itemgetter(0), self.triples((None, None, None), context=context))
 
     def quads(
         self,
