@@ -228,10 +228,11 @@ jobs:
   avrea:
     name: validate (macOS, Avrea fallback)
     needs: macos
-    # A queued job can be cancelled without cancelling the entire workflow.
+    # GitHub can report an unallocated job as 'abandoned' even when the UI says cancelled.
     if: >-
       ${{ !cancelled() &&
-          (needs.macos.result == 'failure' || needs.macos.result == 'cancelled') &&
+          (needs.macos.result == 'failure' || needs.macos.result == 'cancelled' ||
+           needs.macos.result == 'abandoned') &&
           needs.macos.outputs.runner_started == '' }}
     runs-on: avrea-macos-26-8-vcpu
     permissions:
@@ -384,7 +385,8 @@ jobs:
 
           echo "macos: $MACOS_RESULT (started: $RUNNER_STARTED), avrea: $AVREA_RESULT"
           if [[ "$expected_full" == success &&
-                ("$MACOS_RESULT" == failure || "$MACOS_RESULT" == cancelled) &&
+                ("$MACOS_RESULT" == failure || "$MACOS_RESULT" == cancelled ||
+                 "$MACOS_RESULT" == abandoned) &&
                 -z "$RUNNER_STARTED" && "$AVREA_RESULT" == success ]]; then
             echo "::notice::Avrea completed macOS validation after the GitHub runner did not report starting."
           elif [[ "$MACOS_RESULT" != "$expected_full" || "$AVREA_RESULT" != skipped ]]; then

@@ -388,8 +388,10 @@ Other uploads keep their original refs. To refresh coverage for the exact
 commit on `main`, run `Validate` manually on `main` from the Actions tab.
 
 Full runs request one GitHub-hosted macOS runner for all Python versions.
-The first step records `runner_started`. If that job fails or is cancelled
-without reporting the marker, an active workflow can retry once on Avrea.
+The first step records `runner_started`. If the job returns `failure`,
+`cancelled` or `abandoned` without reporting the marker, an active workflow
+can retry once on Avrea. GitHub can report `abandoned` when no runner was
+allocated, even if the Actions UI shows the job as cancelled.
 Both runners use tox's automatic parallelism. A failure after the marker is
 reported blocks the merge, as does a failed retry. A missing marker can
 also mean the runner stopped before it could send its outputs.
