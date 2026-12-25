@@ -360,10 +360,11 @@ Please do *not* commit tests you know will fail, even if you're just pointing ou
 
 The advisory `Performance` workflow runs on pull requests to `main` that touch
 RDFLib, the benchmarks or their tests, the project dependencies or the
-workflow itself. It compares the base commit with GitHub's test merge commit
-on the same `ubuntu-latest` runner using Python 3.12. The runner label matches
-core validation. The workflow runs independently of `CI passed`. A manual run
-compares the selected revision with itself to measure noise.
+workflow itself. It compares GitHub's test merge commit with its first parent,
+the revision of `main` used for that merge. Both run on one `ubuntu-latest`
+runner using Python 3.12. The runner label matches core validation. The
+workflow runs independently of `CI passed`. A manual run compares the selected
+revision with itself to measure noise.
 
 For a material performance change, include representative before-and-after
 results and a reproduction command in the PR. If the operation is worth

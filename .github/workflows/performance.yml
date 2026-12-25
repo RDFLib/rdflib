@@ -40,11 +40,14 @@ jobs:
       - name: Compare base and candidate on this runner
         # Leave time to report failures and upload completed samples.
         timeout-minutes: 8
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
         run: |
+          base=HEAD
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # The merge may use a newer base than the event's SHA.
+            base=HEAD^1
+          fi
           uv run --locked --no-default-groups --group benchmark \
-            python -m benchmarks.compare "$BASE_SHA" HEAD --output "$RUNNER_TEMP/performance"
+            python -m benchmarks.compare "$base" HEAD --output "$RUNNER_TEMP/performance"
           cat "$RUNNER_TEMP/performance/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Explain missing results
         if: failure()
