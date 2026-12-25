@@ -38,6 +38,8 @@ jobs:
         with:
           enable-cache: false
       - name: Compare base and candidate on this runner
+        # Leave time to report failures and upload completed samples.
+        timeout-minutes: 8
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
         run: |

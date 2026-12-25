@@ -158,9 +158,9 @@ def test_spread_boundary(high, expected):
 def test_duplicate_serialized_statements(monkeypatch, fmt):
     serialize = run.Graph.serialize
 
-    def duplicate(self, *args, **kwargs):
-        text = serialize(self, *args, **kwargs)
-        return text * 2 if kwargs.get("format") == fmt else text
+    def duplicate(self, destination, format):
+        text = serialize(self, destination, format)
+        return text * 2 if format == fmt else text
 
     monkeypatch.setattr(run.Graph, "serialize", duplicate)
     with pytest.raises(ValueError, match="Duplicate serialized"):
@@ -197,3 +197,14 @@ def test_changed_literal_spelling(monkeypatch):
     with pytest.raises(ValueError, match="nt.typed"):
         run.serializers(Mock())
     assert run.rdflib.NORMALIZE_LITERALS == before
+
+
+def test_serializer_must_return_text(monkeypatch):
+    serialize = run.Graph.serialize
+
+    def as_bytes(self, *args, **kwargs):
+        return serialize(self, *args, **kwargs).encode()
+
+    monkeypatch.setattr(run.Graph, "serialize", as_bytes)
+    with pytest.raises(TypeError, match="Expected text from nt.plain"):
+        run.serializers(Mock())

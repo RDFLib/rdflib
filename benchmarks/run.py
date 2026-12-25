@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gc
 import os
+from functools import partial
 from pathlib import Path
 from time import perf_counter
 from unittest.mock import patch
@@ -116,11 +117,14 @@ def serializers(runner):
         check_rows(kind, graph, triples)
         for fmt in ("nt", "turtle") if kind == "plain" else ("nt",):
             name = f"{fmt}.{kind}"
-            text = graph.serialize(format=fmt)
+            serialize = partial(graph.serialize, None, fmt)
+            text = serialize()
+            if not isinstance(text, str):
+                raise TypeError(f"Expected text from {name}")
             # Preserve lexical differences such as "017" vs "17" on readback.
             with patch.object(rdflib, "NORMALIZE_LITERALS", False):
                 check_rows(name, _CheckedGraph().parse(data=text, format=fmt), triples)
-            runner.bench_func(name, graph.serialize, None, fmt)
+            runner.bench_func(name, serialize)
 
 
 def main():
