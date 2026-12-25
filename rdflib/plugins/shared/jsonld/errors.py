@@ -17,6 +17,10 @@ class RECURSIVE_CONTEXT_INCLUSION(JSONLDException):
     code = "recursive context inclusion"
 
 
+class CONTEXT_OVERFLOW(JSONLDException):
+    code = "context overflow"
+
+
 class INVALID_REMOTE_CONTEXT(JSONLDException):
     code = "invalid remote context"
 

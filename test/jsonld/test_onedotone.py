@@ -86,8 +86,6 @@ known_bugs: tuple[str, ...] = (
     # RDFLib cannot keep a colon on the end of a prefix uri
     "toRdf/e117-in",
     "toRdf/e118-in",
-    # Recursive Inclusion triggered!
-    "toRdf/e128-in",
     # Broken list comprehension
     "toRdf/li05-in",
     "toRdf/li06-in",
