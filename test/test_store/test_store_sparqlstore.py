@@ -15,6 +15,7 @@ import pytest
 from rdflib import Dataset, Graph, Literal, URIRef
 from rdflib.namespace import FOAF, RDF, RDFS, XMLNS, XSD
 from rdflib.plugins.stores.sparqlconnector import SPARQLConnector
+from rdflib.plugins.stores.sparqlstore import SPARQLStore
 from test.utils import helper
 from test.utils.http import MethodName, MockHTTPResponse
 from test.utils.httpservermock import ServedBaseHTTPServerMock
@@ -589,3 +590,84 @@ class TestSPARQLMock:
 
         for _, uri in graph.namespaces():
             assert query.count(f"<{uri}>") == 1
+
+    def test_inject_prefixes_avoids_duplicates(self) -> None:
+        store = SPARQLStore()
+        store.bind("ex", URIRef("http://example.org/store#"))
+        store.bind("", URIRef("http://example.org/default-store#"))
+        store.bind("xml", URIRef(XMLNS))
+
+        # extra_bindings overrides nsBindings for the same prefix rather than emitting both.
+        result = store._inject_prefixes(
+            "SELECT * WHERE { ?s ?p ?o }",
+            {
+                "ex": "http://example.org/query#",
+                "other": "http://example.org/other#",
+            },
+        )
+        assert result.count("PREFIX ex:") == 1
+        assert "PREFIX ex: <http://example.org/query#>" in result
+        assert "PREFIX other: <http://example.org/other#>" in result
+        assert "PREFIX : <http://example.org/default-store#>" in result
+
+        # Prefixes already declared in the query prologue (including case-insensitive
+        # prefix keyword and empty default prefix) are not re-injected.
+        query_with_prologue = (
+            "# PREFIX other: <http://example.org/comment#>\n"
+            "BASE <http://example.org/>\n"
+            "prefix xml: <http://www.w3.org/XML/1998/namespace>\n"
+            "PREFIX : <http://example.org/default-query#>\n"
+            'SELECT * WHERE { ?s ?p "PREFIX other: <http://example.org/literal#>" }'
+        )
+        result2 = store._inject_prefixes(
+            query_with_prologue,
+            {"other": "http://example.org/other#"},
+        )
+        assert result2.lower().count("prefix xml:") == 1
+        assert result2.count("PREFIX :") == 1
+        assert result2.count("PREFIX ex:") == 1
+        assert result2.count("PREFIX other: <http://example.org/other#>") == 1
+
+        # When all candidate bindings are already declared in the query, query is unchanged.
+        minimal_store = SPARQLStore()
+        minimal_store.bind("ex", URIRef("http://example.org/ex#"))
+        already_declared = (
+            "PREFIX ex: <http://example.org/ex#>\nSELECT * WHERE { ?s ?p ?o }"
+        )
+        assert minimal_store._inject_prefixes(already_declared, {}) == already_declared
+
+        # Unicode escapes in prologue declarations are recognized while preserving the original query.
+        escaped_query = (
+            "PREFIX ex: <http://example.org/\\u0061/>\nSELECT * WHERE { ?s ex:p ?o }"
+        )
+        assert minimal_store._inject_prefixes(escaped_query, {}) == escaped_query
+        escaped_with_extra = minimal_store._inject_prefixes(
+            escaped_query, {"other": "http://example.org/other#"}
+        )
+        assert escaped_with_extra.count("PREFIX ex:") == 1
+        assert escaped_with_extra.endswith(escaped_query)
+        assert "PREFIX other: <http://example.org/other#>" in escaped_with_extra
+
+    def test_query_with_existing_xml_prefix_no_duplicate(self) -> None:
+        response = MockHTTPResponse(
+            200,
+            "OK",
+            b"s\n<http://example.org/s>\n",
+            {"Content-Type": ["text/csv; charset=utf-8"]},
+        )
+
+        graph = Graph(store="SPARQLStore", identifier="http://example.com")
+        graph.bind("xml", XMLNS)
+        graph.bind("rdf", RDF)
+
+        query_str = f"PREFIX xml: <{XMLNS}>\nSELECT ?s WHERE {{ ?s ?p ?o }}"
+
+        with ServedBaseHTTPServerMock() as httpmock:
+            httpmock.responses[MethodName.GET].append(response)
+            graph.open(f"{httpmock.url}/query")
+            list(graph.query(query_str))
+
+            request = httpmock.requests[MethodName.GET].pop()
+            sent_query = request.path_query["query"][0]
+            assert sent_query.count("PREFIX xml:") == 1
+            assert sent_query.count("PREFIX rdf:") == 1

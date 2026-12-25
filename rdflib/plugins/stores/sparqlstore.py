@@ -17,7 +17,10 @@ from typing import (
     overload,
 )
 
+from pyparsing import ParseException
+
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, Graph
+from rdflib.plugins.sparql.parser import Prologue, expandUnicodeEscapes
 from rdflib.plugins.stores.regexmatching import NATIVE_REGEX
 from rdflib.store import Store
 from rdflib.term import BNode, Identifier, Node, URIRef, Variable
@@ -241,12 +244,26 @@ class SPARQLStore(SPARQLConnector, Store):
         return super(SPARQLStore, self).query(*args, **kwargs)
 
     def _inject_prefixes(self, query: str, extra_bindings: Mapping[str, Any]) -> str:
-        bindings = set(list(self.nsBindings.items()) + list(extra_bindings.items()))
+        bindings = dict(self.nsBindings)
+        bindings.update(extra_bindings)
+        try:
+            prologue = Prologue.parse_string(
+                expandUnicodeEscapes(query), parse_all=False
+            )[0]
+            declared_prefixes = {
+                getattr(decl, "prefix", "") or ""
+                for decl in prologue
+                if decl.name == "PrefixDecl"
+            }
+        except (ParseException, ValueError):
+            declared_prefixes = set()
+        for prefix in declared_prefixes:
+            bindings.pop(prefix, None)
         if not bindings:
             return query
         return "\n".join(
             [
-                "\n".join(["PREFIX %s: <%s>" % (k, v) for k, v in bindings]),
+                "\n".join(["PREFIX %s: <%s>" % (k, v) for k, v in bindings.items()]),
                 "",  # separate ns_bindings from query with an empty line
                 query,
             ]
