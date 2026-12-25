@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from types import MethodType
 from unittest.mock import Mock, PropertyMock, patch
 
 from rdflib import Dataset, Graph, URIRef
@@ -63,8 +64,10 @@ def test_full_graph_scan_respects_wrapped_triples() -> None:
     graph.add((URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")))
     # A transparent proxy can compare equal to the method it wraps.
     filtered = Mock(return_value=iter(()), __eq__=lambda self, other: True)
-    with patch.object(graph.store, "triples", filtered):
-        assert list(graph) == []
+    other = Memory()
+    for replacement in (filtered, MethodType(filtered, graph.store), other.triples):
+        with patch.object(graph.store, "triples", replacement):
+            assert list(graph) == []
 
 
 def test_store_triples_for_context() -> None:

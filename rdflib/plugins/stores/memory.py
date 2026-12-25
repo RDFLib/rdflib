@@ -516,9 +516,14 @@ class Memory(Store):
         if type(self) is not Memory:
             return super().triples_for_context(context)
 
-        # A decorator or instance replacement may filter the results.
+        # A replacement may filter triples. Use the method we checked, since
+        # looking it up again can return a different callable.
         triples = self.triples
-        if type(triples) is not MethodType or triples != self.__original_triples:
+        if (
+            type(triples) is not MethodType
+            or triples.__func__ is not Memory.__original_triples
+            or triples.__self__ is not self
+        ):
             return (t for t, _ in triples((None, None, None), context=context))
         return iter(self.__context_snapshot(self.__ctx_to_str(context)))
 
