@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from rdflib.exceptions import ParserError
 from rdflib.namespace import OWL, RDF, Namespace, NamespaceManager
 from rdflib.plugin import PluginException
 from rdflib.store import Store
-from rdflib.term import BNode
+from rdflib.term import BNode, Node
 from test.data import BOB, CHEESE, HATES, LIKES, MICHEL, PIZZA, TAREK, TEST_DATA_DIR
 from test.utils import GraphHelper, get_unique_plugin_names
 from test.utils.httpfileserver import HTTPFileServer, ProtoFileResource
@@ -454,3 +455,31 @@ def test_transitive(make_graph: GraphFactory):
     assert set(g.transitive_subjects(parent, mom)) == {mom, person}
     # transitive children (inverse of parents) of person
     assert set(g.transitive_subjects(parent, person)) == {person}
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_transitive_long_chain(reverse: bool) -> None:
+    g = Graph()
+    nodes = [BNode() for _ in range(sys.getrecursionlimit() + 100)]
+    for a, b in zip(nodes, nodes[1:]):
+        g.add((a, RDF.rest, b))
+
+    if reverse:
+        assert list(g.transitive_subjects(RDF.rest, nodes[-1])) == nodes[::-1]
+    else:
+        assert list(g.transitive_objects(nodes[0], RDF.rest)) == nodes
+
+
+def test_transitive_depth_first() -> None:
+    g = Graph()
+    a, b, c, d = (BNode() for _ in range(4))
+    for s, o in [(a, b), (a, c), (b, d), (d, a), (c, d)]:
+        g.add((s, LIKES, o))
+
+    seen: dict[Node | None, int] = {}
+    walk = g.transitive_objects(a, LIKES, seen)
+    assert next(walk) == a
+    assert seen == {a: 1}
+    assert list(walk) == [b, d, c]
+    assert list(g.transitive_subjects(LIKES, d, seen)) == []
+    assert list(g.transitive_subjects(LIKES, d, {b: 1})) == [d, c, a]
