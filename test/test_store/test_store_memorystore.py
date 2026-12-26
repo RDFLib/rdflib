@@ -71,3 +71,27 @@ def test_memory_contexts_survive_membership_changes(quoted: bool) -> None:
     assert list(original) == ([] if quoted else [first])
     assert set(shared) == ({second} if quoted else {first, second})
     assert list(store.contexts(triple)) == [second]
+
+
+def test_partial_lookup_keeps_shared_and_overridden_memberships() -> None:
+    dataset = rdflib.Dataset()
+    first = dataset.default_graph
+    second = dataset.graph(rdflib.URIRef("urn:second"))
+    s, p = rdflib.URIRef("urn:s"), rdflib.URIRef("urn:p")
+    shared = (s, p, rdflib.Literal(1))
+    other = (s, p, rdflib.Literal(2))
+    first.add(shared)
+    first.add(other)
+    second.add(shared)
+
+    # Defer consuming both context iterators until the memberships have changed.
+    matches = dict(dataset.store.triples((s, p, None)))
+    second.remove(shared)
+    second.add(other)
+    assert set(matches[shared]) == {first, second}
+    assert list(matches[other]) == [first]
+    assert set(dataset.store.quads((s, p, None))) == {
+        (*shared, first),
+        (*other, first),
+        (*other, second),
+    }

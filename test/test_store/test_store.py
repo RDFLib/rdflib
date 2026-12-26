@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from unittest.mock import Mock
 
-from rdflib import Dataset, Graph, URIRef
+from rdflib import Dataset, Graph, Literal, URIRef
 from rdflib.graph import QuotedGraph, _ContextType, _TriplePatternType, _TripleType
 from rdflib.namespace import NamespaceManager
 from rdflib.plugins.stores.memory import Memory, SimpleMemory
@@ -31,11 +31,23 @@ def test_graph_and_quads_preserve_custom_triples_override() -> None:
     triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
     dataset.add(triple)
     named.add(triple)
-    named.add((triple[0], hidden_predicate, triple[2]))
+    hidden = (triple[0], hidden_predicate, triple[2])
+    named.add(hidden)
     other = (URIRef("urn:other"), triple[1], triple[2])
     named.add(other)
 
+    assert list(dataset.quads(hidden)) == []
+    assert list(store.quads(hidden, named)) == []
+    assert set(store.quads((None, None, None), named)) == {
+        (*triple, named),
+        (*other, named),
+    }
     assert set(named) == {triple, other}
+    assert set(dataset.quads()) == {
+        (*triple, dataset.default_graph.identifier),
+        (*triple, named.identifier),
+        (*other, named.identifier),
+    }
 
     assert set(store.quads((triple[0], None, None))) == {
         (*triple, dataset.default_graph),
@@ -119,6 +131,143 @@ def test_full_graph_scan_preserves_snapshot() -> None:
     assert len(second) == 3
 
 
+def test_partial_quad_patterns_preserve_memberships() -> None:
+    dataset = Dataset()
+    first = dataset.default_graph
+    second = dataset.graph(URIRef("urn:second"))
+    s, p, o = URIRef("urn:s"), URIRef("urn:p"), Literal("")
+    shared = (s, p, o)
+    rows = [
+        shared,
+        (URIRef("urn:x"), p, o),
+        (s, URIRef("urn:q"), o),
+        (s, p, Literal(1)),
+    ]
+    for row in rows:
+        first.add(row)
+    second.add(shared)
+
+    for pattern in (
+        (s, None, None),
+        (None, p, None),
+        (None, None, o),
+        (s, p, None),
+        (s, None, o),
+        (None, p, o),
+    ):
+        expected = {
+            row
+            for row in rows
+            if all(t is None or t == value for t, value in zip(pattern, row))
+        }
+        assert set(first.triples(pattern)) == expected
+        assert set(dataset.store.quads(pattern, second)) == {(*shared, second)}
+        quads = {(*row, first) for row in expected}
+        quads.add((*shared, second))
+        assert set(dataset.store.quads(pattern)) == quads
+
+
+def test_memory_subclass_uses_next_quads_implementation() -> None:
+    class FilteredStore(Store):
+        def quads(self, triple_pattern, context=None):
+            return iter(())
+
+    class FilteredMemory(Memory, FilteredStore):
+        pass
+
+    dataset = Dataset(store=FilteredMemory())
+    s, p, o = URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")
+    dataset.add((s, p, o))
+    assert list(dataset.quads((s, p, None))) == []
+
+
+def test_store_quads_reads_mutable_pattern_on_first_iteration() -> None:
+    graph = Graph()
+    triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
+    graph.add(triple)
+    graph.add((URIRef("urn:other"), triple[1], triple[2]))
+
+    # A list also works at runtime, even though the API specifies a tuple.
+    pattern: list[URIRef | None] = [None, None, None]
+    scan = graph.store.quads(pattern)  # type: ignore[arg-type]
+    pattern[0] = triple[0]
+    assert list(scan) == [(*triple, graph)]
+
+
+def test_full_quad_scan_snapshots_memberships_when_each_triple_is_reached() -> None:
+    dataset = Dataset()
+    first = dataset.default_graph
+    second = dataset.graph(URIRef("urn:second"))
+    extra = dataset.graph(URIRef("urn:extra"))
+    scan = dataset.quads()
+    triples = {
+        (URIRef(s), URIRef("urn:p"), URIRef("urn:o")) for s in ("urn:a", "urn:b")
+    }
+    for triple in triples:
+        first.add(triple)
+
+    # The union is fixed on first read, but a later triple can gain a graph.
+    start = next(scan)
+    assert start[3] == first.identifier
+    (later,) = triples - {start[:3]}
+    second.add(later)
+    second.add((URIRef("urn:new"), URIRef("urn:p"), URIRef("urn:o")))
+
+    current = next(scan)
+    assert current[:3] == later
+    # Both memberships of this triple are now fixed, even if the store changes.
+    extra.add(later)
+    remaining = second if current[3] == first.identifier else first
+    remaining.remove(later)
+    assert list(scan) == [(*later, remaining.identifier)]
+    assert current[3] in {first.identifier, second.identifier}
+    assert {q for q in dataset.quads() if q[:3] == later} == {
+        current,
+        (*later, extra.identifier),
+    }
+
+
+def test_bound_quad_lookup_reads_memberships_on_first_iteration() -> None:
+    dataset = Dataset()
+    first = dataset.default_graph
+    second = dataset.graph(URIRef("urn:second"))
+    extra = dataset.graph(URIRef("urn:extra"))
+    triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
+    scan = dataset.store.quads(triple)
+    first.add(triple)
+    second.add(triple)
+
+    start = next(scan)
+    extra.add(triple)
+    second.remove(triple)
+    assert {start, *scan} == {(*triple, first), (*triple, second)}
+    assert set(dataset.quads(triple)) == {
+        (*triple, first.identifier),
+        (*triple, extra.identifier),
+    }
+    assert list(dataset.store.quads(triple, second)) == []
+
+
+def test_selected_graph_quad_scan_snapshots_on_first_iteration() -> None:
+    dataset = Dataset()
+    graph = dataset.graph(URIRef("urn:g"))
+    other = dataset.graph(URIRef("urn:other"))
+    pattern = (None, None, None)
+    scan = dataset.store.quads(pattern, graph)
+    rows = [(URIRef(s), URIRef("urn:p"), Literal(1)) for s in ("urn:a", "urn:b")]
+    for row in rows:
+        graph.add(row)
+        other.add(row)
+
+    first = next(scan)
+    graph.remove(pattern)
+    second = next(scan)
+    assert first[3] is second[3] is graph
+    assert {first[:3], second[:3]} == set(rows)
+    assert list(scan) == []
+    assert list(dataset.store.quads(pattern, graph)) == []
+
+
 def test_quads_requested_context_does_not_leak_memberships() -> None:
     dataset = Dataset()
     first = dataset.graph(URIRef("urn:first"))
@@ -127,9 +276,31 @@ def test_quads_requested_context_does_not_leak_memberships() -> None:
     first.add(triple)
     second.add(triple)
 
+    assert list(dataset.store.quads((None, None, None), first)) == [(*triple, first)]
     assert list(dataset.store.quads(triple, context=first)) == [(*triple, first)]
     assert list(dataset.store.quads(triple, second)) == [(*triple, second)]
     assert list(dataset.quads((*triple, first))) == [(*triple, first.identifier)]
+
+
+def test_shared_membership_tracks_quoted_and_asserted_triples() -> None:
+    store = Memory()
+    quoted = QuotedGraph(store, URIRef("urn:quoted"))
+    asserted = Graph(store, URIRef("urn:asserted"))
+    triple = (URIRef("urn:s"), URIRef("urn:p"), Literal(""))
+    s, p, _ = triple
+    quoted.add(triple)
+    assert list(store.quads(triple)) == []
+    assert list(store.quads(triple, quoted)) == [(*triple, quoted)]
+    assert list(store.quads((s, p, None))) == []
+    assert list(store.quads((s, p, None), quoted)) == [(*triple, quoted)]
+
+    asserted.add(triple)
+    assert list(store.quads(triple)) == [(*triple, asserted)]
+    assert list(store.quads((s, p, None))) == [(*triple, asserted)]
+    asserted.remove(triple)
+    assert list(store.quads(triple)) == []
+    assert list(store.quads((s, p, None))) == []
+    assert list(store.quads(triple, quoted)) == [(*triple, quoted)]
 
 
 def test_quads_preserves_quoted_graph_selection() -> None:
@@ -140,13 +311,18 @@ def test_quads_preserves_quoted_graph_selection() -> None:
     quoted_triple = (URIRef("urn:quoted-subject"), triple[1], triple[2])
     asserted.add(triple)
     quoted.add(quoted_triple)
+    quoted.add(triple)
 
+    assert list(store.quads(quoted_triple)) == []
+    assert list(store.quads(quoted_triple, quoted)) == [(*quoted_triple, quoted)]
+    assert list(store.quads(triple)) == [(*triple, asserted)]
     assert list(asserted) == [triple]
-    assert list(quoted) == [quoted_triple]
+    assert set(quoted) == {quoted_triple, triple}
     assert list(store.quads((None, None, None))) == [(*triple, asserted)]
-    assert list(store.quads((None, None, None), context=quoted)) == [
-        (*quoted_triple, quoted)
-    ]
+    assert set(store.quads((None, None, None), context=quoted)) == {
+        (*quoted_triple, quoted),
+        (*triple, quoted),
+    }
 
 
 def test_quad_count_counts_graph_memberships() -> None:

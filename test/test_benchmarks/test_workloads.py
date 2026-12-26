@@ -39,6 +39,11 @@ def test_registered_workloads():
         "dataset.shared": 4000,
         "dataset.filter": 800,
         "dataset.named": 2000,
+        "dataset.selected": 2000,
+        "dataset.hit": 400,
+        "dataset.miss_subject": 0,
+        "dataset.miss_predicate": 0,
+        "dataset.miss_object": 0,
     }
     for name, rows in expected.items():
         assert runner.results[name] == rows
