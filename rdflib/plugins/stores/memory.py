@@ -539,18 +539,21 @@ class Memory(Store):
     ) -> Iterator[_OptionalQuadType]:
         s, p, o = triple
         key = self.__ctx_to_str(context)
-        # Reject missing prefixes before hashing a potentially expensive literal.
+        # Check each term once and stop at the first missing term.
         predicates = self.__spo.get(s)
-        if predicates is None or p not in predicates:
+        if predicates is None:
             return
-        if triple not in self.__contextTriples.get(key, ()):
+        objects = predicates.get(p)
+        if objects is None or o not in objects:
             return
 
         if context is not None:
-            yield s, p, o, context
+            if self.__triple_has_context(triple, key):
+                yield s, p, o, context
         else:
-            for graph in self.__contexts(triple):
-                yield s, p, o, graph
+            for graph_key in self.__get_context_for_triple(triple, skipQuoted=True):
+                if graph_key is not None:
+                    yield s, p, o, self.__context_obj_map[graph_key]
 
     def __all_quads(self) -> Iterator[_OptionalQuadType]:
         def asserted_keys(contexts: dict[str | None, bool]) -> list[str]:
