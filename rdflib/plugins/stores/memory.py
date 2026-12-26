@@ -524,8 +524,9 @@ class Memory(Store):
         self, triple_pattern: _TriplePatternType, context: _ContextType | None = None
     ) -> Iterator[_OptionalQuadType]:
         """Scan the union directly for unrestricted reads of a plain Memory store."""
-        # Subclasses may restrict visibility in triples().
-        if type(self) is Memory and context is None:
+        # Subclasses may filter triples(). Leave mutable patterns for
+        # triples() to read when iteration begins.
+        if type(self) is Memory and context is None and type(triple_pattern) is tuple:
             match triple_pattern:
                 case (None, None, None):
                     return self.__all_quads()
