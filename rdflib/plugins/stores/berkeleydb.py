@@ -446,27 +446,19 @@ class BerkeleyDB(Store):
                     current = None
                 cursor.close()
                 if key.startswith(prefix):
-                    # NOTE on type error: variables are being reused with a
-                    # different type
-                    # type error: Incompatible types in assignment (expression has type "bytes", variable has type "str")
-                    c, s, p, o = from_key(key)  # type: ignore[assignment]
+                    context_id, subject_id, predicate_id, object_id = from_key(key)
+                    triple_ids = (subject_id, predicate_id, object_id)
                     if context is None:
                         contexts_value = index.get(key, txn=txn) or "".encode("latin-1")
                         # remove triple from all non quoted contexts
                         contexts = set(contexts_value.split("^".encode("latin-1")))
                         # and from the conjunctive index
                         contexts.add("".encode("latin-1"))
-                        for c in contexts:
+                        for stored_context in contexts:
                             for i, _to_key, _ in self.__indicies_info:
-                                # NOTE on type error: variables are being
-                                # reused with a different type
-                                # type error: Argument 1 has incompatible type "tuple[str, str, str]"; expected "tuple[bytes, bytes, bytes]"
-                                # type error: Argument 2 has incompatible type "str"; expected "bytes"
-                                i.delete(_to_key((s, p, o), c), txn=txn)  # type: ignore[arg-type]
+                                i.delete(_to_key(triple_ids, stored_context), txn=txn)
                     else:
-                        # type error: Argument 1 to "__remove" of "BerkeleyDB" has incompatible type "tuple[str, str, str]"; expected "tuple[bytes, bytes, bytes]"
-                        # type error: Argument 2 to "__remove" of "BerkeleyDB" has incompatible type "str"; expected "bytes"
-                        self.__remove((s, p, o), c, txn=txn)  # type: ignore[arg-type]
+                        self.__remove(triple_ids, context_id, txn=txn)
                 else:
                     break
 
