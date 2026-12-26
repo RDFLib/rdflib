@@ -7,9 +7,8 @@ http://www.w3.org/TR/sparql11-results-csv-tsv/
 
 from __future__ import annotations
 
-import codecs
 import csv
-from io import BufferedIOBase, TextIOBase
+from io import BufferedIOBase, StringIO, TextIOBase
 from typing import IO, Union, cast
 
 from rdflib.plugins.sparql.processor import SPARQLResult
@@ -27,11 +26,10 @@ class CSVResultParser(ResultParser):
     def parse(self, source: IO, content_type: str | None = None) -> Result:  # type: ignore[override]
         r = Result("SELECT")
 
-        # type error: Incompatible types in assignment (expression has type "StreamReader", variable has type "IO[Any]")
         if isinstance(source.read(0), bytes):
             # if reading from source returns bytes do utf-8 decoding
-            # type error: Incompatible types in assignment (expression has type "StreamReader", variable has type "IO[Any]")
-            source = codecs.getreader("utf-8")(source)  # type: ignore[assignment]
+            # codecs.getreader would also break lines at characters like U+2028
+            source = StringIO(source.read().decode("utf-8"), newline="")
 
         reader = csv.reader(source, delimiter=self.delim)
         r.vars = [Variable(x) for x in next(reader)]
