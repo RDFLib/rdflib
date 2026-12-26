@@ -31,10 +31,13 @@ def test_graph_and_quads_preserve_custom_triples_override() -> None:
     triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
     dataset.add(triple)
     named.add(triple)
-    named.add((triple[0], hidden_predicate, triple[2]))
+    hidden = (triple[0], hidden_predicate, triple[2])
+    named.add(hidden)
     other = (URIRef("urn:other"), triple[1], triple[2])
     named.add(other)
 
+    assert list(dataset.quads(hidden)) == []
+    assert list(store.quads(hidden, named)) == []
     assert set(named) == {triple, other}
     assert set(dataset.quads()) == {
         (*triple, dataset.default_graph.identifier),
@@ -170,6 +173,27 @@ def test_full_quad_scan_snapshots_memberships_when_each_triple_is_reached() -> N
     }
 
 
+def test_bound_quad_lookup_reads_memberships_on_first_iteration() -> None:
+    dataset = Dataset()
+    first = dataset.default_graph
+    second = dataset.graph(URIRef("urn:second"))
+    extra = dataset.graph(URIRef("urn:extra"))
+    triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
+    scan = dataset.store.quads(triple)
+    first.add(triple)
+    second.add(triple)
+
+    start = next(scan)
+    extra.add(triple)
+    second.remove(triple)
+    assert {start, *scan} == {(*triple, first), (*triple, second)}
+    assert set(dataset.quads(triple)) == {
+        (*triple, first.identifier),
+        (*triple, extra.identifier),
+    }
+    assert list(dataset.store.quads(triple, second)) == []
+
+
 def test_quads_requested_context_does_not_leak_memberships() -> None:
     dataset = Dataset()
     first = dataset.graph(URIRef("urn:first"))
@@ -194,6 +218,9 @@ def test_quads_preserves_quoted_graph_selection() -> None:
     quoted.add(quoted_triple)
     quoted.add(triple)
 
+    assert list(store.quads(quoted_triple)) == []
+    assert list(store.quads(quoted_triple, quoted)) == [(*quoted_triple, quoted)]
+    assert list(store.quads(triple)) == [(*triple, asserted)]
     assert list(asserted) == [triple]
     assert set(quoted) == {quoted_triple, triple}
     assert list(store.quads((None, None, None))) == [(*triple, asserted)]

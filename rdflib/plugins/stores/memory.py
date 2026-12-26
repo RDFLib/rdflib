@@ -523,14 +523,31 @@ class Memory(Store):
     def quads(
         self, triple_pattern: _TriplePatternType, context: _ContextType | None = None
     ) -> Iterator[_OptionalQuadType]:
-        """Scan the union directly for unrestricted reads of a plain Memory store."""
+        """Use the membership indexes for full scans and exact triple lookups."""
         # Subclasses may filter triples(). Leave mutable patterns for
         # triples() to read when iteration begins.
-        if type(self) is Memory and context is None and type(triple_pattern) is tuple:
+        if type(self) is Memory and type(triple_pattern) is tuple:
             match triple_pattern:
-                case (None, None, None):
+                case (None, None, None) if context is None:
                     return self.__all_quads()
+                case (s, p, o) if s is not None and p is not None and o is not None:
+                    return self.__quads_for_triple((s, p, o), context)
         return super().quads(triple_pattern, context)
+
+    def __quads_for_triple(
+        self, triple: _TripleType, context: _ContextType | None
+    ) -> Iterator[_OptionalQuadType]:
+        s, p, o = triple
+        key = self.__ctx_to_str(context)
+        # Reject absent subjects before hashing the predicate and object.
+        if s not in self.__spo or triple not in self.__contextTriples.get(key, ()):
+            return
+
+        if context is not None:
+            yield s, p, o, context
+        else:
+            for graph in self.__contexts(triple):
+                yield s, p, o, graph
 
     def __all_quads(self) -> Iterator[_OptionalQuadType]:
         def asserted_keys(contexts: dict[str | None, bool]) -> list[str]:
