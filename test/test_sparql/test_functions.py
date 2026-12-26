@@ -159,6 +159,24 @@ EG = Namespace("https://example.com/")
             r'tz("2011-01-10T14:45:13.815"^^xsd:dateTime)	',
             Literal(""),
         ),
+        # An ill-typed date or number is an error, not a crash of the whole query.
+        *(
+            (f'{function}("{value}"^^xsd:dateTime)', None)
+            for function in ("YEAR", "MONTH", "DAY", "HOURS", "MINUTES", "SECONDS")
+            for value in ("x", "2024-13-45T00:00:00")
+        ),
+        (r'TIMEZONE("x"^^xsd:dateTime)', None),
+        (r'TZ("x"^^xsd:dateTime)', None),
+        (r'YEAR("x"^^xsd:date)', None),
+        (r'"x"^^xsd:date + "P1D"^^xsd:dayTimeDuration', None),
+        (r'"2024-01-02"^^xsd:date + "x"^^xsd:dayTimeDuration', None),
+        (r'"P1D"^^xsd:dayTimeDuration + "x"^^xsd:date', None),
+        (r'"2024-01-02"^^xsd:date - "x"^^xsd:date', None),
+        (r'"x"^^xsd:integer + 1', None),
+        (r'1 - "x"^^xsd:integer', None),
+        (r'-"x"^^xsd:integer', None),
+        (r'+"x"^^xsd:integer', None),
+        (r'ABS("x"^^xsd:integer)', None),
         (r'REGEX("ab", "a b", "x")', Literal(True)),
         (r'REGEX("AB", " a  b ", "xi")', Literal(True)),
         (r'REGEX("a b", "a[ ]b", "x")', Literal(True)),
@@ -240,3 +258,22 @@ def test_lang_range_check(
 ) -> None:
     actual_result = _lang_range_check(range, literal)
     assert expected_result == actual_result
+
+
+def test_bind_keeps_rows_with_ill_typed_literals() -> None:
+    # SPARQL 1.1 §10.1: an expression error leaves only its target unbound.
+    result = Graph().query("""
+        SELECT ?row ?year ?magnitude WHERE {
+            VALUES (?row ?date ?number) {
+                (1 "x"^^xsd:dateTime -2)
+                (2 "2024-01-01T00:00:00"^^xsd:dateTime "x"^^xsd:integer)
+            }
+            BIND(YEAR(?date) AS ?year)
+            BIND(ABS(?number) AS ?magnitude)
+        }
+        ORDER BY ?row
+    """)
+    assert list(result) == [
+        (Literal(1), None, Literal(2)),
+        (Literal(2), Literal(2024), None),
+    ]

@@ -109,7 +109,7 @@ def Builtin_ABS(expr: Expr, ctx) -> Literal:
     http://www.w3.org/TR/sparql11-query/#func-abs
     """
 
-    return Literal(abs(numeric(expr.arg)))
+    return Literal(abs(_number(expr.arg)))
 
 
 def Builtin_IF(expr: Expr, ctx):
@@ -763,11 +763,11 @@ def UnaryNot(expr: Expr, ctx: FrozenBindings) -> Literal:
 
 
 def UnaryMinus(expr: Expr, ctx: FrozenBindings) -> Literal:
-    return Literal(-numeric(expr.expr))
+    return Literal(-_number(expr.expr))
 
 
 def UnaryPlus(expr: Expr, ctx: FrozenBindings) -> Literal:
-    return Literal(+numeric(expr.expr))
+    return Literal(+_number(expr.expr))
 
 
 def MultiplicativeExpression(
@@ -890,12 +890,12 @@ def AdditiveExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Lit
 
     # handling arithmetic(addition/subtraction) of numeric datatypes (if any)
     else:
-        res = numeric(expr)
+        res = _number(expr)
 
         dt = expr.datatype
 
         for op, term in zip(e.op, other):
-            n = numeric(term)
+            n = _number(term)
             if isinstance(n, Decimal) and isinstance(res, float):
                 n = float(n)
             if isinstance(n, float) and isinstance(res, Decimal):
@@ -1119,7 +1119,7 @@ def datetime(e: Literal) -> py_datetime.datetime:
         raise SPARQLError("Non-literal passed as datetime: %r" % e)
     if not e.datatype == XSD.dateTime:
         raise SPARQLError("Literal with wrong datatype passed as datetime: %r" % e)
-    return e.toPython()
+    return dateTimeObjects(e)
 
 
 def date(e: Literal) -> py_datetime.date:
@@ -1127,7 +1127,7 @@ def date(e: Literal) -> py_datetime.date:
         raise SPARQLError("Non-literal passed as date: %r" % e)
     if e.datatype not in (XSD.date, XSD.dateTime):
         raise SPARQLError("Literal with wrong datatype passed as date: %r" % e)
-    result = e.toPython()
+    result = dateTimeObjects(e)
     if isinstance(result, py_datetime.datetime):
         return result.date()
     return result
@@ -1181,9 +1181,13 @@ def numeric(expr: Literal) -> Any:
 
 def dateTimeObjects(expr: Literal) -> Any:
     """
-    return a dataTime/date/time/duration/dayTimeDuration/yearMonthDuration python objects from a literal
+    return a dataTime/date/time/duration/dayTimeDuration/yearMonthDuration python objects from a literal,
+    or raise a SPARQLError if it has no such value, e.g. because it is ill-typed
     """
-    return expr.toPython()
+    value = expr.toPython()
+    if isinstance(value, Literal):
+        raise SPARQLError("Literal without a usable value: %r" % expr)
+    return value
 
 
 # type error: Missing return statement
