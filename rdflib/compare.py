@@ -546,7 +546,7 @@ def to_isomorphic(
     if isinstance(graph, IsomorphicGraph) and graph.algorithm == algorithm:
         return graph
     result = IsomorphicGraph(identifier=graph.identifier, algorithm=algorithm)
-    result += graph
+    result += ((s, p, o) for s, p, o, _ in _quads(graph))
     return result
 
 

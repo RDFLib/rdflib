@@ -507,6 +507,8 @@ def test_legacy_union_with_default_only_query_view() -> None:
     graph.default_union = False
     graph.get_context(G).add((P, P, G))
     assert not graph.isomorphic(Graph())
+    assert to_isomorphic(graph).isomorphic(graph)
+    assert to_canonical_graph(graph).isomorphic(graph)
     assert graph.isomorphic(graph.get_context(G))
     assert canonical_nquads(graph) == "<urn:p> <urn:p> <urn:g> .\n"
     # Triple serializers keep the same view as ordinary output.
