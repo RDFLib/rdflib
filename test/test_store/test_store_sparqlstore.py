@@ -13,11 +13,46 @@ from unittest.mock import patch
 import pytest
 
 from rdflib import Dataset, Graph, Literal, URIRef
+from rdflib.graph import DATASET_DEFAULT_GRAPH_ID
 from rdflib.namespace import FOAF, RDF, RDFS, XMLNS, XSD
 from rdflib.plugins.stores.sparqlconnector import SPARQLConnector
 from test.utils import helper
 from test.utils.http import MethodName, MockHTTPResponse
 from test.utils.httpservermock import ServedBaseHTTPServerMock
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        pytest.param([], id="no-named-graph"),
+        pytest.param(["urn:g1", "urn:g2"], id="named"),
+    ],
+)
+def test_dataset_graphs_read_only(
+    function_httpmock: ServedBaseHTTPServerMock, names: list[str]
+) -> None:
+    dataset = Dataset(store="SPARQLStore")
+    dataset.open(f"{function_httpmock.url}/sparql")
+    result = {
+        "head": {"vars": ["name"]},
+        "results": {
+            "bindings": [{"name": {"type": "uri", "value": name}} for name in names]
+        },
+    }
+    function_httpmock.responses[MethodName.GET].append(
+        MockHTTPResponse(
+            200,
+            "OK",
+            json.dumps(result).encode(),
+            {"Content-Type": ["application/sparql-results+json"]},
+        )
+    )
+
+    identifiers = [graph.identifier for graph in dataset.graphs()]
+
+    assert sorted(identifiers) == sorted(
+        [DATASET_DEFAULT_GRAPH_ID, *map(URIRef, names)]
+    )
 
 
 @pytest.mark.parametrize("measure", [len, bool], ids=["length", "truth"])
