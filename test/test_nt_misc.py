@@ -316,6 +316,33 @@ def test_bnode_shared_across_instances_with_parse_option():
     assert len(my_sink.subs) == 1
 
 
+@pytest.mark.parametrize("end", ["\n", "\r", "\r\n", ""])
+@pytest.mark.parametrize("extra", range(-2, 3))
+def test_line_longer_than_buffer(end, extra):
+    """A line end can fall on either side of a buffer boundary."""
+    head, tail = '<urn:s> <urn:p> "', '" .'
+    value = "x" * (3 * ntriples.bufsiz + extra - len(head) - len(tail))
+    g = Graph().parse(data=f"{head}{value}{tail}{end}", format="nt")
+    assert list(g) == [(URIRef("urn:s"), URIRef("urn:p"), Literal(value))]
+
+
+def test_long_line_is_scanned_once(monkeypatch):
+    """The search for the line end must not restart for every buffer read."""
+    scanned = 0
+    r_line = ntriples.r_line
+
+    class CountingPattern:
+        def match(self, text):
+            nonlocal scanned
+            scanned += len(text)
+            return r_line.match(text)
+
+    monkeypatch.setattr(ntriples, "r_line", CountingPattern())
+    line = '<urn:s> <urn:p> "%s" .\n' % ("x" * 100 * ntriples.bufsiz)
+    Graph().parse(data=line, format="nt")
+    assert scanned <= 2 * len(line)
+
+
 class FakeSink:
     def __init__(self):
         self.subs = set()
