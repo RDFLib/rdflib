@@ -39,6 +39,7 @@ from rdflib.plugins.sparql.sparql import (
 )
 from rdflib.term import (
     _NUMERIC_LITERAL_TYPES,
+    _XSD_DOUBLE_LEXICAL,
     BNode,
     IdentifiedNode,
     Identifier,
@@ -186,7 +187,7 @@ def Builtin_CEIL(expr: Expr, ctx) -> Literal:
 
     l_ = expr.arg
     value = _number(l_)
-    if not _needs_rounding(value):
+    if not _needs_rounding(l_, value):
         return l_
     return Literal(int(math.ceil(value)), datatype=l_.datatype)
 
@@ -197,7 +198,7 @@ def Builtin_FLOOR(expr: Expr, ctx) -> Literal:
     """
     l_ = expr.arg
     value = _number(l_)
-    if not _needs_rounding(value):
+    if not _needs_rounding(l_, value):
         return l_
     return Literal(int(math.floor(value)), datatype=l_.datatype)
 
@@ -209,7 +210,7 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
 
     l_ = expr.arg
     v = _number(l_)
-    if not _needs_rounding(v):
+    if not _needs_rounding(l_, v):
         return l_
     value = Decimal(v)
     rounding = ROUND_HALF_UP if v > 0 else ROUND_HALF_DOWN
@@ -220,12 +221,20 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
     return Literal(result, datatype=l_.datatype)
 
 
-def _needs_rounding(value: Union[int, Decimal, float]) -> bool:
+def _needs_rounding(term: Literal, value: Union[int, Decimal, float]) -> bool:
     """XPath F&O §4.4 leaves floating-point infinities and NaN unchanged."""
-    if isinstance(value, Decimal) and not value.is_finite():
-        # Python bindings can bypass the xsd:decimal lexical check.
-        raise SPARQLTypeError("An xsd:decimal value must be finite")
-    return not isinstance(value, float) or math.isfinite(value)
+    if isinstance(value, Decimal):
+        if value.is_finite():
+            return True
+    elif isinstance(value, int) or math.isfinite(value):
+        return True
+
+    # Python bindings may override the datatype or bypass lexical checks.
+    if term.datatype in (XSD.float, XSD.double) and _XSD_DOUBLE_LEXICAL.fullmatch(
+        term.strip(" \t\r\n")
+    ):
+        return False
+    raise SPARQLTypeError("%r is not a valid %s" % (term, term.datatype))
 
 
 # XPath regex flags (https://www.w3.org/TR/xpath-functions/#flags) that map to

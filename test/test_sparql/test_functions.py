@@ -240,15 +240,28 @@ def test_round_preserves_decimal_precision() -> None:
 
 
 @pytest.mark.parametrize("function", ["CEIL", "FLOOR", "ROUND"])
-@pytest.mark.parametrize("value", ["Infinity", "-Infinity", "NaN"])
-def test_rounding_rejects_non_finite_decimals(function: str, value: str) -> None:
-    # Python bindings bypass the xsd:decimal lexical check (XSD 1.1 §3.3.3).
-    literal = Literal(Decimal(value))
+@pytest.mark.parametrize(
+    ["literal", "valid"],
+    [
+        (Literal(Decimal("Infinity")), False),
+        (Literal(Decimal("-Infinity")), False),
+        (Literal(Decimal("NaN")), False),
+        (Literal(float("inf"), datatype=XSD.decimal), False),
+        (Literal(float("nan"), datatype=XSD.integer), False),
+        (Literal(Decimal("NaN"), datatype=XSD.double), True),
+        (Literal(Decimal("Infinity"), datatype=XSD.float), False),
+        (Literal("1e400", datatype=XSD.double, normalize=False), True),
+    ],
+)
+def test_rounding_non_finite_bindings(
+    function: str, literal: Literal, valid: bool
+) -> None:
+    # Python bindings can bypass lexical checks and override the default datatype.
     result = Graph().query(
         f"SELECT ?value ({function}(?value) AS ?rounded) {{}}",
         initBindings={"value": literal},
     )
-    assert list(result) == [(literal, None)]
+    assert list(result) == [(literal, literal if valid else None)]
 
 
 @pytest.mark.parametrize(
