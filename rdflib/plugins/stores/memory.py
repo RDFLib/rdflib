@@ -260,6 +260,11 @@ class SimpleMemory(Store):
         )
 
 
+def _asserted_keys(contexts: dict[str | None, bool]) -> list[str]:
+    # None indexes the union, not a graph membership.
+    return [key for key, quoted in contexts.items() if key is not None and not quoted]
+
+
 class Memory(Store):
     """An in memory implementation of a triple store.
 
@@ -420,7 +425,7 @@ class Memory(Store):
         # all triples case (no triple parts given as pattern)
         if subject is None and predicate is None and object_ is None:
             for triple in self.__context_snapshot(req_ctx):
-                yield triple, self.__contexts(triple)
+                yield triple, self.__contexts(self.__memberships(triple))
 
         # optimize "triple in graph" case (all parts given)
         elif subject is not None and predicate is not None and object_ is not None:
@@ -430,8 +435,9 @@ class Memory(Store):
             triple = triple_pattern  # type: ignore[assignment]
             try:
                 _ = self.__spo[subject][predicate][object_]
-                if self.__triple_has_context(triple, req_ctx):
-                    yield triple, self.__contexts(triple)
+                memberships = self.__memberships(triple)
+                if req_ctx in memberships:
+                    yield triple, self.__contexts(memberships)
             except KeyError:
                 return
 
@@ -445,20 +451,23 @@ class Memory(Store):
                     return
                 for o in list(matching_objects):
                     triple = (subject, predicate, o)
-                    if self.__triple_has_context(triple, req_ctx):
-                        yield triple, self.__contexts(triple)
+                    memberships = self.__memberships(triple)
+                    if req_ctx in memberships:
+                        yield triple, self.__contexts(memberships)
             else:
                 for p in list(predicates):
                     if object_ is not None:
                         if object_ in predicates[p]:
                             triple = (subject, p, object_)
-                            if self.__triple_has_context(triple, req_ctx):
-                                yield triple, self.__contexts(triple)
+                            memberships = self.__memberships(triple)
+                            if req_ctx in memberships:
+                                yield triple, self.__contexts(memberships)
                     else:
                         for o in list(predicates[p]):
                             triple = (subject, p, o)
-                            if self.__triple_has_context(triple, req_ctx):
-                                yield triple, self.__contexts(triple)
+                            memberships = self.__memberships(triple)
+                            if req_ctx in memberships:
+                                yield triple, self.__contexts(memberships)
         elif predicate is not None:
             objects = self.__pos.get(predicate)
             if objects is None:
@@ -469,14 +478,16 @@ class Memory(Store):
                     return
                 for s in list(matching_subjects):
                     triple = (s, predicate, object_)
-                    if self.__triple_has_context(triple, req_ctx):
-                        yield triple, self.__contexts(triple)
+                    memberships = self.__memberships(triple)
+                    if req_ctx in memberships:
+                        yield triple, self.__contexts(memberships)
             else:
                 for o in list(objects):
                     for s in list(objects[o]):
                         triple = (s, predicate, o)
-                        if self.__triple_has_context(triple, req_ctx):
-                            yield triple, self.__contexts(triple)
+                        memberships = self.__memberships(triple)
+                        if req_ctx in memberships:
+                            yield triple, self.__contexts(memberships)
         elif object_ is not None:
             subjects = self.__osp.get(object_)
             if subjects is None:
@@ -484,8 +495,9 @@ class Memory(Store):
             for s in list(subjects):
                 for p in list(subjects[s]):
                     triple = (s, p, object_)
-                    if self.__triple_has_context(triple, req_ctx):
-                        yield triple, self.__contexts(triple)
+                    memberships = self.__memberships(triple)
+                    if req_ctx in memberships:
+                        yield triple, self.__contexts(memberships)
 
     def triples_for_context(self, context: _ContextType) -> Iterator[_TripleType]:
         """Scan one graph without resolving memberships in other graphs.
@@ -528,16 +540,16 @@ class Memory(Store):
         if objects is None or o not in objects:
             return
 
+        memberships = self.__memberships(triple)
         if context is not None:
-            if self.__triple_has_context(triple, key):
+            if key in memberships:
                 yield s, p, o, context
-        elif not self.__tripleContexts:
+        elif memberships is self.__defaultContexts:
             for graph in self.__default_contexts():
                 yield s, p, o, graph
         else:
-            for graph_key in self.__get_context_for_triple(triple, skipQuoted=True):
-                if graph_key is not None:
-                    yield s, p, o, self.__context_obj_map[graph_key]
+            for graph_key in _asserted_keys(memberships):
+                yield s, p, o, self.__context_obj_map[graph_key]
 
     def __all_quads(self, context: _ContextType | None) -> Iterator[_OptionalQuadType]:
         if context is not None:
@@ -546,23 +558,15 @@ class Memory(Store):
                 yield s, p, o, context
             return
 
-        def asserted_keys(contexts: dict[str | None, bool]) -> list[str]:
-            # None indexes the union, not a graph membership.
-            return [
-                key
-                for key, quoted in contexts.items()
-                if key is not None and not quoted
-            ]
-
         if self.__defaultContexts is None:
             return
         # The shared memberships are immutable. Snapshot any overrides when
         # we reach their triple, before yielding its first quad.
-        shared = asserted_keys(self.__defaultContexts)
+        shared = _asserted_keys(self.__defaultContexts)
         overrides = self.__tripleContexts
         for triple in self.__context_snapshot(None):
             contexts = overrides.get(triple) if overrides else None
-            keys = shared if contexts is None else asserted_keys(contexts)
+            keys = shared if contexts is None else _asserted_keys(contexts)
             s, p, o = triple
             for key in keys:
                 yield s, p, o, self.__context_obj_map[key]
@@ -612,7 +616,7 @@ class Memory(Store):
         subj, pred, obj = triple
         try:
             _ = self.__spo[subj][pred][obj]
-            return self.__contexts(triple)
+            return self.__contexts(self.__memberships(triple))
         except KeyError:
             return (_ for _ in [])
 
@@ -700,21 +704,18 @@ class Memory(Store):
         """return a list of contexts (str) for the triple, skipping
         quoted contexts if skipQuoted==True"""
 
-        ctxs = self.__tripleContexts.get(triple, self.__defaultContexts)
-
+        ctxs = self.__memberships(triple)
         if not skipQuoted:
-            # type error: Item "None" of "Optional[dict[Optional[str], bool]]" has no attribute "keys"
-            return ctxs.keys()  # type: ignore[union-attr]
+            return ctxs.keys()
+        return [ctx for ctx, quoted in ctxs.items() if not quoted]
 
-        # type error: Item "None" of "Optional[dict[Optional[str], bool]]" has no attribute "items"
-        return [ctx for ctx, quoted in ctxs.items() if not quoted]  # type: ignore[union-attr]
-
-    def __triple_has_context(self, triple: _TripleType, ctx: str | None) -> bool:
-        """return True if the triple exists in the given context"""
+    def __memberships(self, triple: _TripleType) -> dict[str | None, bool]:
+        """Return the graph memberships of a triple already found in the indexes."""
         contexts = self.__defaultContexts
+        assert contexts is not None
         if self.__tripleContexts:
-            contexts = self.__tripleContexts.get(triple, contexts)
-        return contexts is not None and ctx in contexts
+            return self.__tripleContexts.get(triple, contexts)
+        return contexts
 
     def __remove_triple_context(self, triple: _TripleType, ctx):
         """remove the context from the triple"""
@@ -761,20 +762,14 @@ class Memory(Store):
                 if ctx is not None and not quoted:
                     yield self.__context_obj_map[ctx]
 
-    def __contexts(self, triple: _TripleType) -> Generator[_ContextType, None, None]:
-        """return a generator for all the non-quoted contexts
-        (dereferenced) the encoded triple appears in"""
-        # With no per-triple overrides, all triples share the same immutable
-        # membership. Defer filtering until a caller actually requests contexts.
-        if not self.__tripleContexts:
+    def __contexts(
+        self, memberships: dict[str | None, bool]
+    ) -> Generator[_ContextType, None, None]:
+        # Shared memberships are immutable. Snapshot overrides now, but
+        # resolve graph objects only when the iterator is consumed.
+        if memberships is self.__defaultContexts:
             return self.__default_contexts()
-
-        # type error: Argument 2 to "get" of "Mapping" has incompatible type "str"; expected "Optional[Graph]"
-        return (
-            self.__context_obj_map.get(ctx_str, ctx_str)  # type: ignore[arg-type]
-            for ctx_str in self.__get_context_for_triple(triple, skipQuoted=True)
-            if ctx_str is not None
-        )
+        return (self.__context_obj_map[key] for key in _asserted_keys(memberships))
 
     # type error: Missing return statement
     def query(  # type: ignore[return]
