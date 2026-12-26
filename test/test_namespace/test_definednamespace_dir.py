@@ -32,4 +32,4 @@ def test_definednamespace_dir():
     assert len(values) == len(x)
 
     for value in values:
-        assert value in x
+        assert value in {RDF[name] for name in x}
