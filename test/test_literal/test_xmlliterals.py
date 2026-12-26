@@ -63,6 +63,31 @@ def testRDFXMLParse():  # noqa: N802
     assert l1.datatype == RDF.XMLLiteral
 
 
+def test_rdfxml_literal_is_parsed_once(monkeypatch):
+    """The XML collected so far must not be parsed again for every child."""
+    parsed = 0
+    parse_string = xml.dom.minidom.parseString
+
+    def counting_parse_string(*args, **kwargs):
+        nonlocal parsed
+        parsed += 1
+        return parse_string(*args, **kwargs)
+
+    monkeypatch.setattr(xml.dom.minidom, "parseString", counting_parse_string)
+    body = "".join(f"<p>a &amp; {i}<b>c</b></p>text" for i in range(50))
+    g = rdflib.Graph().parse(
+        data=f"""<rdf:RDF
+    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    xmlns:ex="http://example.org/"
+><rdf:Description rdf:about="http://example.org/s">
+    <ex:p rdf:parseType="Literal">{body}</ex:p>
+</rdf:Description></rdf:RDF>""",
+        format="xml",
+    )
+    assert [o for _, _, o in g] == [Literal(body, datatype=RDF.XMLLiteral)]
+    assert parsed <= 3  # the parser's literal and the expected one
+
+
 def graph():
     g = rdflib.Graph()
     g.add(
