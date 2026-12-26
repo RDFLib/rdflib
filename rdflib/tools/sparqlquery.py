@@ -37,7 +37,7 @@ except ImportError:
     from pyparsing import ParseException
 
 from rdflib.graph import Dataset, Graph
-from rdflib.plugin import PluginException
+from rdflib.plugin import PluginDependencyException, PluginException
 from rdflib.plugin import get as get_plugin
 from rdflib.plugin import plugins as get_plugins
 from rdflib.query import Result, ResultSerializer
@@ -318,6 +318,8 @@ def _create_epilog_from_format(format_, construct) -> Optional[str]:
         serializer_plugin_type = ResultSerializer
     try:
         plugin = get_plugin(format_, serializer_plugin_type)
+    except PluginDependencyException as err:
+        return str(err)
     except PluginException:
         available_plugins = [x.name for x in get_plugins(None, ResultSerializer)]
         return (
