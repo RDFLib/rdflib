@@ -45,8 +45,6 @@ def _is_blank_in_row(term: str) -> TypeGuard[BNode]:
 
 
 def _term(node: Node) -> str:
-    if type(node) is BNode:
-        return node
     if not isinstance(node, Literal):
         return node if isinstance(node, BNode) else str(node.n3())
     # RDFLib compares language tags case insensitively (RDFC §1).
@@ -66,17 +64,12 @@ def _ground_line(quad: _OptionalIdentifiedQuadType) -> str:
 
 def _first_degree_line(row: _Row, node: BNode) -> str:
     terms = [
-        ("_:a" if term == node else "_:z") if _is_blank_in_row(term) else term
+        term
+        if type(term) is str
+        else ("_:a" if term is node or term == node else "_:z")
         for term in row
     ]
     return " ".join(terms) + " .\n"
-
-
-def _first_degree_input(node: BNode, rows: list[_Row]) -> str:
-    """§4.6. Release the individual lines before encoding the hash input."""
-    lines = [_first_degree_line(row, node) for row in rows]
-    lines.sort()
-    return "".join(lines)
 
 
 def _check_max_work(max_work: int | None) -> None:
@@ -122,18 +115,18 @@ class _RDFC:
         _check_max_work(max_work)
         self.remaining = max_work
 
-    def _issue(
+    def _index(
         self, quads: Iterable[_OptionalIdentifiedQuadType], *, serialize: bool
-    ) -> None:
-        """§4.4.3. Issue unambiguous labels first, then resolve collisions."""
-        self.canonical: _Issuer = {}
-        self.first: dict[BNode, str] = {}
-        self.mentions: dict[BNode, list[_Row]] = defaultdict(list)
-        self.edges: dict[BNode, list[_Edge]] = {}
+    ) -> tuple[dict[str, None], set[_Row]]:
+        """§4.4.3. Collect mentions and render the input once."""
+        mentions: dict[BNode, list[_Row]] = defaultdict(list)
+        self.mentions = mentions
         # RDF datasets are sets. Distinct RDFLib term classes can have the
         # same IRI, and aggregate graphs can repeat a statement.
-        self.rows: set[_Row] = set()
-        self.ground: set[str] = set()
+        seen: set[_Row] = set()
+        # A compact string-keyed dict doubles as the statement index for
+        # comparison. Only serialization needs an ordered list of lines.
+        lines: dict[str, None] = {}
         # Reuse validated N3 for recurring IRIs. Plain string keys avoid
         # Identifier.__eq__ on equal terms from different parsed triples.
         # Bound memory for graphs with many distinct IRIs.
@@ -149,7 +142,7 @@ class _RDFC:
                         iris.clear()
                     iris[key] = text
                 return text
-            return _term(node)
+            return node if type(node) is BNode else _term(node)
 
         for s, p, o, name in quads:
             # Label-only callers need no rendering for ground statements.
@@ -168,31 +161,41 @@ class _RDFC:
                 and type(obj) is str
                 and (graph is None or type(graph) is str)
             ):
-                suffix = "" if graph is None else f" {graph}"
-                self.ground.add(f"{subject} {predicate} {obj}{suffix} .\n")
+                if graph is None:
+                    lines[f"{subject} {predicate} {obj} .\n"] = None
+                else:
+                    lines[f"{subject} {predicate} {obj} {graph} .\n"] = None
                 continue
             row: _Row = (
                 (subject, predicate, obj)
                 if graph is None
                 else (subject, predicate, obj, graph)
             )
-            if row in self.rows:
+            if row in seen:
                 continue
-            self.rows.add(row)
+            seen.add(row)
             # A repeated node in a quad makes only one mention (§4.4.3).
             for term in row:
                 if _is_blank_in_row(term):
-                    occurrences = self.mentions[term]
+                    occurrences = mentions[term]
                     if not occurrences or occurrences[-1] is not row:
                         occurrences.append(row)
 
+        return lines, seen
+
+    def _issue(self) -> None:
+        """§4.4.3. Issue unambiguous labels first, then resolve collisions."""
+        canonical: _Issuer = {}
+        self.canonical = canonical
+        if not self.mentions:
+            return
         groups: dict[str, list[BNode]] = defaultdict(list)
         for node, rows in self.mentions.items():
-            digest = self._digest(_first_degree_input(node, rows))
-            self.first[node] = digest
+            digest = self._hash_first_degree(node, rows)
             groups[digest].append(node)
 
-        canonical = self.canonical
+        # Only unissued nodes need their first-degree hash during a walk.
+        self.first: dict[BNode, str] = {}
         collisions = []
         for digest in sorted(groups):
             nodes = groups[digest]
@@ -200,32 +203,52 @@ class _RDFC:
                 canonical[nodes[0]] = f"_:c14n{len(canonical)}"
             else:
                 collisions.append(nodes)
+                for node in nodes:
+                    self.first[node] = digest
+        groups.clear()
+        self.edges: dict[BNode, list[_Edge]] = {}
         for nodes in collisions:
             paths = []
             for node in nodes:
                 if node not in canonical:
                     try:
-                        path = self._n_degree(node, {node: "_:b0"})
+                        digest, issuer = self._n_degree(node, {node: "_:b0"})
                     except RecursionError as exc:
                         raise CanonicalizationError(
                             "RDFC recursion limit exceeded"
                         ) from exc
-                    paths.append(path)
+                    # A group may contain many paths through the same nodes.
+                    # Keep only the issuance order until a tie needs labels.
+                    paths.append((digest, tuple(issuer)))
                     # If this path reaches the entire group and rotating its
                     # labels preserves every incident quad, all roots have
                     # the same hash. Step 5.3 would issue them all on the
                     # first path, so the remaining traversals are redundant.
-                    if len(paths) == 1 and self._rotationally_symmetric(nodes, path[1]):
+                    if len(paths) == 1 and self._rotationally_symmetric(nodes, issuer):
                         break
+            self.edges.clear()
             paths.sort(key=itemgetter(0))
             for _, tied in groupby(paths, key=itemgetter(0)):
-                issuers = [issuer for _, issuer in tied]
-                if len(issuers) > 1:
-                    issuers.sort(key=self._tie_break)
-                for issuer in issuers:
-                    for node in issuer:
+                orders = [order for _, order in tied]
+                if len(orders) > 1:
+                    orders.sort(key=self._order_key)
+                for order in orders:
+                    for node in order:
                         if node not in canonical:
                             canonical[node] = f"_:c14n{len(canonical)}"
+        self.mentions.clear()
+        self.first.clear()
+
+    def _hash_first_degree(self, node: BNode, rows: list[_Row]) -> str:
+        """§4.6. Feed sorted lines to the hash without joining them first."""
+        if len(rows) == 1:
+            return self._digest(_first_degree_line(rows[0], node))
+        lines = [_first_degree_line(row, node) for row in rows]
+        lines.sort()
+        digest = self.hash()
+        for line in lines:
+            digest.update(line.encode("utf-8", "_rdflib_nt_escape"))
+        return digest.hexdigest()
 
     def _digest(self, text: str) -> str:
         return self.hash(text.encode("utf-8", "_rdflib_nt_escape")).hexdigest()
@@ -233,11 +256,16 @@ class _RDFC:
     def bnode_map(
         self, quads: Iterable[_OptionalIdentifiedQuadType]
     ) -> dict[BNode, BNode]:
-        self._issue(quads, serialize=False)
+        self._index(quads, serialize=False)
+        self._issue()
         return {node: BNode(label[2:]) for node, label in self.canonical.items()}
 
     def _incident_rows(self, nodes: Iterable[BNode]) -> set[_Row]:
         return {row for node in nodes for row in self.mentions[node]}
+
+    def _order_key(self, order: tuple[BNode, ...]) -> list[tuple[str, ...]]:
+        # Temporary labels are assigned consecutively from _:b0.
+        return self._tie_break({node: f"_:b{i}" for i, node in enumerate(order)})
 
     def _tie_break(self, issuer: _Issuer) -> list[tuple[str, ...]]:
         """Choose a reproducible order among equal hashes or paths.
@@ -285,7 +313,7 @@ class _RDFC:
         edges: list[_Edge] = []
         for row in self.mentions[node]:
             for position, other in zip("spog", row):
-                if not _is_blank_in_row(other) or other == node:
+                if not _is_blank_in_row(other) or other is node or other == node:
                     continue
                 # §4.7. Graph names omit the predicate. Blank predicates
                 # are an RDFLib extension outside the RDF 1.1 data model.
@@ -396,19 +424,17 @@ class _RDFC:
         """Return a diff key and node order, sharing the input's work budget."""
         return self.serialize(quads), list(self.canonical)
 
-    def canonical_lines(
+    def canonical_statements(
         self, quads: Iterable[_OptionalIdentifiedQuadType]
-    ) -> list[str]:
+    ) -> dict[str, None]:
         """Render the RDF set with issued labels, before ordering for output."""
-        self._issue(quads, serialize=True)
+        lines, rows = self._index(quads, serialize=True)
+        self._issue()
         labels = self.canonical
-        lines = list(self.ground)
-        for row in self.rows:
+        for row in rows:
             terms = [labels[t] if _is_blank_in_row(t) else t for t in row]
-            lines.append(" ".join(terms) + " .\n")
+            lines[" ".join(terms) + " .\n"] = None
         return lines
 
     def serialize(self, quads: Iterable[_OptionalIdentifiedQuadType]) -> str:
-        lines = self.canonical_lines(quads)
-        lines.sort()
-        return "".join(lines)
+        return "".join(sorted(self.canonical_statements(quads)))

@@ -455,6 +455,22 @@ def test_multiset_paths() -> None:
     assert other.isomorphic(data)
 
 
+@pytest.mark.parametrize(
+    ("algorithm", "first"),
+    [("sha256", "single"), ("sha384", "single"), ("sha512", "multi")],
+)
+def test_first_degree_hash_uses_sorted_utf8_lines(algorithm: str, first: str) -> None:
+    # RDFC §4.6. The digest of the three sorted lines must equal that
+    # of their concatenation, regardless of how the lines reach the hash.
+    single, multi = BNode("single"), BNode("multi")
+    graph = Graph().add((single, P, Literal("é")))
+    for value in ("😀", "é", "a"):
+        graph.add((multi, P, Literal(value)))
+    labels = canonical_bnode_map(graph, hash_algorithm=algorithm, max_work=0)
+    assert labels[BNode(first)] == BNode("c14n0")
+    assert set(labels.values()) == {BNode("c14n0"), BNode("c14n1")}
+
+
 def test_sha512_labels() -> None:
     graph = Graph()
     for value in "xyz":

@@ -601,10 +601,10 @@ def isomorphic(
     if graph1 is graph2:
         return True
 
-    def canonical_statements(graph: Graph) -> set[str]:
+    def canonical_statements(graph: Graph) -> dict[str, None]:
         # Each input gets its own work budget. Only serialized output
         # needs the final sort and join.
-        return set(_RDFC("sha256", max_work).canonical_lines(_quads(graph)))
+        return _RDFC("sha256", max_work).canonical_statements(_quads(graph))
 
     return canonical_statements(graph1) == canonical_statements(graph2)
 
