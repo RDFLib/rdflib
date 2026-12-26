@@ -411,6 +411,29 @@ def test_configurable_work_limit() -> None:
     assert graph_diff(graph, Graph(), max_work=4)[1].isomorphic(graph)
 
 
+def test_repeated_walks_preserve_labels_and_work_limit() -> None:
+    # Six indistinguishable internal nodes each require six N-degree visits.
+    # Reusing the edges must not reuse the temporary labels or skip charges.
+    left, right = Graph(), Graph()
+    nodes = [BNode(str(i)) for i in range(8)]
+    renamed = [BNode(f"other{i}") for i in range(8)]
+    for i in range(7):
+        left.add((nodes[i], P, nodes[i + 1]))
+    for i in reversed(range(7)):
+        right.add((renamed[i], P, renamed[i + 1]))
+
+    with pytest.raises(CanonicalizationError):
+        left.isomorphic(right, max_work=35)
+    assert left.isomorphic(right, max_work=36)
+    assert canonical_nquads(left) == canonical_nquads(right)
+
+    # Reverse one interior edge without changing the number of statements.
+    right.remove((renamed[3], P, renamed[4]))
+    right.add((renamed[4], P, renamed[3]))
+    assert not left.isomorphic(right)
+    assert canonical_nquads(left) != canonical_nquads(right)
+
+
 def test_multiset_paths() -> None:
     data = Dataset()
     for _ in range(2):

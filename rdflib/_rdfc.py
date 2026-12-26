@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 # to plain strings, so no input identifier can be mistaken for rendered text.
 _Row = tuple[str, ...]
 _Issuer = dict[BNode, str]
+_Edge = tuple[str, str, BNode]  # position, predicate (empty for graph names), neighbor
 _HASHES = {"sha256": sha256, "sha384": sha384, "sha512": sha512}
 
 
@@ -121,10 +122,11 @@ class _RDFC:
         self.canonical: _Issuer = {}
         self.first: dict[BNode, str] = {}
         self.mentions: dict[BNode, list[_Row]] = defaultdict(list)
+        self.edges: dict[BNode, list[_Edge]] = {}
         # RDF datasets are sets. Distinct RDFLib term classes can have the
         # same IRI, and aggregate graphs can repeat a statement.
         self.rows: set[_Row] = set()
-        self.lines: set[str] = set()
+        self.ground: set[str] = set()
         # Reuse validated N3 for recurring IRIs. Plain string keys avoid
         # Identifier.__eq__ on equal terms from different parsed triples.
         # Bound memory for graphs with many distinct IRIs.
@@ -160,7 +162,7 @@ class _RDFC:
                 and (graph is None or type(graph) is str)
             ):
                 suffix = "" if graph is None else f" {graph}"
-                self.lines.add(f"{subject} {predicate} {obj}{suffix} .\n")
+                self.ground.add(f"{subject} {predicate} {obj}{suffix} .\n")
                 continue
             row: _Row = (
                 (subject, predicate, obj)
@@ -180,7 +182,9 @@ class _RDFC:
         groups: dict[str, list[BNode]] = defaultdict(list)
         for node, rows in self.mentions.items():
             # §4.6. Sort only the quads mentioning this node.
-            digest = self._digest("".join(sorted(_first_degree(r, node) for r in rows)))
+            lines = [_first_degree(row, node) for row in rows]
+            lines.sort()
+            digest = self._digest("".join(lines))
             self.first[node] = digest
             groups[digest].append(node)
 
@@ -243,7 +247,7 @@ class _RDFC:
         return sorted(
             tuple(
                 (self.canonical.get(t) or issuer.get(t, "_:z"))
-                if isinstance(t, BNode)
+                if _is_blank_in_row(t)
                 else t
                 for t in row
             )
@@ -257,8 +261,7 @@ class _RDFC:
         rotation = dict(zip(order, order[1:] + order[:1]))
         rows = self._incident_rows(group)
         return all(
-            tuple(rotation.get(t, t) if isinstance(t, BNode) else t for t in row)
-            in rows
+            tuple(rotation.get(t, t) if _is_blank_in_row(t) else t for t in row) in rows
             for row in rows
         )
 
@@ -268,6 +271,27 @@ class _RDFC:
                 raise CanonicalizationError("RDFC work limit exceeded")
             self.remaining -= 1
 
+    def _neighbors(self, node: BNode) -> list[_Edge]:
+        """Reuse positions and predicates across walks, including repeated edges."""
+        if node in self.edges:
+            return self.edges[node]
+
+        # Preserve repeated occurrences, including identical neighbor
+        # links from different named graphs (§4.8.3 step 3.1.2).
+        edges: list[_Edge] = []
+        for row in self.mentions[node]:
+            for position, other in zip("spog", row):
+                if not _is_blank_in_row(other) or other == node:
+                    continue
+                # §4.7. Graph names omit the predicate. Blank predicates
+                # are an RDFLib extension outside the RDF 1.1 data model.
+                predicate = row[1]
+                if _is_blank_in_row(predicate):
+                    predicate = "_:a" if predicate == node else "_:z"
+                edges.append((position, "" if position == "g" else predicate, other))
+        self.edges[node] = edges
+        return edges
+
     def _related(
         self, node: BNode, issuer: _Issuer
     ) -> Iterator[tuple[str, list[BNode]]]:
@@ -275,21 +299,10 @@ class _RDFC:
         self._charge()
         groups: dict[str, list[BNode]] = defaultdict(list)
         canonical = self.canonical
-        for row in self.mentions[node]:
-            for position, other in zip("spog", row):
-                if not isinstance(other, BNode) or other == node:
-                    continue
-                # §4.7. Graph names omit the predicate. Blank predicates
-                # are an RDFLib extension outside the RDF 1.1 data model.
-                predicate = row[1]
-                if isinstance(predicate, BNode):
-                    predicate = "_:a" if predicate == node else "_:z"
-                prefix = position if position == "g" else position + predicate
-                identifier = (
-                    canonical.get(other) or issuer.get(other) or self.first[other]
-                )
-                groups[self._digest(prefix + identifier)].append(other)
-
+        # Related hashes depend on both issuers and must be recomputed.
+        for position, predicate, other in self._neighbors(node):
+            identifier = canonical.get(other) or issuer.get(other) or self.first[other]
+            groups[self._digest(position + predicate + identifier)].append(other)
         return iter(sorted(groups.items()))
 
     def _n_degree(self, node: BNode, issuer: _Issuer) -> tuple[str, _Issuer]:
@@ -379,12 +392,19 @@ class _RDFC:
         """Return a diff key and node order, sharing the input's work budget."""
         return self.serialize(quads), list(self.canonical)
 
-    def serialize(self, quads: Iterable[_OptionalIdentifiedQuadType]) -> str:
+    def canonical_lines(
+        self, quads: Iterable[_OptionalIdentifiedQuadType]
+    ) -> list[str]:
+        """Render the RDF set with issued labels, before ordering for output."""
         self._issue(quads, serialize=True)
         labels = self.canonical
-        lines = list(self.lines)
+        lines = list(self.ground)
         for row in self.rows:
             terms = [labels[t] if _is_blank_in_row(t) else t for t in row]
             lines.append(" ".join(terms) + " .\n")
+        return lines
+
+    def serialize(self, quads: Iterable[_OptionalIdentifiedQuadType]) -> str:
+        lines = self.canonical_lines(quads)
         lines.sort()
         return "".join(lines)
