@@ -23,6 +23,8 @@ def register(runner):
         "plain": lambda i: Literal("ordinary text"),
         "unicode": lambda i: Literal(f"日本語 café 🌍 {i}"),
         "escaped": lambda i: Literal(f'{i} a "quote"\tand a backslash \\\n'),
+        "dense": lambda i: Literal(f"{i:04d}" + '"\t\\\n' * 256),
+        "controls": lambda i: Literal(f"{i:04d}" + "\x00\x0b\x1f\x7f" * 64),
         "long": lambda i: Literal(f"{i:04d}" + "abcdefgh" * 255 + "abcd"),
         "typed": lambda i: Literal(i, datatype=XSD.integer),
         "language": lambda i: Literal(f"bonjour {i}", lang="fr"),

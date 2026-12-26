@@ -51,6 +51,8 @@ def test_registered_workloads():
         "nt.plain",
         "nt.unicode",
         "nt.escaped",
+        "nt.dense",
+        "nt.controls",
         "nt.long",
         "nt.typed",
         "nt.language",
@@ -58,6 +60,10 @@ def test_registered_workloads():
     ):
         text = runner.results[name]
         assert isinstance(text, str) and text
+
+    # Keep these distinct from the short mixed-text case.
+    assert runner.results["nt.dense"].count(r"\"\t\\\n") == 256 * 256
+    assert runner.results["nt.controls"].count(r"\u0000\u000B\u001F\u007F") == 256 * 64
 
 
 def test_areas_partition_the_suite():
