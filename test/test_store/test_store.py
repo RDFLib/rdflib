@@ -282,6 +282,27 @@ def test_quads_requested_context_does_not_leak_memberships() -> None:
     assert list(dataset.quads((*triple, first))) == [(*triple, first.identifier)]
 
 
+def test_shared_membership_tracks_quoted_and_asserted_triples() -> None:
+    store = Memory()
+    quoted = QuotedGraph(store, URIRef("urn:quoted"))
+    asserted = Graph(store, URIRef("urn:asserted"))
+    triple = (URIRef("urn:s"), URIRef("urn:p"), Literal(""))
+    s, p, _ = triple
+    quoted.add(triple)
+    assert list(store.quads(triple)) == []
+    assert list(store.quads(triple, quoted)) == [(*triple, quoted)]
+    assert list(store.quads((s, p, None))) == []
+    assert list(store.quads((s, p, None), quoted)) == [(*triple, quoted)]
+
+    asserted.add(triple)
+    assert list(store.quads(triple)) == [(*triple, asserted)]
+    assert list(store.quads((s, p, None))) == [(*triple, asserted)]
+    asserted.remove(triple)
+    assert list(store.quads(triple)) == []
+    assert list(store.quads((s, p, None))) == []
+    assert list(store.quads(triple, quoted)) == [(*triple, quoted)]
+
+
 def test_quads_preserves_quoted_graph_selection() -> None:
     store = Memory()
     asserted = Graph(store=store, identifier=URIRef("urn:asserted"))

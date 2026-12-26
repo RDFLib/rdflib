@@ -78,7 +78,11 @@ def register(runner):
     named_graph = dataset.graph(first)
     scan("dataset.named", lambda: named_graph, triples)
     selected = (None, None, None, first)
-    scan("dataset.selected", lambda: dataset.quads(selected), [(*t, first) for t in triples])
+    scan(
+        "dataset.selected",
+        lambda: dataset.quads(selected),
+        [(*t, first) for t in triples],
+    )
 
     # Fully bound quad lookups return all memberships of a single triple.
     def lookups(patterns):

@@ -519,7 +519,7 @@ class Memory(Store):
         self, triple: _TripleType, context: _ContextType | None
     ) -> Iterator[_OptionalQuadType]:
         s, p, o = triple
-        key = self.__ctx_to_str(context)
+        key = None if context is None else self.__ctx_to_str(context)
         # Check each term once and stop at the first missing term.
         predicates = self.__spo.get(s)
         if predicates is None:
@@ -531,6 +531,9 @@ class Memory(Store):
         if context is not None:
             if self.__triple_has_context(triple, key):
                 yield s, p, o, context
+        elif not self.__tripleContexts:
+            for graph in self.__default_contexts():
+                yield s, p, o, graph
         else:
             for graph_key in self.__get_context_for_triple(triple, skipQuoted=True):
                 if graph_key is not None:
@@ -708,8 +711,10 @@ class Memory(Store):
 
     def __triple_has_context(self, triple: _TripleType, ctx: str | None) -> bool:
         """return True if the triple exists in the given context"""
-        # type error: Unsupported right operand type for in ("Optional[dict[Optional[str], bool]]")
-        return ctx in self.__tripleContexts.get(triple, self.__defaultContexts)  # type: ignore[operator]
+        contexts = self.__defaultContexts
+        if self.__tripleContexts:
+            contexts = self.__tripleContexts.get(triple, contexts)
+        return contexts is not None and ctx in contexts
 
     def __remove_triple_context(self, triple: _TripleType, ctx):
         """remove the context from the triple"""
