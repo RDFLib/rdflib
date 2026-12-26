@@ -984,6 +984,9 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
         M["_inScope"] = where_scope | set(
             q.valuesClause.var or () if q.valuesClause else ()
         )
+    if q.name in ("SelectQuery", "SubSelect") and not q.projection:
+        # PV of SELECT * also holds variables only used in expressions
+        M["_star"] = True
 
     if q.modifier:
         if q.modifier == "DISTINCT":
@@ -1565,6 +1568,15 @@ class _AlgebraTranslator:
                 project_variables = []
                 expressions = []
                 for var in node.PV:
+                    if (
+                        node._star
+                        and node._inScope is not None
+                        and var not in node._inScope
+                    ):
+                        # PV of SELECT * also holds variables only used in
+                        # expressions. Listing one would let an EXISTS
+                        # substitute it into the subquery.
+                        continue
                     if isinstance(var, Identifier):
                         extend = select_expression_of.pop(var, None)
                         if extend is None:

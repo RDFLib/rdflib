@@ -47,12 +47,14 @@ from rdflib.plugins.sparql.evalutils import (
 from rdflib.plugins.sparql.parserutils import CompValue, value
 from rdflib.plugins.sparql.sparql import (
     AlreadyBound,
+    Bindings,
     FrozenBindings,
     FrozenDict,
     Prologue,
     Query,
     QueryContext,
     SPARQLError,
+    SubstitutedBindings,
 )
 from rdflib.term import BNode, Identifier, Literal, URIRef, Variable
 
@@ -667,8 +669,84 @@ def evalDistinct(
 
 
 def evalProject(ctx: QueryContext, project: CompValue):
+    init = ctx.initBindings
+    if isinstance(init, SubstitutedBindings) and init.substituted:
+        return _evalSubstitutedProject(ctx, project, init)
     res = evalPart(ctx, project.p)
     return (row.project(project.PV) for row in res)
+
+
+def _boundVars(part: Any) -> set[Variable]:
+    """
+    The variables a graph pattern can bind, leaving out those only used in
+    its expressions or on the right of MINUS.
+    """
+    if not isinstance(part, CompValue):
+        return set()
+    name = part.name
+    if name == "BGP":
+        return {t for triple in part.triples for t in triple if isinstance(t, Variable)}
+    if name == "Extend":
+        return _boundVars(part.p) | {part.var}
+    if name in ("Join", "LeftJoin", "Union"):
+        return _boundVars(part.p1) | _boundVars(part.p2)
+    if name == "Minus":
+        return _boundVars(part.p1)
+    if name == "Graph":
+        bound = _boundVars(part.p)
+        if isinstance(part.term, Variable):
+            bound.add(part.term)
+        return bound
+    if name == "ToMultiSet":
+        if isinstance(part.p, CompValue) and part.p.name == "values":
+            return {v for row in part.p.res or () for v in row}
+        return _boundVars(part.p)
+    if name == "Project":
+        if part._star and part._inScope is not None:
+            # PV of SELECT * also holds variables only used in expressions
+            return set(part.PV) & part._inScope
+        return set(part.PV)
+    if name in ("Filter", "OrderBy", "Distinct", "Reduced", "Slice"):
+        return _boundVars(part.p)
+    # anything else, e.g. SERVICE: count every variable in it
+    res: set[Variable] = set()
+
+    def collect(x: Any) -> None:
+        if isinstance(x, Variable):
+            res.add(x)
+        elif isinstance(x, CompValue):
+            for v in x.values():
+                collect(v)
+        elif isinstance(x, (list, tuple, ParseResults)):
+            for v in x:
+                collect(v)
+
+    collect(part)
+    return res
+
+
+def _evalSubstitutedProject(
+    ctx: QueryContext, project: CompValue, init: SubstitutedBindings
+) -> Generator[FrozenBindings, None, None]:
+    # A subquery in an EXISTS pattern gets the substituted values of the
+    # variables it projects; the others are its own variables. Its results
+    # must agree with those values, and take them where they leave them
+    # unbound.
+    projected = _boundVars(project.p) if project._star else project.PV
+    outer = {k: init[k] for k in projected if k in init.substituted}
+    hidden = init.substituted.difference(outer)
+    sub = ctx
+    if hidden:
+        sub = ctx.clone()
+        sub._now = ctx.now
+        sub.initBindings = init.without(hidden)
+        sub.bindings = Bindings(
+            d=((k, v) for k, v in ctx.bindings.items() if k not in hidden)
+        )
+    for row in evalPart(sub, project.p):
+        row = row.project(project.PV)
+        if all(row.get(k) in (None, v) for k, v in outer.items()):
+            yield row.merge(outer) if outer else row
 
 
 def evalSelectQuery(
