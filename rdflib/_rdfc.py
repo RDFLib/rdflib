@@ -72,6 +72,10 @@ def _first_degree_line(row: _Row, node: BNode) -> str:
     return " ".join(terms) + " .\n"
 
 
+def _temporary_label(index: int) -> str:
+    return f"_:b{index}"
+
+
 def _check_max_work(max_work: int | None) -> None:
     if max_work is not None and (type(max_work) is not int or max_work < 0):
         raise ValueError("max_work must be non-negative or None")
@@ -183,12 +187,17 @@ class _RDFC:
 
         return lines, seen
 
-    def _issue(self) -> None:
+    def _issue(
+        self, quads: Iterable[_OptionalIdentifiedQuadType], *, serialize: bool
+    ) -> tuple[dict[str, None], set[_Row]]:
         """§4.4.3. Issue unambiguous labels first, then resolve collisions."""
+        lines, rows_to_render = self._index(quads, serialize=serialize)
+        if not serialize:
+            rows_to_render.clear()
         canonical: _Issuer = {}
         self.canonical = canonical
         if not self.mentions:
-            return
+            return lines, rows_to_render
         groups: dict[str, list[BNode]] = defaultdict(list)
         for node, rows in self.mentions.items():
             digest = self._hash_first_degree(node, rows)
@@ -212,7 +221,9 @@ class _RDFC:
             for node in nodes:
                 if node not in canonical:
                     try:
-                        digest, issuer = self._n_degree(node, {node: "_:b0"})
+                        digest, issuer = self._n_degree(
+                            node, {node: _temporary_label(0)}
+                        )
                     except RecursionError as exc:
                         raise CanonicalizationError(
                             "RDFC recursion limit exceeded"
@@ -238,6 +249,7 @@ class _RDFC:
                             canonical[node] = f"_:c14n{len(canonical)}"
         self.mentions.clear()
         self.first.clear()
+        return lines, rows_to_render
 
     def _hash_first_degree(self, node: BNode, rows: list[_Row]) -> str:
         """§4.6. Feed sorted lines to the hash without joining them first."""
@@ -256,8 +268,7 @@ class _RDFC:
     def bnode_map(
         self, quads: Iterable[_OptionalIdentifiedQuadType]
     ) -> dict[BNode, BNode]:
-        self._index(quads, serialize=False)
-        self._issue()
+        self._issue(quads, serialize=False)
         return {node: BNode(label[2:]) for node, label in self.canonical.items()}
 
     def _incident_rows(self, nodes: Iterable[BNode]) -> set[_Row]:
@@ -265,7 +276,9 @@ class _RDFC:
 
     def _order_key(self, order: tuple[BNode, ...]) -> list[tuple[str, ...]]:
         # Temporary labels are assigned consecutively from _:b0.
-        return self._tie_break({node: f"_:b{i}" for i, node in enumerate(order)})
+        return self._tie_break(
+            {node: _temporary_label(i) for i, node in enumerate(order)}
+        )
 
     def _tie_break(self, issuer: _Issuer) -> list[tuple[str, ...]]:
         """Choose a reproducible order among equal hashes or paths.
@@ -361,7 +374,7 @@ class _RDFC:
                 if label is not None:
                     data.append(label * len(related))
                     continue
-                label = issuer[other] = f"_:b{len(issuer)}"
+                label = issuer[other] = _temporary_label(len(issuer))
                 data.append(label * len(related))
                 stack.append((groups, data, label))
                 groups = self._related(other, issuer)
@@ -401,7 +414,7 @@ class _RDFC:
                 label = self.canonical.get(other) or trial.get(other)
                 if label is None:
                     recurse.append(other)
-                    label = trial[other] = f"_:b{len(trial)}"
+                    label = trial[other] = _temporary_label(len(trial))
                 path += label
             if best and path > best:
                 continue
@@ -428,10 +441,11 @@ class _RDFC:
         self, quads: Iterable[_OptionalIdentifiedQuadType]
     ) -> dict[str, None]:
         """Render the RDF set with issued labels, before ordering for output."""
-        lines, rows = self._index(quads, serialize=True)
-        self._issue()
+        lines, rows = self._issue(quads, serialize=True)
         labels = self.canonical
-        for row in rows:
+        # Release each row as its labeled line takes its place.
+        while rows:
+            row = rows.pop()
             terms = [labels[t] if _is_blank_in_row(t) else t for t in row]
             lines[" ".join(terms) + " .\n"] = None
         return lines
