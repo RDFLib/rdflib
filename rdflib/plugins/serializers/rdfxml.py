@@ -86,9 +86,9 @@ class XMLSerializer(Serializer):
 
         # If provided, write xml:base attribute for the RDF
         if "xml_base" in kwargs:
-            write('   xml:base="%s"\n' % kwargs["xml_base"])
+            write("   xml:base=%s\n" % quoteattr(kwargs["xml_base"]))
         elif self.base:
-            write('   xml:base="%s"\n' % self.base)
+            write("   xml:base=%s\n" % quoteattr(self.base))
         # TODO:
         # assert(
         #    namespaces["http://www.w3.org/1999/02/22-rdf-syntax-ns#"]=='rdf')
@@ -97,9 +97,9 @@ class XMLSerializer(Serializer):
 
         for prefix, namespace in bindings:
             if prefix:
-                write('   xmlns:%s="%s"\n' % (prefix, namespace))
+                write("   xmlns:%s=%s\n" % (prefix, quoteattr(namespace)))
             else:
-                write('   xmlns="%s"\n' % namespace)
+                write("   xmlns=%s\n" % quoteattr(namespace))
         write(">\n")
 
         # write out triples by subject
@@ -155,7 +155,7 @@ class XMLSerializer(Serializer):
                 attributes += ' xml:lang="%s"' % object.language
 
             if object._written_datatype:
-                attributes += ' rdf:datatype="%s"' % object._written_datatype
+                attributes += " rdf:datatype=%s" % quoteattr(object._written_datatype)
 
             write(
                 "%s<%s%s>%s</%s>\n"
