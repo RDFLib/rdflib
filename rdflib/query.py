@@ -371,16 +371,14 @@ class Result:
 
             if self._genbindings:
                 for b in self._genbindings:
-                    if b:  # don't add a result row in case of empty binding {}
-                        self._bindings.append(b)
-                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+                    self._bindings.append(b)
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
                 self._genbindings = None
             else:
                 for b in self._bindings:
-                    if b:  # don't add a result row in case of empty binding {}
-                        # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
-                        yield ResultRow(b, self.vars)  # type: ignore[arg-type]
+                    # type error: Argument 2 to "ResultRow" has incompatible type "Optional[list[Variable]]"; expected "list[Variable]"
+                    yield ResultRow(b, self.vars)  # type: ignore[arg-type]
 
     def __getattr__(self, name: str) -> Any:
         if self.type in ("CONSTRUCT", "DESCRIBE") and self.graph is not None:
@@ -399,18 +397,24 @@ class Result:
         else:
             raise AttributeError("'%s' object has no attribute '%s'" % (self, name))
 
-    def __eq__(self, other: Any) -> bool:
-        try:
-            if self.type != other.type:
-                return False
-            if self.type == "ASK":
-                return self.askAnswer == other.askAnswer
-            elif self.type == "SELECT":
-                return self.vars == other.vars and self.bindings == other.bindings
-            else:
-                return self.graph == other.graph
-        except Exception:
+    def __eq__(self, other: object) -> bool:
+        """Compare results without hiding errors encountered during evaluation.
+
+        Return NotImplemented for objects that are not query results.
+
+        In particular, evaluating lazy SELECT bindings may raise an exception;
+        such a failure does not establish that two results are unequal.
+        """
+        if not isinstance(other, Result):
+            return NotImplemented
+        if self.type != other.type:
             return False
+        if self.type == "ASK":
+            return self.askAnswer == other.askAnswer
+        elif self.type == "SELECT":
+            return self.vars == other.vars and self.bindings == other.bindings
+        else:
+            return self.graph == other.graph
 
 
 class ResultParser:

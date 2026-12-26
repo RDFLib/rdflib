@@ -163,9 +163,8 @@ class Context:
 
     def subcontext(self, source: Any, propagate: bool = True) -> Context:
         # IMPROVE: to optimize, implement SubContext with parent fallback support
-        parent = self.parent if self.propagate is False else self
-        # type error: Item "None" of "Optional[Context]" has no attribute "_subcontext"
-        return parent._subcontext(source, propagate)  # type: ignore[union-attr]
+        parent = self if self.propagate or self.parent is None else self.parent
+        return parent._subcontext(source, propagate)
 
     def _subcontext(
         self, source: Any, propagate: bool, override_protected: bool = False
@@ -194,6 +193,8 @@ class Context:
         self._prefixes = {}
         self.active = False
         self.propagate = True
+        # A null context has no previous context (Context Processing 5.1.2).
+        self.parent = None
 
     def get_context_for_term(self, term: Term | None) -> Context:
         if term and term.context is not UNDEF:
@@ -203,7 +204,7 @@ class Context:
             )
         return self
 
-    def get_context_for_type(self, node: Any) -> Context | None:
+    def _type_context_source(self, node: Any) -> _ContextSourceType:
         if self.version >= 1.1:
             rtype = self.get_type(node) if isinstance(node, dict) else None
             if not isinstance(rtype, list):
@@ -220,11 +221,14 @@ class Context:
                     break
 
             if typeterm and typeterm.context:
-                subcontext = self.subcontext(typeterm.context, propagate=False)
-                if subcontext:
-                    return subcontext
+                return typeterm.context
+        return None
 
-        return self.parent if self.propagate is False else self
+    def get_context_for_type(self, node: Any) -> Context | None:
+        source = self._type_context_source(node)
+        if source is not None:
+            return self.subcontext(source, propagate=False)
+        return self if self.propagate or self.parent is None else self.parent
 
     def get_id(self, obj: dict[str, Any]) -> Any:
         return self._get(obj, ID)
@@ -308,6 +312,10 @@ class Context:
         else:
             # "@container": null is the same as no container (§9.15.1)
             container_set = set()
+
+        if TYPE in container_set and coercion is UNDEF:
+            # Create Term Definition (JSON-LD 1.1 API 4.2.2) step 19.4.1
+            coercion = ID
 
         term = Term(
             idref,

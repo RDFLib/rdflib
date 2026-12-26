@@ -4,6 +4,8 @@ from unittest.mock import patch
 import pytest
 
 import rdflib
+from rdflib.graph import QuotedGraph
+from rdflib.plugins.stores import memory
 
 
 @pytest.fixture(scope="function", params=["SimpleMemory", "Memory"])
@@ -62,27 +64,26 @@ def test_dataset_difference_reuses_contexts_for_a_shared_triple():
     for graph_id in (first, second):
         right.graph(graph_id).add(triple)
 
-    with patch.object(
-        right.store,
-        "_Memory__get_context_for_triple",
-        wraps=right.store._Memory__get_context_for_triple,
-    ) as scan:
+    memberships = right.store._Memory__tripleContexts[triple]
+    with patch.object(memory, "_asserted_keys", wraps=memory._asserted_keys) as scan:
         difference = left - right
 
-    assert scan.call_count == 1
+    assert sum(call.args[0] is memberships for call in scan.call_args_list) == 1
     assert set(difference) == {(*triple, third)}
     _, contexts = next(right.store.triples(triple, context=right.graph(first)))
     assert set(contexts) == {right.graph(first), right.graph(second)}
 
 
 def test_memory_reads_graph_pickled_before_context_cache():
-    graph = rdflib.Graph()
+    graph = rdflib.Dataset()
     triple = (rdflib.URIRef("urn:s"), rdflib.URIRef("urn:p"), rdflib.Literal("value"))
-    graph.add(triple)
+    graph.default_graph.add(triple)
+    graph.graph(rdflib.URIRef("urn:other")).add(triple)
     # Simulate a graph saved before Memory had a context cache.
     vars(graph.store).pop("_Memory__last_contexts", None)
     restored = pickle.loads(pickle.dumps(graph))
-    assert triple in restored
+    assert triple in restored.default_graph
+    assert len(list(restored.store.contexts(triple))) == 2
 
 
 def test_memory_contexts_are_snapshots_across_changes():
@@ -116,3 +117,51 @@ def test_membership_does_not_pickle_lookup_graph():
 
     assert (subject, predicate, lookup, first) in dataset
     assert b"urn:foreign" not in pickle.dumps(dataset)
+
+
+@pytest.mark.parametrize("quoted", [False, True])
+def test_memory_contexts_survive_membership_changes(quoted: bool) -> None:
+    dataset = rdflib.Dataset()
+    store = dataset.store
+    first = (
+        QuotedGraph(store, rdflib.URIRef("urn:first"))
+        if quoted
+        else dataset.graph(rdflib.URIRef("urn:first"))
+    )
+    second = dataset.graph(rdflib.URIRef("urn:second"))
+    triple = (rdflib.URIRef("urn:s"), rdflib.URIRef("urn:p"), rdflib.Literal(1))
+    first.add(triple)
+
+    # Each iterator must retain the memberships at the time of the lookup.
+    _, original = next(store.triples((None, None, None), context=first))
+    second.add(triple)
+    shared = store.contexts(triple)
+    first.remove(triple)
+
+    assert list(original) == ([] if quoted else [first])
+    assert set(shared) == ({second} if quoted else {first, second})
+    assert list(store.contexts(triple)) == [second]
+
+
+def test_partial_lookup_keeps_shared_and_overridden_memberships() -> None:
+    dataset = rdflib.Dataset()
+    first = dataset.default_graph
+    second = dataset.graph(rdflib.URIRef("urn:second"))
+    s, p = rdflib.URIRef("urn:s"), rdflib.URIRef("urn:p")
+    shared = (s, p, rdflib.Literal(1))
+    other = (s, p, rdflib.Literal(2))
+    first.add(shared)
+    first.add(other)
+    second.add(shared)
+
+    # Defer consuming both context iterators until the memberships have changed.
+    matches = dict(dataset.store.triples((s, p, None)))
+    second.remove(shared)
+    second.add(other)
+    assert set(matches[shared]) == {first, second}
+    assert list(matches[other]) == [first]
+    assert set(dataset.store.quads((s, p, None))) == {
+        (*shared, first),
+        (*other, first),
+        (*other, second),
+    }
