@@ -100,10 +100,12 @@ class TSVResultParser(ResultParser):
         while True:
             line = source.readline()
             if not line:
+                # EOF: a header-only document has no solution rows.
                 break
+            # Strip only the line ending. An empty line is a solution whose
+            # fields are all unbound (SPARQL 1.1 TSV §4.1); with one variable
+            # that solution is written as a blank line.
             line = line.strip("\r\n")
-            if line == "":
-                continue
 
             row = ROW.parse_string(line, parse_all=True)
             this_row_dict = {}
