@@ -440,6 +440,27 @@ def test_repeated_walks_preserve_labels_and_work_limit() -> None:
     assert canonical_nquads(left) != canonical_nquads(right)
 
 
+def test_tied_paths_keep_numeric_issuance_order() -> None:
+    # RDFC §4.4.3 step 5.3.1. Two cycles force ties between walks whose
+    # temporary labels reach _:b10. Sorting the labels puts _:b10 before _:b2.
+    expected = "".join(
+        sorted(
+            f"_:c14n{start + i} <urn:p> _:c14n{start + (i - 1) % 14} .\n"
+            for start in (0, 14)
+            for i in range(14)
+        )
+    )
+    for reverse in (False, True):
+        graph = Graph()
+        for prefix in ("left", "right"):
+            nodes = [BNode(f"{prefix}{i}") for i in range(14)]
+            if reverse:
+                nodes.reverse()
+            for i, node in enumerate(nodes):
+                graph.add((nodes[i - 1], P, node))
+        assert canonical_nquads(graph) == expected
+
+
 def test_multiset_paths() -> None:
     data = Dataset()
     for _ in range(2):
