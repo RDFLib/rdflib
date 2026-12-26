@@ -124,6 +124,19 @@ def test_full_graph_scan_preserves_snapshot() -> None:
     assert len(second) == 3
 
 
+def test_store_quads_reads_mutable_pattern_on_first_iteration() -> None:
+    graph = Graph()
+    triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
+    graph.add(triple)
+    graph.add((URIRef("urn:other"), triple[1], triple[2]))
+
+    # A list also works at runtime, even though the API specifies a tuple.
+    pattern: list[URIRef | None] = [None, None, None]
+    scan = graph.store.quads(pattern)  # type: ignore[arg-type]
+    pattern[0] = triple[0]
+    assert list(scan) == [(*triple, graph)]
+
+
 def test_full_quad_scan_snapshots_memberships_when_each_triple_is_reached() -> None:
     dataset = Dataset()
     first = dataset.default_graph
