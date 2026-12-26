@@ -40,3 +40,13 @@ class TestHexBinaryCase:
         assert b_str1 == b_str1b
         assert b_str1b.decode("utf-8") == str1
         assert str(l1b) == hex_str1
+
+    def test_leading_hash(self):
+        # A leading '#' is not part of the xsd:hexBinary lexical space, but
+        # real-world data (e.g. CSS color values) sometimes carries one.
+        # Decode it to bytes instead of warning and returning None.
+        l = Literal("#696969", datatype=XSD.hexBinary)  # noqa: E741
+        assert l.toPython() == b"\x69\x69\x69"
+        # It is still outside the lexical space, so it stays ill-typed.
+        assert l.ill_typed is True
+        assert Literal("696969", datatype=XSD.hexBinary).ill_typed is False
