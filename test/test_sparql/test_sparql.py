@@ -1361,6 +1361,14 @@ def test_order_by_expression_erroring_for_every_solution(order_by: str) -> None:
     assert sorted(rows) == [(Literal(1),), (Literal(2),)]
 
 
+def test_empty_values_block_has_no_solutions() -> None:
+    """A VALUES block with no rows is an empty multiset, not an error."""
+    graph = Graph()
+    graph.add((URIRef("urn:a"), URIRef("urn:p"), Literal(1)))
+    query = "SELECT ?s WHERE { ?s ?p ?o VALUES ?s { } }"
+    assert list(graph.query(query)) == []
+
+
 @pytest.mark.parametrize("op", [">", "<", ">=", "<="])
 def test_ordering_a_string_against_a_number_is_a_type_error(op: str) -> None:
     """`"n/a" > 26` has no SPARQL operator, so the FILTER drops the string."""
