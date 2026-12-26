@@ -509,8 +509,8 @@ class Memory(Store):
 
         match triple_pattern:
             case (s, p, o):
-                if s is None and p is None and o is None and context is None:
-                    return self.__all_quads()
+                if s is None and p is None and o is None:
+                    return self.__all_quads(context)
                 if s is not None and p is not None and o is not None:
                     return self.__quads_for_triple((s, p, o), context)
         return Store.quads(self, triple_pattern, context)
@@ -536,7 +536,13 @@ class Memory(Store):
                 if graph_key is not None:
                     yield s, p, o, self.__context_obj_map[graph_key]
 
-    def __all_quads(self) -> Iterator[_OptionalQuadType]:
+    def __all_quads(self, context: _ContextType | None) -> Iterator[_OptionalQuadType]:
+        if context is not None:
+            # Take the snapshot on first iteration, as in Store.quads().
+            for s, p, o in self.triples_for_context(context):
+                yield s, p, o, context
+            return
+
         def asserted_keys(contexts: dict[str | None, bool]) -> list[str]:
             # None indexes the union, not a graph membership.
             return [

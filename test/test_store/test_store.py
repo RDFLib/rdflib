@@ -38,6 +38,10 @@ def test_graph_and_quads_preserve_custom_triples_override() -> None:
 
     assert list(dataset.quads(hidden)) == []
     assert list(store.quads(hidden, named)) == []
+    assert set(store.quads((None, None, None), named)) == {
+        (*triple, named),
+        (*other, named),
+    }
     assert set(named) == {triple, other}
     assert set(dataset.quads()) == {
         (*triple, dataset.default_graph.identifier),
@@ -242,6 +246,26 @@ def test_bound_quad_lookup_reads_memberships_on_first_iteration() -> None:
         (*triple, extra.identifier),
     }
     assert list(dataset.store.quads(triple, second)) == []
+
+
+def test_selected_graph_quad_scan_snapshots_on_first_iteration() -> None:
+    dataset = Dataset()
+    graph = dataset.graph(URIRef("urn:g"))
+    other = dataset.graph(URIRef("urn:other"))
+    pattern = (None, None, None)
+    scan = dataset.store.quads(pattern, graph)
+    rows = [(URIRef(s), URIRef("urn:p"), Literal(1)) for s in ("urn:a", "urn:b")]
+    for row in rows:
+        graph.add(row)
+        other.add(row)
+
+    first = next(scan)
+    graph.remove(pattern)
+    second = next(scan)
+    assert first[3] is second[3] is graph
+    assert {first[:3], second[:3]} == set(rows)
+    assert list(scan) == []
+    assert list(dataset.store.quads(pattern, graph)) == []
 
 
 def test_quads_requested_context_does_not_leak_memberships() -> None:

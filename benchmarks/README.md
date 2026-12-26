@@ -128,6 +128,10 @@ to exercise six-character Unicode escapes.
 The insertion case times graph creation and 2,000 adds. It collects cyclic
 garbage outside timing after at most four loads, so it excludes collection cost.
 
+`dataset.named` iterates the first graph directly and yields 2,000 triples.
+`dataset.selected` calls `Dataset.quads((None, None, None, first))` and yields
+the same 2,000 statements as quads with their graph identifier.
+
 The four exact dataset lookup benchmarks each consume 200 calls to
 `Dataset.quads((s, p, o))` with all three terms specified and the graph open.
 `dataset.hit` uses freshly constructed triples shared by both graphs, returning
