@@ -18,6 +18,7 @@ if TYPE_CHECKING:
         Graph,
         _ContextType,
         _ObjectType,
+        _OptionalQuadType,
         _PredicateType,
         _SubjectType,
         _TriplePatternType,
@@ -518,6 +519,39 @@ class Memory(Store):
             return super().triples_for_context(context)
 
         return iter(self.__context_snapshot(self.__ctx_to_str(context)))
+
+    def quads(
+        self, triple_pattern: _TriplePatternType, context: _ContextType | None = None
+    ) -> Iterator[_OptionalQuadType]:
+        """Scan the union directly for unrestricted reads of a plain Memory store."""
+        # Subclasses may restrict visibility in triples().
+        if type(self) is Memory and context is None:
+            match triple_pattern:
+                case (None, None, None):
+                    return self.__all_quads()
+        return super().quads(triple_pattern, context)
+
+    def __all_quads(self) -> Iterator[_OptionalQuadType]:
+        def asserted_keys(contexts: dict[str | None, bool]) -> list[str]:
+            # None indexes the union, not a graph membership.
+            return [
+                key
+                for key, quoted in contexts.items()
+                if key is not None and not quoted
+            ]
+
+        if self.__defaultContexts is None:
+            return
+        # The shared memberships are immutable. Snapshot any overrides when
+        # we reach their triple, before yielding its first quad.
+        shared = asserted_keys(self.__defaultContexts)
+        overrides = self.__tripleContexts
+        for triple in self.__context_snapshot(None):
+            contexts = overrides.get(triple) if overrides else None
+            keys = shared if contexts is None else asserted_keys(contexts)
+            s, p, o = triple
+            for key in keys:
+                yield s, p, o, self.__context_obj_map[key]
 
     def bind(self, prefix: str, namespace: URIRef, override: bool = True) -> None:
         # should be identical to `SimpleMemory.bind`
