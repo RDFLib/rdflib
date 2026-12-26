@@ -526,13 +526,16 @@ class Memory(Store):
         """Use the membership indexes for full scans and exact triple lookups."""
         # Subclasses may filter triples(). Leave mutable patterns for
         # triples() to read when iteration begins.
-        if type(self) is Memory and type(triple_pattern) is tuple:
-            match triple_pattern:
-                case (None, None, None) if context is None:
+        if type(self) is not Memory or type(triple_pattern) is not tuple:
+            return super().quads(triple_pattern, context)
+
+        match triple_pattern:
+            case (s, p, o):
+                if s is None and p is None and o is None and context is None:
                     return self.__all_quads()
-                case (s, p, o) if s is not None and p is not None and o is not None:
+                if s is not None and p is not None and o is not None:
                     return self.__quads_for_triple((s, p, o), context)
-        return super().quads(triple_pattern, context)
+        return Store.quads(self, triple_pattern, context)
 
     def __quads_for_triple(
         self, triple: _TripleType, context: _ContextType | None

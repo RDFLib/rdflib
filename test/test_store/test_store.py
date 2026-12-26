@@ -127,6 +127,20 @@ def test_full_graph_scan_preserves_snapshot() -> None:
     assert len(second) == 3
 
 
+def test_memory_subclass_uses_next_quads_implementation() -> None:
+    class FilteredStore(Store):
+        def quads(self, triple_pattern, context=None):
+            return iter(())
+
+    class FilteredMemory(Memory, FilteredStore):
+        pass
+
+    dataset = Dataset(store=FilteredMemory())
+    s, p, o = URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o")
+    dataset.add((s, p, o))
+    assert list(dataset.quads((s, p, None))) == []
+
+
 def test_store_quads_reads_mutable_pattern_on_first_iteration() -> None:
     graph = Graph()
     triple = (URIRef("urn:s"), URIRef("urn:p"), URIRef("urn:o"))
