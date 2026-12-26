@@ -2370,7 +2370,8 @@ def _date_has_timezone(lexical: str | bytes) -> bool:
     if isinstance(lexical, bytes):
         lexical = lexical.decode("utf-8")
     pattern = r"-?[0-9]{4,}-[0-9]{2}-[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2})"
-    return re.fullmatch(pattern, lexical) is not None
+    # Ignore XML whitespace for detection only (XSD 1.1 Part 2, §3.3.9.3).
+    return re.fullmatch(pattern, lexical.strip(" \t\r\n")) is not None
 
 
 _AnyT = TypeVar("_AnyT", bound=Any)

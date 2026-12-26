@@ -1005,13 +1005,19 @@ def test_literal_construction_value_class(
     assert lexical == f"{literal}"
 
 
-def test_date_timezone_round_trip() -> None:
+@pytest.mark.parametrize("trailing", ["", " ", "\t", "\n", "\r"])
+def test_date_timezone_round_trip(trailing: str) -> None:
     graph = rdflib.Graph()
-    dates = {"2015-09-24Z", "2015-09-24-06:00", "2015-09-24+05:30"}
+    dates = {
+        "2015-09-24Z",
+        f"2015-09-24-06:00{trailing}",
+        f"2015-09-24+05:30{trailing}",
+    }
     for lexical in dates:
         literal = Literal(lexical, datatype=XSD.date, normalize=False)
         graph.add((EGDC.s, EGDC.p, literal.normalize()))
 
+    assert {str(obj) for obj in graph.objects(EGDC.s, EGDC.p)} == dates
     parsed = rdflib.Graph().parse(data=graph.serialize(format="ttl"), format="ttl")
     assert {str(obj) for obj in parsed.objects(EGDC.s, EGDC.p)} == dates
 
