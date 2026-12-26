@@ -43,7 +43,7 @@ To exercise the current checkout, including uncommitted edits, run a single pass
 uv run --locked --group benchmark python -m benchmarks.run --in-process
 ```
 
-Add `--area stores` or `--area serializers` to that command to run one area.
+Add `--area stores`, `--area serializers` or `--area canonicalization` to that command to run one area.
 The comparison command always runs all registered areas.
 
 To run the policy tests and the optional pyperf subprocess test together, use
@@ -55,7 +55,8 @@ uv run --locked --group benchmark pytest --earl-output-dir /tmp/rdflib-earl test
 ## Interpret the table
 
 Each round pairs the revisions within each area. On odd rounds the order is
-stores base, stores candidate, serializers base, serializers candidate. Even
+stores base, stores candidate, serializers base, serializers candidate,
+canonicalization base, canonicalization candidate. Even
 rounds reverse the two revisions within each area. Every step uses its own
 Python process. All steps run sequentially on one runner. This brings matching
 measurements closer in time at the cost of extra interpreter startups.
@@ -101,7 +102,7 @@ to a PR. No timing blocks a merge.
 ## Add a case
 
 See the [developer guide](../docs/developers.md#add-a-workload) for a worked example.
-Add cases to `workloads/stores.py` or `workloads/serializers.py`. For a new area,
+Add cases to the relevant module in `workloads/`. For a new area,
 add a module with a `register(runner)` function under `workloads/` and list its
 module name in `AREAS` in `benchmarks/__init__.py`.
 Use a stable, unique name and check the result in
@@ -138,3 +139,15 @@ The four exact dataset lookup benchmarks each consume 200 calls to
 400 quads per batch. `dataset.miss_subject`, `dataset.miss_predicate` and
 `dataset.miss_object` vary the first unmatched term and return no quads.
 These cases measure quad iteration separately from graph membership tests.
+
+The canonicalization area times one `graph.serialize(format="nt", canon=True)`
+on an in-memory graph. It includes sorting and producing the output string.
+On versions before the switch this measures RGDA1. On current versions it
+uses RDFC-1.0. The same call works across the transition.
+`canonical.ground` has 256 statements without blank nodes.
+`canonical.distinct` has 256 blank nodes with distinct literal values.
+`canonical.related` has 64 two-statement chains whose roots need N-degree
+hashing to distinguish them. `canonical.chain` links 33 blank nodes with
+the same predicate, requiring longer walks from the internal nodes.
+Input construction, sorted output checks and
+round-trip comparison run outside the timer.

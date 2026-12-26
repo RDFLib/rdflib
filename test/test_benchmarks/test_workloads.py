@@ -7,7 +7,7 @@ import pytest
 
 import rdflib
 from benchmarks import AREAS, run
-from benchmarks.workloads import serializers, stores
+from benchmarks.workloads import canonicalization, serializers, stores
 from rdflib import Dataset, Graph, URIRef
 
 
@@ -65,6 +65,26 @@ def test_registered_workloads():
     # Keep these distinct from the short mixed-text case.
     assert runner.results["nt.dense"].count(r"\"\t\\\n") == 256 * 256
     assert runner.results["nt.controls"].count(r"\u0000\u000B\u001F\u007F") == 256 * 64
+
+    assert len(runner.results["canonical.ground"].splitlines()) == 256
+    for kind, count in (("distinct", 256), ("related", 128), ("chain", 32)):
+        rows = runner.results[f"canonical.{kind}"].splitlines()
+        assert len(rows) == count
+        assert all(row.startswith("_:c14n") for row in rows)
+
+
+def test_missing_canonical_labels(monkeypatch):
+    serialize = Graph.serialize
+
+    def sorted_without_canonical_labels(self, *args, **kwargs):
+        kwargs["canon"] = False
+        return "".join(
+            sorted(serialize(self, *args, **kwargs).splitlines(keepends=True))
+        )
+
+    monkeypatch.setattr(Graph, "serialize", sorted_without_canonical_labels)
+    with pytest.raises(ValueError, match="canonical.distinct"):
+        canonicalization.register(Mock())
 
 
 def test_areas_partition_the_suite():
