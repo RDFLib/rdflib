@@ -276,8 +276,8 @@ class Memory(Store):
     formula_aware = True
     graph_aware = True
 
-    # Older pickles restore instance state without calling __init__.
-    __last_contexts: tuple[dict[str | None, bool], list[str]] | None = None
+    # Older pickles omit this attribute and continue to work without caching.
+    __context_cache: list[tuple[dict[str | None, bool], list[str]] | None] | None = None
 
     def __init__(
         self,
@@ -305,6 +305,8 @@ class Memory(Store):
         self.__namespace: dict[str, URIRef] = {}
         self.__prefix: dict[URIRef, str] = {}
         self.__context_obj_map: dict[str, Graph] = {}
+        # Shallow copies share the indexes and must invalidate the same cache.
+        self.__context_cache = [None]
         self.__tripleContexts: dict[_TripleType, dict[str | None, bool]] = {}
         self.__contextTriples: dict[str | None, set[_TripleType]] = {None: set()}
         # all contexts used in store (unencoded)
@@ -654,7 +656,8 @@ class Memory(Store):
         quoted: bool,
     ) -> None:
         """add the given context to the set of contexts for the triple"""
-        self.__last_contexts = None
+        if self.__context_cache is not None:
+            self.__context_cache[0] = None
         ctx = self.__ctx_to_str(context)
         quoted = bool(quoted)
         if triple_exists:
@@ -723,7 +726,8 @@ class Memory(Store):
 
     def __remove_triple_context(self, triple: _TripleType, ctx):
         """remove the context from the triple"""
-        self.__last_contexts = None
+        if self.__context_cache is not None:
+            self.__context_cache[0] = None
         # type error: Item "None" of "Optional[dict[Optional[str], bool]]" has no attribute "copy"
         ctxs = self.__tripleContexts.get(triple, self.__defaultContexts).copy()  # type: ignore[union-attr]
         del ctxs[ctx]
@@ -776,12 +780,14 @@ class Memory(Store):
             return self.__default_contexts()
         # Dataset difference probes a shared triple once per graph. Cache by
         # mapping identity so lookup terms from other stores are never retained.
-        cached = self.__last_contexts
+        cache = self.__context_cache
+        cached = cache[0] if cache is not None else None
         if cached is not None and cached[0] is memberships:
             keys = cached[1]
         else:
             keys = _asserted_keys(memberships)
-            self.__last_contexts = (memberships, keys) if len(keys) > 1 else None
+            if cache is not None:
+                cache[0] = (memberships, keys) if len(keys) > 1 else None
         return (self.__context_obj_map[key] for key in keys)
 
     # type error: Missing return statement

@@ -1,3 +1,4 @@
+import copy
 import pickle
 from unittest.mock import patch
 
@@ -80,7 +81,7 @@ def test_memory_reads_graph_pickled_before_context_cache():
     graph.default_graph.add(triple)
     graph.graph(rdflib.URIRef("urn:other")).add(triple)
     # Simulate a graph saved before Memory had a context cache.
-    vars(graph.store).pop("_Memory__last_contexts", None)
+    vars(graph.store).pop("_Memory__context_cache", None)
     restored = pickle.loads(pickle.dumps(graph))
     assert triple in restored.default_graph
     assert len(list(restored.store.contexts(triple))) == 2
@@ -165,3 +166,18 @@ def test_partial_lookup_keeps_shared_and_overridden_memberships() -> None:
         (*other, first),
         (*other, second),
     }
+
+
+def test_shallow_copy_invalidates_shared_memberships() -> None:
+    dataset = rdflib.Dataset()
+    triple = (rdflib.URIRef("urn:s"), rdflib.URIRef("urn:p"), rdflib.Literal(1))
+    first = dataset.graph(rdflib.URIRef("urn:first"))
+    second = dataset.graph(rdflib.URIRef("urn:second"))
+    first.add(triple)
+    second.add(triple)
+    other = copy.copy(dataset.store)
+    original = dataset.store.contexts(triple)
+    third = rdflib.Graph(store=other, identifier=rdflib.URIRef("urn:third"))
+    third.add(triple)
+    assert set(original) == {first, second}
+    assert set(dataset.store.contexts(triple)) == {first, second, third}
