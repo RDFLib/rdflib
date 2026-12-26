@@ -539,8 +539,11 @@ class Memory(Store):
     ) -> Iterator[_OptionalQuadType]:
         s, p, o = triple
         key = self.__ctx_to_str(context)
-        # Reject absent subjects before hashing the predicate and object.
-        if s not in self.__spo or triple not in self.__contextTriples.get(key, ()):
+        # Reject missing prefixes before hashing a potentially expensive literal.
+        predicates = self.__spo.get(s)
+        if predicates is None or p not in predicates:
+            return
+        if triple not in self.__contextTriples.get(key, ()):
             return
 
         if context is not None:
