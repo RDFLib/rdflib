@@ -272,9 +272,10 @@ def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
     text = string(expr.arg)
     replacement = string(expr.replacement)
 
-    # python uses \1, xpath/sparql uses $1
+    # python uses \g<1>, xpath/sparql uses $1; \g<N> also covers "$0" (the whole
+    # match), which \0 would turn into a NUL character
     # type error: Incompatible types in assignment (expression has type "str", variable has type "Literal")
-    replacement = re.sub("\\$([0-9]*)", r"\\\1", replacement)  # type: ignore[assignment]
+    replacement = re.sub(r"\$([0-9]+)", r"\\g<\1>", replacement)  # type: ignore[assignment]
 
     pattern, cFlag = _xpath_regex(string(expr.pattern), expr.flags)
 
