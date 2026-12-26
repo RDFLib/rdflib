@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from rdflib import RDF, BNode, Graph, Literal, URIRef
+from rdflib import RDF, RDFS, BNode, Dataset, Graph, Literal, URIRef
 from rdflib.collection import Collection
 from rdflib.term import Node
 
@@ -134,6 +134,109 @@ def test_in_range_item_access() -> None:
     del c[2]
     assert list(c) == [Literal("x"), Literal("b")]
     assert len(g) == 4
+
+
+@pytest.mark.parametrize("store", ["Memory", "SimpleMemory"])
+def test_delitem_first(store: str) -> None:
+    g = Graph(store)
+    head = BNode()
+    c = Collection(g, head, [Literal("a"), Literal("b"), Literal("c")])
+
+    del c[0]
+    assert list(c) == [Literal("b"), Literal("c")]
+    assert c[0] == Literal("b")
+    assert g.value(head, RDF.first) == Literal("b")
+    assert len(g) == 4
+
+    del c[0]
+    assert list(c) == [Literal("c")]
+    assert len(g) == 2
+
+    del c[0]
+    assert len(g) == 0
+
+
+def test_delitem_first_leaves_shared_tail_unchanged() -> None:
+    g = Graph()
+    head1, head2, tail = BNode(), BNode(), BNode()
+    Collection(g, tail, [Literal("c"), Literal("d")])
+    for head, item in ((head1, "a"), (head2, "b")):
+        g.add((head, RDF.first, Literal(item)))
+        g.add((head, RDF.rest, tail))
+    c1, c2 = Collection(g, head1), Collection(g, head2)
+
+    del c1[0]
+
+    assert [c1[0], c1[1]] == [Literal("c"), Literal("d")]
+    assert list(c2) == [Literal("b"), Literal("c"), Literal("d")]
+
+
+def test_delitem_first_moves_only_the_list_triples() -> None:
+    g = Graph()
+    head = BNode()
+    c = Collection(g, head, [Literal("a"), Literal("b")])
+    second = g.value(head, RDF.rest)
+    assert isinstance(second, BNode)
+    g.add((head, RDFS.label, Literal("head")))
+    g.add((second, RDFS.label, Literal("second")))
+
+    del c[0]
+
+    assert list(c) == [Literal("b")]
+    assert list(g.objects(head, RDFS.label)) == [Literal("head")]
+    assert (second, RDFS.label, Literal("second")) in g
+
+
+def test_delitem_first_preserves_tail_referenced_in_another_graph() -> None:
+    dataset = Dataset()
+    g = dataset.graph(URIRef("urn:list"))
+    other = dataset.graph(URIRef("urn:other"))
+    head = BNode()
+    c = Collection(g, head, [Literal("a"), Literal("b"), Literal("c")])
+    tail = g.value(head, RDF.rest)
+    assert isinstance(tail, BNode)
+    other.add((head, RDF.rest, tail))
+
+    del c[0]
+
+    assert list(c) == [Literal("b"), Literal("c")]
+    assert (head, RDF.rest, tail) in other
+    assert list(g.items(tail)) == [Literal("b"), Literal("c")]
+
+
+def test_delitem_first_preserves_named_tail() -> None:
+    g = Graph()
+    head, tail = BNode(), URIRef("urn:tail")
+    g.add((head, RDF.first, Literal("a")))
+    g.add((head, RDF.rest, tail))
+    Collection(g, tail, [Literal("b")])
+    c = Collection(g, head)
+
+    del c[0]
+
+    assert list(c) == list(g.items(tail)) == [Literal("b")]
+
+
+@pytest.mark.parametrize("unsupported", [True, False])
+def test_delitem_first_without_memberships(
+    monkeypatch: pytest.MonkeyPatch, unsupported: bool
+) -> None:
+    g = Graph()
+    head = BNode()
+    c = Collection(g, head, [Literal("a"), Literal("b")])
+    tail = g.value(head, RDF.rest)
+    assert isinstance(tail, BNode)
+
+    def quads(pattern: object) -> object:
+        if unsupported:
+            raise NotImplementedError
+        return iter(())
+
+    monkeypatch.setattr(g.store, "quads", quads)
+
+    del c[0]
+
+    assert list(c) == list(g.items(tail)) == [Literal("b")]
 
 
 def test_empty_list() -> None:
