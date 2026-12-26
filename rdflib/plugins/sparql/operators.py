@@ -186,7 +186,7 @@ def Builtin_CEIL(expr: Expr, ctx) -> Literal:
 
     l_ = expr.arg
     value = _number(l_)
-    if not _is_finite(value):
+    if not _needs_rounding(value):
         return l_
     return Literal(int(math.ceil(value)), datatype=l_.datatype)
 
@@ -197,7 +197,7 @@ def Builtin_FLOOR(expr: Expr, ctx) -> Literal:
     """
     l_ = expr.arg
     value = _number(l_)
-    if not _is_finite(value):
+    if not _needs_rounding(value):
         return l_
     return Literal(int(math.floor(value)), datatype=l_.datatype)
 
@@ -209,7 +209,7 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
 
     l_ = expr.arg
     v = _number(l_)
-    if not _is_finite(v):
+    if not _needs_rounding(v):
         return l_
     value = Decimal(v)
     rounding = ROUND_HALF_UP if v > 0 else ROUND_HALF_DOWN
@@ -220,11 +220,12 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
     return Literal(result, datatype=l_.datatype)
 
 
-def _is_finite(value: Union[int, Decimal, float]) -> bool:
-    """Tell INF, -INF and NaN, which rounding leaves as they are, from other numbers."""
-    if isinstance(value, Decimal):
-        return value.is_finite()
-    return isinstance(value, int) or math.isfinite(value)
+def _needs_rounding(value: Union[int, Decimal, float]) -> bool:
+    """XPath F&O §4.4 leaves floating-point infinities and NaN unchanged."""
+    if isinstance(value, Decimal) and not value.is_finite():
+        # Python bindings can bypass the xsd:decimal lexical check.
+        raise SPARQLTypeError("An xsd:decimal value must be finite")
+    return not isinstance(value, float) or math.isfinite(value)
 
 
 # XPath regex flags (https://www.w3.org/TR/xpath-functions/#flags) that map to

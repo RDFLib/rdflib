@@ -241,14 +241,14 @@ def test_round_preserves_decimal_precision() -> None:
 
 @pytest.mark.parametrize("function", ["CEIL", "FLOOR", "ROUND"])
 @pytest.mark.parametrize("value", ["Infinity", "-Infinity", "NaN"])
-def test_rounding_keeps_non_finite_decimals(function: str, value: str) -> None:
-    # A query can't write these, but Python code can bind them.
+def test_rounding_rejects_non_finite_decimals(function: str, value: str) -> None:
+    # Python bindings bypass the xsd:decimal lexical check (XSD 1.1 §3.3.3).
     literal = Literal(Decimal(value))
     result = Graph().query(
-        f"SELECT ({function}(?value) AS ?rounded) {{}}",
+        f"SELECT ?value ({function}(?value) AS ?rounded) {{}}",
         initBindings={"value": literal},
     )
-    assert list(result) == [(literal,)]
+    assert list(result) == [(literal, None)]
 
 
 @pytest.mark.parametrize(
