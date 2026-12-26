@@ -174,6 +174,22 @@ EG = Namespace("https://example.com/")
         # Flags that fail to evaluate make the call an error: nothing is bound.
         (r'REGEX("A", "a", STR(1 / 0))', None),
         (r'REPLACE("A", "a", "Z", STR(1 / 0))', None),
+        # INF and NaN are already rounded (XPath F&O 4.4), an ill-typed number is
+        # an error.
+        *(
+            (
+                f'{function}("{value}"^^xsd:{datatype})',
+                Literal(value, datatype=XSD[datatype]),
+            )
+            for function in ("CEIL", "FLOOR", "ROUND")
+            for value in ("INF", "-INF", "NaN")
+            for datatype in ("double", "float")
+        ),
+        *(
+            (f'{function}("x"^^xsd:{datatype})', None)
+            for function in ("CEIL", "FLOOR", "ROUND")
+            for datatype in ("double", "integer")
+        ),
         (r'MD5("abc")', Literal("900150983cd24fb0d6963f7d28e17f72")),
         (r'SHA1("abc")', Literal("a9993e364706816aba3e25717850c26c9cd0d89d")),
         (
@@ -221,6 +237,31 @@ def test_round_preserves_decimal_precision() -> None:
         result = Graph().query("SELECT (ROUND(999.5) AS ?rounded) WHERE {}")
         assert list(result) == [(Literal("1000", datatype=XSD.decimal),)]
         assert context.prec == 3
+
+
+@pytest.mark.parametrize("function", ["CEIL", "FLOOR", "ROUND"])
+@pytest.mark.parametrize(
+    ["literal", "valid"],
+    [
+        (Literal(Decimal("Infinity")), False),
+        (Literal(Decimal("-Infinity")), False),
+        (Literal(Decimal("NaN")), False),
+        (Literal(float("inf"), datatype=XSD.decimal), False),
+        (Literal(float("nan"), datatype=XSD.integer), False),
+        (Literal(Decimal("NaN"), datatype=XSD.double), True),
+        (Literal(Decimal("Infinity"), datatype=XSD.float), False),
+        (Literal("1e400", datatype=XSD.double, normalize=False), True),
+    ],
+)
+def test_rounding_non_finite_bindings(
+    function: str, literal: Literal, valid: bool
+) -> None:
+    # Python bindings can bypass lexical checks and override the default datatype.
+    result = Graph().query(
+        f"SELECT ?value ({function}(?value) AS ?rounded) {{}}",
+        initBindings={"value": literal},
+    )
+    assert list(result) == [(literal, literal if valid else None)]
 
 
 @pytest.mark.parametrize(

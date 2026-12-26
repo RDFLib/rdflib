@@ -39,6 +39,7 @@ from rdflib.plugins.sparql.sparql import (
 )
 from rdflib.term import (
     _NUMERIC_LITERAL_TYPES,
+    _XSD_DOUBLE_LEXICAL,
     BNode,
     IdentifiedNode,
     Identifier,
@@ -185,7 +186,10 @@ def Builtin_CEIL(expr: Expr, ctx) -> Literal:
     """
 
     l_ = expr.arg
-    return Literal(int(math.ceil(numeric(l_))), datatype=l_.datatype)
+    value = _number(l_)
+    if not _needs_rounding(l_, value):
+        return l_
+    return Literal(int(math.ceil(value)), datatype=l_.datatype)
 
 
 def Builtin_FLOOR(expr: Expr, ctx) -> Literal:
@@ -193,7 +197,10 @@ def Builtin_FLOOR(expr: Expr, ctx) -> Literal:
     http://www.w3.org/TR/sparql11-query/#func-floor
     """
     l_ = expr.arg
-    return Literal(int(math.floor(numeric(l_))), datatype=l_.datatype)
+    value = _number(l_)
+    if not _needs_rounding(l_, value):
+        return l_
+    return Literal(int(math.floor(value)), datatype=l_.datatype)
 
 
 def Builtin_ROUND(expr: Expr, ctx) -> Literal:
@@ -202,7 +209,9 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
     """
 
     l_ = expr.arg
-    v = numeric(l_)
+    v = _number(l_)
+    if not _needs_rounding(l_, v):
+        return l_
     value = Decimal(v)
     rounding = ROUND_HALF_UP if v > 0 else ROUND_HALF_DOWN
     with localcontext() as context:
@@ -210,6 +219,22 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
         context.prec = max(context.prec, value.adjusted() + 2)
         result = int(value.quantize(1, rounding))
     return Literal(result, datatype=l_.datatype)
+
+
+def _needs_rounding(term: Literal, value: Union[int, Decimal, float]) -> bool:
+    """XPath F&O §4.4 leaves floating-point infinities and NaN unchanged."""
+    if isinstance(value, Decimal):
+        if value.is_finite():
+            return True
+    elif isinstance(value, int) or math.isfinite(value):
+        return True
+
+    # Python bindings may override the datatype or bypass lexical checks.
+    if term.datatype in (XSD.float, XSD.double) and _XSD_DOUBLE_LEXICAL.fullmatch(
+        term.strip(" \t\r\n")
+    ):
+        return False
+    raise SPARQLTypeError("%r is not a valid %s" % (term, term.datatype))
 
 
 # XPath regex flags (https://www.w3.org/TR/xpath-functions/#flags) that map to
