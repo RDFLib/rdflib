@@ -147,6 +147,23 @@ class IsomorphicGraph(ConjunctiveGraph):
         super().__init__(**kwargs)
         _check_algorithm(algorithm, self)
         self.algorithm = algorithm
+        # Stores distinguish contexts by identifier, even when two wrappers
+        # see the same union. Reuse one plain graph across bulk writes.
+        # Dataset.graph() may change its base, so keep it separate from
+        # the wrapper's default graph.
+        self._identifier_graph = Graph(
+            store=self.store,
+            identifier=self.identifier,
+            bind_namespaces=self._bind_namespaces,
+        )
+
+    def _as_context(self, target: Graph) -> Graph:
+        if target.store is self.store:
+            return self._identifier_graph
+        if isinstance(target, ConjunctiveGraph):
+            return target.get_context(self.identifier)
+        # Graph.addN only accepts a matching graph identifier.
+        return target
 
     def __eq__(self, other):
         """Graph isomorphism testing."""

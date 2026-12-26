@@ -7,6 +7,7 @@ import pytest
 from rdflib import XSD, BNode, ConjunctiveGraph, Dataset, Graph, Literal, URIRef
 from rdflib.compare import (
     CanonicalizationError,
+    IsomorphicGraph,
     canonical_bnode_map,
     canonical_nquads,
     graph_diff,
@@ -16,6 +17,7 @@ from rdflib.compare import (
     to_isomorphic,
 )
 from rdflib.graph import ModificationException
+from rdflib.term import Node
 
 P = URIRef("urn:p")
 G = URIRef("urn:g")
@@ -53,6 +55,128 @@ def test_graph_algorithms_and_legacy_digest() -> None:
     both, left, right = graph_diff(graph, graph, algorithm="RGDA1")
     assert not left and not right
     assert set(both) == {(BNode("cb0"), P, Literal("x"))}
+
+
+def _shared_wrappers() -> tuple[Dataset, IsomorphicGraph, IsomorphicGraph]:
+    dataset = Dataset()
+    a = IsomorphicGraph(store=dataset.store, identifier=URIRef("urn:a"))
+    b = IsomorphicGraph(store=dataset.store, identifier=URIRef("urn:b"))
+    return dataset, a, b
+
+
+def test_remove_isomorphic_default_preserves_empty_context() -> None:
+    dataset, a, b = _shared_wrappers()
+    dataset.default_graph = a
+    dataset.add((G, P, G))
+    b += [(G, P, P)]
+
+    dataset.remove_graph(a.identifier)
+    assert {g.identifier: set(g) for g in dataset.store.contexts()} == {
+        a.identifier: set(),
+        b.identifier: {(G, P, P)},
+    }
+
+
+@pytest.mark.parametrize("write", ["+=", "add", "addN", "dataset", "default", "graph"])
+def test_isomorphic_graphs_share_store_but_keep_named_contexts(write: str) -> None:
+    dataset, a, b = _shared_wrappers()
+    first, second = (G, P, Literal(1)), (G, P, Literal(2))
+    for wrapper, triple in [(a, first), (b, second)]:
+        if write == "+=":
+            wrapper += [triple]
+        elif write == "add":
+            wrapper.add(triple)
+        elif write == "addN":
+            wrapper.addN([(*triple, wrapper)])
+        elif write == "dataset":
+            dataset.add((*triple, wrapper))
+        elif write == "default":
+            dataset.default_graph = wrapper
+            dataset.add(triple)
+        else:
+            assert write == "graph"
+            graph = Graph(store=dataset.store, identifier=wrapper.identifier)
+            graph.addN([(*triple, wrapper)])
+
+    dataset = Dataset(store=dataset.store)
+
+    # The wrappers see the same union, but their store contexts are distinct.
+    assert a == b and hash(a) == hash(b)
+    assert {g.identifier: set(g) for g in dataset.graphs()} == {
+        dataset.default_graph.identifier: set(),
+        a.identifier: {first},
+        b.identifier: {second},
+    }
+    expected = {(*first, a.identifier), (*second, b.identifier)}
+    assert set(dataset.quads()) == expected
+    for fmt in ("nquads", "trig"):
+        data = dataset.serialize(format=fmt)
+        assert set(Dataset().parse(data=data, format=fmt).quads()) == expected
+
+    assert second in a
+    assert (*second, a) not in a
+    assert set(a.triples((None, None, None), context=a)) == {first}
+
+    assert {g.identifier: set(g) for g in dataset.graphs(first)} == {
+        dataset.default_graph.identifier: set(),
+        a.identifier: {first},
+    }
+
+    dataset.remove_graph(b)
+    assert dataset.get_graph(b.identifier) is None
+    assert dataset.get_graph(a.identifier) is not None
+    assert set(dataset.quads()) == {(*first, a.identifier)}
+
+
+def test_isomorphic_graph_context_uses_receiving_store() -> None:
+    wrapper = IsomorphicGraph()
+    triple = (G, P, G)
+    wrapper += [triple]
+    assert set(wrapper.store.contexts()) == {Graph(identifier=wrapper.identifier)}
+    dataset = Dataset()
+    graph = dataset.graph(wrapper)
+    assert graph.identifier == wrapper.identifier
+    assert graph.store is dataset.store
+    assert not graph
+    source = Dataset()
+    assert dataset.graph(source) is source
+
+
+def test_isomorphic_context_preserves_default_graph_base() -> None:
+    dataset = Dataset()
+    base = "https://example.com/"
+    wrapper = IsomorphicGraph(
+        store=dataset.store, identifier=G, default_graph_base=base
+    )
+    assert dataset.graph(wrapper).base is None
+    assert wrapper.default_graph.base == base
+
+
+def test_isomorphic_context_for_scoped_store_operations() -> None:
+    dataset, a, b = _shared_wrappers()
+    shared, other = (G, P, G), (G, P, P)
+    a += [shared, other]
+    b += [shared]
+
+    assert set(dataset.quads((*shared, a))) == {(*shared, a.identifier)}
+    choices: list[Node] = [G, P]
+    assert set(dataset.triples_choices((G, P, choices), context=b)) == {shared}
+    assert {g.identifier: set(g) for g in dataset.store.contexts(shared)} == {
+        a.identifier: {shared, other},
+        b.identifier: {shared},
+    }
+    dataset.remove((*shared, a))
+    assert set(dataset.quads()) == {(*shared, b.identifier), (*other, a.identifier)}
+    assert set(dataset.store.contexts(other)) == {Graph(identifier=a.identifier)}
+
+
+def test_isomorphic_context_for_foreign_graph_addn() -> None:
+    wrapper = IsomorphicGraph(identifier=G)
+    receiver = Graph(identifier=wrapper.identifier)
+    receiver.addN([(G, P, G, wrapper)])
+    assert set(receiver.store.contexts()) == {receiver}
+    assert set(receiver) == {(G, P, G)}
+    assert not wrapper
 
 
 def test_graph_isomorphic_checks_blank_node_edges() -> None:

@@ -629,11 +629,15 @@ class Graph(Node):
         self.__store.add((s, p, o), self, quoted=False)
         return self
 
+    def _as_context(self, target: Graph) -> Graph:
+        """Return the graph that identifies this context in the target store."""
+        return self
+
     def addN(self: _GraphT, quads: Iterable[_QuadType]) -> _GraphT:  # noqa: N802
         """Add a sequence of triple with context"""
 
         self.__store.addN(
-            (s, p, o, c)
+            (s, p, o, c._as_context(self))
             for s, p, o, c in quads
             if isinstance(c, Graph)
             and c.identifier is self.identifier
@@ -2284,6 +2288,8 @@ class ConjunctiveGraph(Graph):
 
         _assertnode(s, p, o)
 
+        if c is not None:
+            c = c._as_context(self)
         # type error: Argument "context" to "add" of "Store" has incompatible type "Optional[Graph]"; expected "Graph"
         self.store.add((s, p, o), context=c, quoted=False)  # type: ignore[arg-type]
         return self
@@ -2314,7 +2320,9 @@ class ConjunctiveGraph(Graph):
         """Add a sequence of triples with context"""
 
         self.store.addN(
-            (s, p, o, self._graph(c)) for s, p, o, c in quads if _assertnode(s, p, o)
+            (s, p, o, self._graph(c)._as_context(self) if c is not None else None)
+            for s, p, o, c in quads
+            if _assertnode(s, p, o)
         )
         return self
 
@@ -2329,6 +2337,8 @@ class ConjunctiveGraph(Graph):
         """
         s, p, o, c = self._spoc(triple_or_quad)
 
+        if c is not None:
+            c = c._as_context(self)
         self.store.remove((s, p, o), context=c)
         return self
 
@@ -2376,6 +2386,10 @@ class ConjunctiveGraph(Graph):
             if context is None:
                 context = self._default_context
 
+        # Resolve the store context after deciding whether to query the union.
+        if context is not None:
+            context = context._as_context(self)
+
         if isinstance(p, Path):
             if context is None:
                 context = self
@@ -2392,6 +2406,8 @@ class ConjunctiveGraph(Graph):
         """Iterate over all the quads in the entire conjunctive graph"""
 
         s, p, o, c = self._spoc(triple_or_quad)
+        if c is not None:
+            c = c._as_context(self)
         yield from self.store.quads((s, p, o), context=c)
 
     def triples_choices(
@@ -2406,6 +2422,8 @@ class ConjunctiveGraph(Graph):
                 context = self._default_context
         else:
             context = self._graph(context)
+        if context is not None:
+            context = context._as_context(self)
         # type error: Argument 1 to "triples_choices" of "Store" has incompatible type "tuple[Union[list[Node], Node], Union[Node, list[Node]], Union[Node, list[Node]]]"; expected "Union[tuple[list[Node], Node, Node], tuple[Node, list[Node], Node], tuple[Node, Node, list[Node]]]"
         # type error note: unpacking discards type info
         for (s1, p1, o1), cg in self.store.triples_choices((s, p, o), context=context):  # type: ignore[arg-type]
@@ -2831,7 +2849,7 @@ class Dataset(ConjunctiveGraph):
             # Dataset.graph()/add_graph() should copy its statements.
             graph_to_copy = identifier
 
-        g = self._graph(identifier)
+        g = self._graph(identifier)._as_context(self)
         if graph_to_copy is not None:
             g.__iadd__(graph_to_copy)
         g.base = base
@@ -2909,11 +2927,12 @@ class Dataset(ConjunctiveGraph):
         if not isinstance(g, Graph):
             g = self.get_context(g)
 
+        g = g._as_context(self)
         self.store.remove_graph(g)
-        if g is None or g == self.default_graph:
-            # default graph cannot be removed
-            # only triples deleted, so add it back in
-            self.store.add_graph(self.default_graph)
+        default = self.default_graph._as_context(self)
+        if g == default:
+            # The default graph cannot be removed. Only delete its triples.
+            self.store.add_graph(default)
         return self
 
     # A property, not a method, so that accessing Dataset.contexts raises
