@@ -425,7 +425,13 @@ def test_repeated_walks_preserve_labels_and_work_limit() -> None:
     with pytest.raises(CanonicalizationError):
         left.isomorphic(right, max_work=35)
     assert left.isomorphic(right, max_work=36)
-    assert canonical_nquads(left) == canonical_nquads(right)
+    # Check the labels independently. Reusing an issuer-dependent hash
+    # can give both chains the same incorrect labels.
+    expected = "".join(
+        f"_:c14n{i} <urn:p> _:c14n{(i + 1) % 8} .\n" for i in range(1, 8)
+    )
+    assert canonical_nquads(left) == expected
+    assert canonical_nquads(right) == expected
 
     # Reverse one interior edge without changing the number of statements.
     right.remove((renamed[3], P, renamed[4]))

@@ -64,7 +64,7 @@ def _ground_line(quad: _OptionalIdentifiedQuadType) -> str:
     return f"{s.n3()} {p.n3()} {_term(o)}{suffix} .\n"
 
 
-def _first_degree(row: _Row, node: BNode) -> str:
+def _first_degree_line(row: _Row, node: BNode) -> str:
     terms = [
         ("_:a" if term == node else "_:z") if _is_blank_in_row(term) else term
         for term in row
@@ -181,10 +181,7 @@ class _RDFC:
 
         groups: dict[str, list[BNode]] = defaultdict(list)
         for node, rows in self.mentions.items():
-            # §4.6. Sort only the quads mentioning this node.
-            lines = [_first_degree(row, node) for row in rows]
-            lines.sort()
-            digest = self._digest("".join(lines))
+            digest = self._hash_first_degree(node, rows)
             self.first[node] = digest
             groups[digest].append(node)
 
@@ -222,6 +219,12 @@ class _RDFC:
                     for node in issuer:
                         if node not in canonical:
                             canonical[node] = f"_:c14n{len(canonical)}"
+
+    def _hash_first_degree(self, node: BNode, rows: list[_Row]) -> str:
+        """§4.6. Keep the rendered statements local to one blank node."""
+        lines = [_first_degree_line(row, node) for row in rows]
+        lines.sort()
+        return self._digest("".join(lines))
 
     def _digest(self, text: str) -> str:
         return self.hash(text.encode("utf-8", "_rdflib_nt_escape")).hexdigest()

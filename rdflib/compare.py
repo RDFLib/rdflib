@@ -600,11 +600,13 @@ def isomorphic(
     _check_max_work(max_work)
     if graph1 is graph2:
         return True
-    # Only a serialized document needs ordering. Compare the labeled
-    # statements directly without sorting and joining two documents.
-    left = set(_RDFC("sha256", max_work).canonical_lines(_quads(graph1)))
-    right = set(_RDFC("sha256", max_work).canonical_lines(_quads(graph2)))
-    return left == right
+
+    def canonical_statements(graph: Graph) -> set[str]:
+        # Each input gets its own work budget. Only serialized output
+        # needs the final sort and join.
+        return set(_RDFC("sha256", max_work).canonical_lines(_quads(graph)))
+
+    return canonical_statements(graph1) == canonical_statements(graph2)
 
 
 def to_canonical_graph(
