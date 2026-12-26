@@ -77,3 +77,13 @@ def register(runner):
     scan("dataset.filter", lambda: dataset.quads(pattern), quads[::5])
     named_graph = dataset.graph(first)
     scan("dataset.named", lambda: named_graph, triples)
+
+    # Fully bound quad lookups return all memberships of a single triple.
+    def lookups(patterns):
+        return (quad for t in patterns for quad in dataset.quads(t))
+
+    shared = [triple(i) for i in range(500, 700)]
+    missing = [triple(i) for i in range(2500, 2700)]
+    expected = [(*t, g) for t in shared for g in (first, second)]
+    scan("dataset.hit", lambda: lookups(shared), expected)
+    scan("dataset.miss", lambda: lookups(missing), [])

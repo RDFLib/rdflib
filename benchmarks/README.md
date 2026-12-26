@@ -121,3 +121,9 @@ for hits and absent objects for misses. Each serializer writes 256 statements.
 The plain case repeats the same literal. The other cases use distinct values.
 The insertion case times graph creation and 2,000 adds. It collects cyclic
 garbage outside timing after at most four loads, so it excludes collection cost.
+
+The `dataset.hit` and `dataset.miss` benchmarks each consume 200 calls to
+`Dataset.quads((s, p, o))` with all three terms specified and the graph open.
+Hits use freshly constructed triples shared by both graphs, returning 400
+quads per batch. Misses use absent subjects and return no quads. These cases
+measure quad iteration separately from the `in` operator on a graph.
