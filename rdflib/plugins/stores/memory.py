@@ -738,7 +738,8 @@ class Memory(Store):
             return None
         try:
             # ctx could be a graph. In that case, use its identifier
-            ctx_str = "{}:{}".format(ctx.identifier.__class__.__name__, ctx.identifier)
+            identifier = ctx.identifier
+            ctx_str = f"{identifier.__class__.__name__}:{identifier}"
             self.__context_obj_map[ctx_str] = ctx
             return ctx_str
         except AttributeError:
