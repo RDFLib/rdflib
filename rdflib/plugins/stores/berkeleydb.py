@@ -610,31 +610,12 @@ class BerkeleyDB(Store):
             yield prefix, URIRef(namespace)
 
     def contexts(
-        self, triple: _TripleType | None = None
+        self, triple: _TriplePatternType | None = None
     ) -> Generator[_ContextType, None, None]:
         _from_string = self._from_string
-        _to_string = self._to_string
         # NOTE on type errors: context is lost because of how data is loaded
         # from the DB.
-        if triple:
-            s: str
-            p: str
-            o: str
-            # type error: Incompatible types in assignment (expression has type "Node", variable has type "str")
-            s, p, o = triple  # type: ignore[assignment]
-            # type error: Argument 1 has incompatible type "str"; expected "Node"
-            s = _to_string(s)  # type: ignore[arg-type]
-            # type error: Argument 1 has incompatible type "str"; expected "Node"
-            p = _to_string(p)  # type: ignore[arg-type]
-            # type error: Argument 1 has incompatible type "str"; expected "Node"
-            o = _to_string(o)  # type: ignore[arg-type]
-            contexts = self.__indicies[0].get(bb("%s^%s^%s^%s^" % ("", s, p, o)))
-            if contexts:
-                for c in contexts.split("^".encode("latin-1")):
-                    if c:
-                        # type error: Incompatible types in "yield" (actual type "Node", expected type "Graph")
-                        yield _from_string(c)  # type: ignore[misc]
-        else:
+        if triple is None or triple == (None, None, None):
             index = self.__contexts
             cursor = index.cursor()
             current = cursor.first()
@@ -646,12 +627,68 @@ class BerkeleyDB(Store):
                 yield context  # type: ignore[misc]
                 cursor = index.cursor()
                 try:
-                    cursor.set_range(key)
-                    # Hack to stop 2to3 converting this to next(cursor)
-                    current = getattr(cursor, "next")()
+                    current = cursor.set_range(key)
+                    # Clearing the yielded graph can remove its key.
+                    if current and current[0] == key:
+                        current = getattr(cursor, "next")()
                 except db.DBNotFoundError:
                     current = None
                 cursor.close()
+            return
+
+        s, p, o = triple
+        s_id = self._lookup_string(s) if s is not None else None
+        if s is not None and s_id is None:
+            return
+        p_id = self._lookup_string(p) if p is not None else None
+        if p is not None and p_id is None:
+            return
+        o_id = self._lookup_string(o) if o is not None else None
+        if o is not None and o_id is None:
+            return
+
+        if s_id is not None and p_id is not None and o_id is not None:
+            contexts = self.__indicies[0].get(bb("^%s^%s^%s^" % (s_id, p_id, o_id)))
+            if contexts:
+                for c in contexts.split(b"^"):
+                    if c:
+                        # type error: Incompatible types in "yield" (actual type "Node", expected type "Graph")
+                        yield _from_string(c)  # type: ignore[misc]
+            return
+
+        mask = (
+            (1 if s_id is not None else 0)
+            | (2 if p_id is not None else 0)
+            | (4 if o_id is not None else 0)
+        )
+        index, prefix_func, _, _ = self.__lookup_dict[mask]
+        prefix = bb("^".join(prefix_func((s_id or "", p_id or "", o_id or ""), None)))
+        cursor = index.cursor()
+        try:
+            current = cursor.set_range(prefix)
+        except db.DBNotFoundError:
+            current = None
+        cursor.close()
+        seen: set[bytes] = set()
+        while current:
+            key, value = current
+            if not key or not key.startswith(prefix):
+                break
+            cursor = index.cursor()
+            try:
+                current = cursor.set_range(key)
+                # If the caller removed this key, set_range already found its successor.
+                if current and current[0] == key:
+                    current = getattr(cursor, "next")()
+            except db.DBNotFoundError:
+                current = None
+            cursor.close()
+            if value:
+                for c in value.split(b"^"):
+                    if c and c not in seen:
+                        seen.add(c)
+                        # type error: Incompatible types in "yield" (actual type "Node", expected type "Graph")
+                        yield _from_string(c)  # type: ignore[misc]
 
     def add_graph(self, graph: Graph) -> None:
         self.__contexts.put(bb(self._to_string(graph)), b"")
@@ -662,6 +699,11 @@ class BerkeleyDB(Store):
     def _from_string(self, i: bytes) -> Node:
         k = self.__i2k.get(int(i))
         return self._loads(k)
+
+    def _lookup_string(self, term: Node, txn: Any | None = None) -> str | None:
+        k = self._dumps(term)
+        i = self.__k2i.get(k, txn=txn)
+        return i.decode() if i is not None else None
 
     def _to_string(self, term: Node, txn: Any | None = None) -> str:
         k = self._dumps(term)

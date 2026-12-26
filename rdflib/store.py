@@ -429,7 +429,7 @@ class Store:
 
     # type error: Missing return statement
     def contexts(  # type: ignore[empty-body]
-        self, triple: _TripleType | None = None
+        self, triple: _TriplePatternType | None = None
     ) -> Generator[_ContextType, None, None]:
         """
         Generator over all contexts in the graph. If triple is specified,
