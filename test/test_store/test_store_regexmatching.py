@@ -3,7 +3,7 @@ from __future__ import annotations
 from rdflib.graph import Graph
 from rdflib.plugins.stores.memory import Memory
 from rdflib.plugins.stores.regexmatching import REGEXMatching, REGEXTerm
-from rdflib.term import URIRef
+from rdflib.term import Literal, URIRef
 
 S = URIRef("urn:example:s")
 P = URIRef("urn:example:p")
@@ -45,3 +45,25 @@ def test_regex_remove_with_empty_context_naming_shared_triple() -> None:
     store.remove((REGEXTerm("urn:example:s"), None, None), Graph(identifier=G1))
     assert (S, P, O) not in Graph(store, G1)
     assert (S, P, O) in other
+
+
+def make_store_with_literals() -> tuple[REGEXMatching, Graph]:
+    store = REGEXMatching(Memory())
+    graph = Graph(store, G1)
+    for value in ("", "keep"):
+        graph.add((URIRef("urn:s"), P, Literal(value)))
+    return store, graph
+
+
+def test_regex_triples_with_empty_literal() -> None:
+    store, graph = make_store_with_literals()
+    pattern = (REGEXTerm("^urn:s$"), None, Literal(""))
+    assert [triple for triple, _ in store.triples(pattern, graph)] == [
+        (URIRef("urn:s"), P, Literal(""))
+    ]
+
+
+def test_regex_remove_with_empty_literal() -> None:
+    store, graph = make_store_with_literals()
+    store.remove((REGEXTerm("^urn:s$"), None, Literal("")), graph)
+    assert list(graph) == [(URIRef("urn:s"), P, Literal("keep"))]
