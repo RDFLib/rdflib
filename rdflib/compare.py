@@ -665,7 +665,9 @@ def canonical_nquads(
 
     Each N-degree call costs one unit of work. Searches with competing
     neighbors also cost one unit per distinct permutation.
-    Exceeding the budget raises CanonicalizationError. Use None to disable the
+    Exceeding the budget raises CanonicalizationError. The search may prune
+    different paths depending on input order, so the work required can vary
+    even when the canonical output is identical. Use None to disable the
     budget only for trusted inputs. Nested permutation searches are also
     subject to Python's recursion limit.
     """

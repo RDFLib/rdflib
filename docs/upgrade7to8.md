@@ -77,6 +77,9 @@ input. Pass `max_work` to comparison,
 digest and canonicalization functions or canonical serializers to adjust that
 budget. Long chains of indistinguishable blank nodes can also exhaust the
 budget because each starting point may require walking the entire chain.
+The order in which statements are read can affect how much work the search
+requires. Near the limit, one ordering may succeed while another raises
+`CanonicalizationError`. Successful runs produce the same canonical output.
 Only use `max_work=None` for trusted data. The canonical N-Triples
 and N-Quads serializers, `canonical_nquads()` and `canonical_bnode_map()`
 accept `hash_algorithm` with `"sha256"` (default), `"sha384"`

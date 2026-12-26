@@ -72,6 +72,13 @@ def _first_degree_line(row: _Row, node: BNode) -> str:
     return " ".join(terms) + " .\n"
 
 
+def _first_degree_input(node: BNode, rows: list[_Row]) -> str:
+    """§4.6. Release the individual lines before encoding the hash input."""
+    lines = [_first_degree_line(row, node) for row in rows]
+    lines.sort()
+    return "".join(lines)
+
+
 def _check_max_work(max_work: int | None) -> None:
     if max_work is not None and (type(max_work) is not int or max_work < 0):
         raise ValueError("max_work must be non-negative or None")
@@ -181,7 +188,7 @@ class _RDFC:
 
         groups: dict[str, list[BNode]] = defaultdict(list)
         for node, rows in self.mentions.items():
-            digest = self._hash_first_degree(node, rows)
+            digest = self._digest(_first_degree_input(node, rows))
             self.first[node] = digest
             groups[digest].append(node)
 
@@ -219,12 +226,6 @@ class _RDFC:
                     for node in issuer:
                         if node not in canonical:
                             canonical[node] = f"_:c14n{len(canonical)}"
-
-    def _hash_first_degree(self, node: BNode, rows: list[_Row]) -> str:
-        """§4.6. Keep the rendered statements local to one blank node."""
-        lines = [_first_degree_line(row, node) for row in rows]
-        lines.sort()
-        return self._digest("".join(lines))
 
     def _digest(self, text: str) -> str:
         return self.hash(text.encode("utf-8", "_rdflib_nt_escape")).hexdigest()
