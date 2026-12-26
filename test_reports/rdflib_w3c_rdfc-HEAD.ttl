@@ -1,0 +1,1042 @@
+PREFIX doap: <http://usefulinc.com/ns/doap#>
+PREFIX earl: <http://www.w3.org/ns/earl#>
+
+<https://github.com/RDFLib/rdflib>
+    a doap:Project ;
+    doap:description "RDFLib is a Python library for working with RDF, a simple yet powerful language for representing information."@en ;
+    doap:homepage <https://github.com/RDFLib/rdflib> ;
+    doap:name "RDFLib" ;
+    doap:programming-language "Python" ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test001c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test002c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test003c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test003m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test004c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test004m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test005c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test005m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test006c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test008c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test009c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test010c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test011c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test013c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test014c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test016c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test016m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test017c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test017m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test018c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test018m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test019c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test020c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test020m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test021c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test022c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test023c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test024c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test025c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test026c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test027c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test028c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test029c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test030c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test030m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test033c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test034c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test035c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test036c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test038c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test039c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test040c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test043c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test044c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test045c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test046c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test047c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test047m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test048c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test048m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test053c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test053m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test054c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test055c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test055m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test056c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test056m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test057c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test057m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test058c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test059c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test060c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test060m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test061c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test062c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test063c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test063m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test064c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test065c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test066c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test067c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test068c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test069c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test070c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test070m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test071c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test071m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test072c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test072m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test073c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test073m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test074c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test075c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test075m> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test076c> ;
+.
+
+[]    a earl:Assertion ;
+    earl:assertedBy <https://github.com/RDFLib/rdflib> ;
+    earl:mode earl:automatic ;
+    earl:result
+        [
+            a earl:TestResult ;
+            earl:outcome earl:passed ;
+        ] ;
+    earl:subject <https://github.com/RDFLib/rdflib> ;
+    earl:test <https://w3c.github.io/rdf-canon/tests/manifest#test077c> ;
+.
