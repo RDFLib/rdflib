@@ -287,6 +287,7 @@ from typing import (
     cast,
     overload,
 )
+from typing import Literal as _Literal
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
@@ -319,6 +320,9 @@ if TYPE_CHECKING:
 
     import rdflib.query
     from rdflib.plugins.sparql.sparql import Query, Update
+
+_CanonicalizationAlgorithm = _Literal["RDFC-1.0", "RGDA1"]
+_DEFAULT_MAX_WORK = 100_000
 
 _SubjectType = Node
 _PredicateType = Node
@@ -1835,35 +1839,22 @@ class Graph(Node):
             ),
         )
 
-    def isomorphic(self, other: Graph) -> bool:
-        """Check if this graph is isomorphic to another graph.
+    def isomorphic(
+        self,
+        other: Graph,
+        *,
+        algorithm: _CanonicalizationAlgorithm = "RDFC-1.0",
+        max_work: int | None = _DEFAULT_MAX_WORK,
+    ) -> bool:
+        """Compare triples or dataset quads exactly up to blank node renaming.
 
-        Performs a basic check if these graphs are the same.
-        If no BNodes are involved, this is accurate.
+        Empty named graphs have no quads and are ignored.
 
-        Args:
-            other: The graph to compare with.
-
-        Returns:
-            True if the graphs are isomorphic, False otherwise.
-
-        Note:
-            This is only an approximation. See rdflib.compare for a correct
-            implementation of isomorphism checks.
+        See [isomorphic][rdflib.compare.isomorphic] for algorithm options.
         """
-        # TODO: this is only an approximation.
-        if len(self) != len(other):
-            return False
-        for s, p, o in self:
-            if not isinstance(s, BNode) and not isinstance(o, BNode):
-                if not (s, p, o) in other:  # noqa: E713
-                    return False
-        for s, p, o in other:
-            if not isinstance(s, BNode) and not isinstance(o, BNode):
-                if not (s, p, o) in self:  # noqa: E713
-                    return False
-        # TODO: very well could be a false positive at this point yet.
-        return True
+        from rdflib.compare import isomorphic
+
+        return isomorphic(self, other, algorithm=algorithm, max_work=max_work)
 
     def connected(self) -> bool:
         """Check if the Graph is connected.

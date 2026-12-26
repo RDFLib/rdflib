@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Union
 
 import pytest
 
-from rdflib import Graph, Literal, URIRef
+from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.tools.chunk_serializer import serialize_in_chunks
 from test.data import TEST_DATA_DIR
 from test.utils import GraphHelper
@@ -34,6 +34,15 @@ def test_chunk_surrogate(tmp_path: Path, max_file_size_kb: int | None) -> None:
     assert rows == {b'<urn:s> <urn:p> "plain" .', b'<urn:s> <urn:p> "\\uD800" .'}
 
 
+def _read_chunks(tmp_path: Path) -> Graph:
+    # All chunks belong to one N-Triples document, with one blank node scope.
+    graph = Graph()
+    context: dict[str, BNode] = {}
+    for path in tmp_path.glob("*.nt"):
+        graph.parse(path, format="nt", bnode_context=context)
+    return graph
+
+
 def test_chunk_by_triples(tmp_path: Path):
     g = cached_graph((TEST_DATA_DIR / "suites/w3c/trig/manifest.ttl",))
     # this graph has 2,848 triples
@@ -46,12 +55,7 @@ def test_chunk_by_triples(tmp_path: Path):
     # count the resultant .nt files, should be math.ceil(2848 / 100) = 25
     assert len(list(tmp_path.glob("*.nt"))) == 25
 
-    # check, when a graph is made from the chunk files, it's isomorphic with original
-    g2 = Graph()
-    for f in tmp_path.glob("*.nt"):
-        g2.parse(f, format="nt")
-
-    assert g.isomorphic(g2), "Reconstructed graph is not isomorphic with original"
+    assert g.isomorphic(_read_chunks(tmp_path))
 
 
 def test_chunk_by_size(tmp_path: Path):
@@ -67,12 +71,7 @@ def test_chunk_by_size(tmp_path: Path):
     for f in Path(tmp_path).glob("*.nt"):
         assert os.path.getsize(f) < 50000
 
-    # check, when a graph is made from the chunk files, it's isomorphic with original
-    g2 = Graph()
-    for f in Path(tmp_path).glob("*.nt"):
-        g2.parse(f, format="nt")
-
-    assert g.isomorphic(g2), "Reconstructed graph is not isomorphic with original"
+    assert g.isomorphic(_read_chunks(tmp_path))
 
 
 @pytest.mark.parametrize(

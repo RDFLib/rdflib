@@ -1,100 +1,37 @@
 """
 A collection of utilities for canonicalizing and inspecting graphs.
 
-Among other things, they solve of the problem of deterministic bnode
-comparisons.
+These utilities compare graphs independently of their blank node identifiers.
 
 Warning: the time to canonicalize bnodes may increase exponentially on
 degenerate larger graphs. Use with care!
 
-Example of comparing two graphs:
+The default algorithm is [RDFC-1.0](https://www.w3.org/TR/rdf-canon/).
+Use `algorithm="RGDA1"` for the previous graph labels and digests.
+RDFC labels can change when unrelated triples are added. To avoid spurious
+changes, graph_diff matches complete blank-node components independently.
 
 ```python
->>> g1 = Graph().parse(format='n3', data='''
-...     @prefix : <http://example.org/ns#> .
-...     <http://example.org> :rel
-...         <http://example.org/same>,
-...         [ :label "Same" ],
-...         <http://example.org/a>,
-...         [ :label "A" ] .
-... ''')
->>> g2 = Graph().parse(format='n3', data='''
-...     @prefix : <http://example.org/ns#> .
-...     <http://example.org> :rel
-...         <http://example.org/same>,
-...         [ :label "Same" ],
-...         <http://example.org/b>,
-...         [ :label "B" ] .
-... ''')
->>>
->>> iso1 = to_isomorphic(g1)
->>> iso2 = to_isomorphic(g2)
+>>> first = Graph().parse(data='_:a <urn:p> "hello" .', format="nt")
+>>> second = Graph().parse(data='_:b <urn:p> "hello" .', format="nt")
+>>> isomorphic(first, second)
+True
+>>> print(canonical_nquads(first), end="")
+_:c14n0 <urn:p> "hello" .
+>>> common, left, right = graph_diff(first, second)
+>>> len(common), len(left), len(right)
+(1, 0, 0)
 
-```
-
-These are not isomorphic
-
-```python
->>> iso1 == iso2
-False
-
-```
-
-Diff the two graphs:
-
-```python
->>> in_both, in_first, in_second = graph_diff(iso1, iso2)
-
-```
-
-Present in both:
-
-```python
->>> def dump_nt_sorted(g):
-...     for l in sorted(g.serialize(format='nt').splitlines()):
-...         if l: print(l.decode('ascii'))
->>> dump_nt_sorted(in_both) #doctest: +SKIP
-<http://example.org>
-    <http://example.org/ns#rel> <http://example.org/same> .
-<http://example.org>
-    <http://example.org/ns#rel> _:cbcaabaaba17fecbc304a64f8edee4335e .
-_:cbcaabaaba17fecbc304a64f8edee4335e
-    <http://example.org/ns#label> "Same" .
-```
-
-Only in first:
-
-```python
->>> dump_nt_sorted(in_first) #doctest: +SKIP
-<http://example.org>
-    <http://example.org/ns#rel> <http://example.org/a> .
-<http://example.org>
-    <http://example.org/ns#rel> _:cb124e4c6da0579f810c0ffe4eff485bd9 .
-_:cb124e4c6da0579f810c0ffe4eff485bd9
-    <http://example.org/ns#label> "A" .
-```
-
-Only in second:
-
-```python
->>> dump_nt_sorted(in_second) #doctest: +SKIP
-<http://example.org>
-    <http://example.org/ns#rel> <http://example.org/b> .
-<http://example.org>
-    <http://example.org/ns#rel> _:cb558f30e21ddfc05ca53108348338ade8 .
-_:cb558f30e21ddfc05ca53108348338ade8
-    <http://example.org/ns#label> "B" .
 ```
 """
 
 from __future__ import annotations
 
-# TODO:
-# - Doesn't handle quads.
-# - Add warning and/or safety mechanism before working on large graphs?
-# - use this in existing Graph.isomorphic?
-
 __all__ = [
+    "CanonicalizationError",
+    "canonical_bnode_map",
+    "canonical_nquads",
+    "to_canonical_dataset",
     "IsomorphicGraph",
     "to_isomorphic",
     "isomorphic",
@@ -104,7 +41,7 @@ __all__ = [
 ]
 
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime
 from hashlib import sha256
 from typing import (
@@ -113,8 +50,25 @@ from typing import (
     Union,
 )
 
-from rdflib.graph import ConjunctiveGraph, Graph, ReadOnlyGraphAggregate, _TripleType
-from rdflib.term import BNode, IdentifiedNode, Node, URIRef
+from rdflib._rdfc import (
+    _RDFC,
+    CanonicalizationError,
+    _check_max_work,
+    _ground_line,
+    _is_blank_node,
+)
+from rdflib.graph import (
+    _DEFAULT_MAX_WORK,
+    DATASET_DEFAULT_GRAPH_ID,
+    ConjunctiveGraph,
+    Dataset,
+    Graph,
+    ReadOnlyGraphAggregate,
+    _CanonicalizationAlgorithm,
+    _OptionalIdentifiedQuadType,
+    _TripleType,
+)
+from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef
 
 if TYPE_CHECKING:
     from _hashlib import HASH
@@ -165,8 +119,18 @@ class _call_count:  # noqa: N801
         return wrapped_f
 
 
+def _check_algorithm(algorithm: str, graph: Graph) -> None:
+    if algorithm not in ("RDFC-1.0", "RGDA1"):
+        raise ValueError(f"Unknown canonicalization algorithm: {algorithm!r}")
+    if algorithm == "RGDA1" and isinstance(graph, Dataset):
+        raise ValueError("RGDA1 supports graphs only")
+
+
 class IsomorphicGraph(ConjunctiveGraph):
-    """An implementation of the RGDA1 graph digest algorithm.
+    """A graph with isomorphism-based equality and integer digests.
+
+    RDFC-1.0 uses SHA-256 of canonical N-Quads. Select `algorithm="RGDA1"`
+    for the original graph digest.
 
     An implementation of RGDA1 (publication below),
     a combination of Sayers & Karp's graph digest algorithm using
@@ -179,42 +143,73 @@ class IsomorphicGraph(ConjunctiveGraph):
     http://gradworks.umi.com/3727015.pdf
     """
 
-    def __init__(self, **kwargs):
-        super(IsomorphicGraph, self).__init__(**kwargs)
+    def __init__(self, *, algorithm: _CanonicalizationAlgorithm = "RDFC-1.0", **kwargs):
+        super().__init__(**kwargs)
+        _check_algorithm(algorithm, self)
+        self.algorithm = algorithm
 
     def __eq__(self, other):
         """Graph isomorphism testing."""
         if not isinstance(other, IsomorphicGraph):
             return False
-        elif len(self) != len(other):
-            return False
-        return self.internal_hash() == other.internal_hash()
+        # Equality must be transitive even for wrappers with different digest
+        # preferences. Explicit isomorphic(..., algorithm=...) selects RGDA1.
+        return isomorphic(self, other)
 
     def __ne__(self, other):
         """Negative graph isomorphism testing."""
         return not self.__eq__(other)
 
     def __hash__(self):
-        return super(IsomorphicGraph, self).__hash__()
+        # Equal wrappers can have different identifiers. A content hash
+        # would change on mutation and recursively query the Memory store.
+        return hash(IsomorphicGraph)
 
-    def graph_digest(self, stats=None):
+    def graph_digest(
+        self,
+        stats: Stats | None = None,
+        *,
+        algorithm: _CanonicalizationAlgorithm | None = None,
+        max_work: int | None = _DEFAULT_MAX_WORK,
+    ) -> int:
         """Synonym for IsomorphicGraph.internal_hash."""
-        return self.internal_hash(stats=stats)
+        return self.internal_hash(stats=stats, algorithm=algorithm, max_work=max_work)
 
-    def internal_hash(self, stats=None):
+    def internal_hash(
+        self,
+        stats: Stats | None = None,
+        *,
+        algorithm: _CanonicalizationAlgorithm | None = None,
+        max_work: int | None = _DEFAULT_MAX_WORK,
+    ) -> int:
         """
         This is defined instead of `__hash__` to avoid a circular recursion
         scenario with the Memory store for rdflib which requires a hash lookup
         in order to return a generator of triples.
         """
-        return _TripleCanonicalizer(self).to_hash(stats=stats)
+        if algorithm is None:
+            algorithm = self.algorithm
+        _check_algorithm(algorithm, self)
+        if algorithm == "RGDA1":
+            return _TripleCanonicalizer(self).to_hash(stats=stats)
+        start = datetime.now()
+        digest = sha256(
+            canonical_nquads(self, max_work=max_work).encode(
+                "utf-8", "_rdflib_nt_escape"
+            )
+        )
+        if stats is not None:
+            stats["to_hash_runtime"] = _total_seconds(datetime.now() - start)
+            stats["graph_digest"] = digest.hexdigest()
+            stats["triple_count"] = len(self)
+        return int.from_bytes(digest.digest(), "big")
 
 
 HashFunc = Callable[[str], int]
 ColorItem = tuple[Union[int, str], URIRef, Union[int, str]]
 ColorItemTuple = tuple[ColorItem, ...]
 HashCache = Optional[dict[ColorItemTuple, str]]
-Stats = dict[str, Union[int, str]]
+Stats = dict[str, Union[int, float, str]]
 
 
 class Color:
@@ -542,20 +537,31 @@ class _TripleCanonicalizer:
                 yield term
 
 
-def to_isomorphic(graph: Graph) -> IsomorphicGraph:
-    if isinstance(graph, IsomorphicGraph):
+def to_isomorphic(
+    graph: Graph, *, algorithm: _CanonicalizationAlgorithm = "RDFC-1.0"
+) -> IsomorphicGraph:
+    """Return a graph wrapper with isomorphism-based equality and digests."""
+    if isinstance(graph, Dataset):
+        raise ValueError("Use isomorphic() to compare datasets with named graphs")
+    if isinstance(graph, IsomorphicGraph) and graph.algorithm == algorithm:
         return graph
-    result = IsomorphicGraph()
-    if hasattr(graph, "identifier"):
-        result = IsomorphicGraph(identifier=graph.identifier)
+    result = IsomorphicGraph(identifier=graph.identifier, algorithm=algorithm)
     result += graph
     return result
 
 
-def isomorphic(graph1: Graph, graph2: Graph) -> bool:
-    """Compare graph for equality.
+def isomorphic(
+    graph1: Graph,
+    graph2: Graph,
+    *,
+    algorithm: _CanonicalizationAlgorithm = "RDFC-1.0",
+    max_work: int | None = _DEFAULT_MAX_WORK,
+) -> bool:
+    """Compare graphs or datasets up to a consistent renaming of blank nodes.
 
-    Uses an algorithm to compute unique hashes which takes bnodes into account.
+    Dataset graph names participate in RDFC-1.0. As with N-Quads, empty
+    named graphs are omitted. A legacy ConjunctiveGraph supplies its union
+    of triples. RGDA1 accepts graphs only.
 
     Example:
         ```python
@@ -584,31 +590,246 @@ def isomorphic(graph1: Graph, graph2: Graph) -> bool:
 
         ```
     """
-    gd1 = _TripleCanonicalizer(graph1).to_hash()
-    gd2 = _TripleCanonicalizer(graph2).to_hash()
-    return gd1 == gd2
+    _check_algorithm(algorithm, graph1)
+    _check_algorithm(algorithm, graph2)
+    if algorithm == "RGDA1":
+        return (
+            _TripleCanonicalizer(graph1).to_hash()
+            == _TripleCanonicalizer(graph2).to_hash()
+        )
+    _check_max_work(max_work)
+    if graph1 is graph2:
+        return True
+    return canonical_nquads(graph1, max_work=max_work) == canonical_nquads(
+        graph2, max_work=max_work
+    )
 
 
-def to_canonical_graph(g1: Graph, stats: Stats | None = None) -> ReadOnlyGraphAggregate:
-    """Creates a canonical, read-only graph.
+def to_canonical_graph(
+    g1: Graph,
+    stats: Stats | None = None,
+    *,
+    algorithm: _CanonicalizationAlgorithm = "RDFC-1.0",
+    max_work: int | None = _DEFAULT_MAX_WORK,
+) -> ReadOnlyGraphAggregate:
+    """Return a read-only graph with canonical blank node labels.
 
-    Creates a canonical, read-only graph where all bnode id:s are based on
-    deterministical SHA-256 checksums, correlated with the graph contents.
+    Use to_canonical_dataset for a Dataset. RGDA1 preserves legacy labels
+    and color refinement statistics.
     """
-    graph = Graph()
-    graph += _TripleCanonicalizer(g1).canonical_triples(stats=stats)
+    _check_algorithm(algorithm, g1)
+    if isinstance(g1, Dataset):
+        raise ValueError("Use to_canonical_dataset() to preserve graph names")
+    if algorithm == "RGDA1":
+        graph = Graph()
+        graph += _TripleCanonicalizer(g1).canonical_triples(stats=stats)
+    else:
+        graph = _graph(_canonical_quads(g1, max_work, stats))
     return ReadOnlyGraphAggregate([graph])
 
 
-def graph_diff(g1: Graph, g2: Graph) -> tuple[Graph, Graph, Graph]:
-    """Returns three sets of triples: "in both", "in first" and "in second"."""
-    # bnodes have deterministic values in canonical graphs:
-    cg1 = to_canonical_graph(g1)
-    cg2 = to_canonical_graph(g2)
-    in_both = cg1 * cg2
-    in_first = cg1 - cg2
-    in_second = cg2 - cg1
-    return (in_both, in_first, in_second)
+def _quads(graph: Graph) -> Iterator[_OptionalIdentifiedQuadType]:
+    # ConjunctiveGraph represents a union of triples for graph comparison.
+    # Only Dataset comparisons include graph names.
+    if isinstance(graph, Dataset):
+        default = graph.default_graph.identifier
+        for s, p, o, name in graph.quads():
+            yield s, p, o, None if name == default else name
+    elif isinstance(graph, ConjunctiveGraph) and not graph.default_union:
+        # Triple queries are limited to the default graph in this view.
+        # Project all contexts instead. Repeated triples are deduplicated
+        # by the canonicalizer, just as for a ReadOnlyGraphAggregate.
+        for s, p, o, _ in graph.quads((None, None, None)):
+            yield s, p, o, None
+    else:
+        for s, p, o in graph:
+            yield s, p, o, None
+
+
+def canonical_nquads(
+    graph: Graph,
+    *,
+    hash_algorithm: str = "sha256",
+    max_work: int | None = _DEFAULT_MAX_WORK,
+) -> str:
+    """Return RDFC-1.0 canonical N-Quads for a graph or dataset.
+
+    A Graph (including a legacy ConjunctiveGraph union) supplies the default
+    graph. A Dataset retains graph names across
+    the entire dataset. Language tags are lowercased. The hash algorithm can
+    be `sha256` (the standard default), `sha384` or `sha512`.
+
+    Each N-degree call costs one unit of work. Searches with competing
+    neighbors also cost one unit per distinct permutation.
+    Exceeding the budget raises CanonicalizationError. Use None to disable the
+    budget only for trusted inputs. Nested permutation searches are also
+    subject to Python's recursion limit.
+    """
+    return _RDFC(hash_algorithm, max_work).serialize(_quads(graph))
+
+
+def canonical_bnode_map(
+    graph: Graph,
+    *,
+    hash_algorithm: str = "sha256",
+    max_work: int | None = _DEFAULT_MAX_WORK,
+) -> dict[BNode, BNode]:
+    """Map input blank nodes to RDFC-1.0 BNodes, using canonical_nquads options."""
+    return _RDFC(hash_algorithm, max_work).bnode_map(_quads(graph))
+
+
+def _relabel(
+    quads: Iterable[_OptionalIdentifiedQuadType], labels: dict[BNode, BNode]
+) -> Iterator[_OptionalIdentifiedQuadType]:
+    def term(node: Node) -> Node:
+        if type(node) is URIRef or type(node) is Literal:
+            return node
+        if isinstance(node, BNode):
+            return labels[node]
+        if isinstance(node, URIRef):
+            return URIRef(node)
+        return node
+
+    for s, p, o, name in quads:
+        graph_name = term(name) if name is not None else None
+        assert graph_name is None or isinstance(graph_name, IdentifiedNode)
+        yield term(s), term(p), term(o), graph_name
+
+
+def _canonical_quads(
+    graph: Graph,
+    max_work: int | None,
+    stats: Stats | None = None,
+) -> Iterator[_OptionalIdentifiedQuadType]:
+    # Store queries may assign new blank node identifiers on every read.
+    start = datetime.now()
+    quads = list(_quads(graph))
+    labels = _RDFC("sha256", max_work).bnode_map(quads)
+    if stats is not None:
+        stats["triple_count"] = len(quads)
+        stats["blank_node_count"] = len(labels)
+        stats["canonicalize_triples_runtime"] = _total_seconds(datetime.now() - start)
+    yield from _relabel(quads, labels)
+
+
+def _dataset(quads: Iterable[_OptionalIdentifiedQuadType]) -> Dataset:
+    result = Dataset()
+    graphs: dict[IdentifiedNode, Graph] = {}
+    default = []
+    for s, p, o, name in quads:
+        if name is None:
+            default.append((s, p, o))
+        else:
+            if name not in graphs:
+                graphs[name] = result.graph(name)
+            graphs[name].add((s, p, o))
+    # A Dataset can use a custom default graph, leaving RDFLib's usual
+    # default identifier available as a real graph name. Keep them separate.
+    if DATASET_DEFAULT_GRAPH_ID in graphs:
+        i = 1
+        while (identifier := URIRef(f"{DATASET_DEFAULT_GRAPH_ID}:{i}")) in graphs:
+            i += 1
+        result.default_graph = result.graph(identifier)
+    result.default_graph += default
+    return result
+
+
+def to_canonical_dataset(
+    graph: Graph, *, max_work: int | None = _DEFAULT_MAX_WORK
+) -> Dataset:
+    """Return a new Dataset with RDFC-1.0 labels shared across all graphs.
+
+    As in N-Quads, empty named graphs have no representation.
+    """
+    return _dataset(_canonical_quads(graph, max_work))
+
+
+_Ground = dict[str, _OptionalIdentifiedQuadType]
+_QuadSet = set[_OptionalIdentifiedQuadType]
+_Components = dict[tuple[str, int], tuple[_QuadSet, list[BNode]]]
+
+
+def _components(graph: Graph, max_work: int | None) -> tuple[_Ground, _Components]:
+    """Index connected blank-node components by canonical bytes and occurrence."""
+    state = _RDFC("sha256", max_work)
+    ground: _Ground = {}
+    mentions: dict[BNode, list[_OptionalIdentifiedQuadType]] = defaultdict(list)
+    for quad in _quads(graph):
+        nodes = {node for node in quad if _is_blank_node(node)}
+        if not nodes:
+            # Different URIRef subclasses may denote the same RDF IRI.
+            ground[_ground_line(quad)] = quad
+        for node in nodes:
+            mentions[node].append(quad)
+
+    result: _Components = {}
+    counts: dict[str, int] = defaultdict(int)
+    for root in list(mentions):
+        if root not in mentions:
+            continue
+        pending = [root]
+        part: _QuadSet = set()
+        while pending:
+            for quad in mentions.pop(pending.pop(), ()):
+                if quad in part:
+                    continue
+                part.add(quad)
+                pending.extend(
+                    node for node in quad if _is_blank_node(node) and node in mentions
+                )
+        key, order = state.component(part)
+        result[key, counts[key]] = part, order
+        counts[key] += 1
+    return ground, result
+
+
+def _graph(quads: Iterable[_OptionalIdentifiedQuadType]) -> Graph:
+    graph = Graph()
+    graph += ((s, p, o) for s, p, o, _ in quads)
+    return graph
+
+
+def graph_diff(
+    g1: Graph,
+    g2: Graph,
+    *,
+    algorithm: _CanonicalizationAlgorithm = "RDFC-1.0",
+    max_work: int | None = _DEFAULT_MAX_WORK,
+) -> tuple[Graph, Graph, Graph]:
+    """Return common, left-only and right-only statements.
+
+    RDFC-1.0 matches whole components connected through blank nodes, including
+    graph names. Each copy matches at most once. An edit within a component
+    reports the entire old and new components. Labels are local to the diff.
+    Dataset inputs yield three Datasets. RGDA1 retains the legacy graph diff.
+    """
+    _check_algorithm(algorithm, g1)
+    _check_algorithm(algorithm, g2)
+    if algorithm == "RGDA1":
+        cg1 = to_canonical_graph(g1, algorithm=algorithm)
+        cg2 = to_canonical_graph(g2, algorithm=algorithm)
+        return cg1 * cg2, cg1 - cg2, cg2 - cg1
+
+    left, parts1 = _components(g1, max_work)
+    right, parts2 = _components(g2, max_work)
+    both = {left[key] for key in left.keys() & right.keys()}
+    removed = {left[key] for key in left.keys() - right.keys()}
+    added = {right[key] for key in right.keys() - left.keys()}
+    # Give corresponding copies the same labels, and unrelated copies
+    # disjoint labels so that the results can be safely recombined.
+    offset = 0
+    for key in sorted(parts1.keys() | parts2.keys()):
+        if key in parts1:
+            part, nodes = parts1[key]
+            target = both if key in parts2 else removed
+        else:
+            part, nodes = parts2[key]
+            target = added
+        labels = {node: BNode(f"c14n{offset + i}") for i, node in enumerate(nodes)}
+        target.update(_relabel(part, labels))
+        offset += len(nodes)
+    build = _dataset if isinstance(g1, Dataset) or isinstance(g2, Dataset) else _graph
+    return build(both), build(removed), build(added)
 
 
 _MOCK_BNODE = BNode()

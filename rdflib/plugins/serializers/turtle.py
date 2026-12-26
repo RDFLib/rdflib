@@ -14,10 +14,17 @@ from typing import (
 
 from rdflib.compare import to_canonical_graph
 from rdflib.exceptions import Error
-from rdflib.graph import Graph, _TripleType
+from rdflib.graph import (
+    _DEFAULT_MAX_WORK,
+    ConjunctiveGraph,
+    Graph,
+    _CanonicalizationAlgorithm,
+    _TripleType,
+)
 from rdflib.namespace import RDF
 from rdflib.term import BNode, Literal, Node, URIRef
 
+from .nt import _nt_row
 from .origturtle import RecursiveSerializer
 
 __all__ = ["RecursiveSerializer", "TurtleSerializer"]
@@ -35,7 +42,8 @@ class TurtleSerializer(RecursiveSerializer):
 
     When the optional parameter `canon` is set to `True`, the graph is canonicalized
     before serialization. This normalizes blank node identifiers and allows for
-    deterministic serialization of the graph. Useful when consistent outputs are required.
+    deterministic serialization of the graph. Pass `algorithm="RGDA1"`
+    with `canon=True` for legacy labels instead of RDFC-1.0.
     """
 
     short_name = "turtle"
@@ -43,6 +51,8 @@ class TurtleSerializer(RecursiveSerializer):
 
     def __init__(self, store: Graph):
         self._canon = False
+        self._max_work: int | None = _DEFAULT_MAX_WORK
+        self._algorithm: _CanonicalizationAlgorithm = "RDFC-1.0"
         self._ns_rewrite: dict[str, str] = {}
         super(TurtleSerializer, self).__init__(store)
         self.keywords: dict[Node, str] = {RDF.type: "a"}
@@ -85,17 +95,17 @@ class TurtleSerializer(RecursiveSerializer):
 
         namespace_manager = self.store.namespace_manager
         # Canonicalize the same triples as non-canonical output; Dataset iterates quads.
-        triples = Graph()
-        triples += self.store.triples((None, None, None))
-        store = to_canonical_graph(triples)
-        content = store.serialize(format="application/n-triples")
-        lines = content.split("\n")
-        lines.sort()
-        graph = Graph()
-        graph.parse(
-            data="\n".join(lines), format="application/n-triples", skolemize=True
+        triples = self.store
+        if isinstance(triples, ConjunctiveGraph):
+            triples = Graph()
+            triples += self.store.triples((None, None, None))
+        store = to_canonical_graph(
+            triples, algorithm=self._algorithm, max_work=self._max_work
         )
-        graph = graph.de_skolemize()
+        # Preserve lexical forms and skolem IRIs. Parsing sorted N-Triples
+        # back into a graph could normalize terms a second time.
+        graph = Graph()
+        graph += sorted(store, key=_nt_row)
         graph.namespace_manager = namespace_manager
         self.store = graph
 
@@ -116,6 +126,8 @@ class TurtleSerializer(RecursiveSerializer):
         **kwargs: Any,
     ) -> None:
         self._canon = kwargs.get("canon", False)
+        self._max_work = kwargs.get("max_work", _DEFAULT_MAX_WORK)
+        self._algorithm = kwargs.get("algorithm", "RDFC-1.0")
         self.reset()
         self.stream = stream
         # if base is given here, use, if not and a base is set for the graph use that

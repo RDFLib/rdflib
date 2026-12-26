@@ -184,7 +184,7 @@ def test_longturtle():
     g.bind("sdo", SDO)
 
     # run the long turtle serializer
-    output = g.serialize(canon=True)
+    output = g.serialize(canon=True, algorithm="RGDA1")
 
     # fix the target
     current_dir = Path.cwd()  # Get the current directory
