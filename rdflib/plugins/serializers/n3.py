@@ -102,3 +102,6 @@ class N3Serializer(OrigTurtleSerializer):
             return True
         else:
             return False
+
+
+N3Serializer._iterative_path_impls = (OrigTurtleSerializer.path, N3Serializer.path)

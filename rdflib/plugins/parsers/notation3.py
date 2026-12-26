@@ -442,6 +442,46 @@ class sfloat(str):  # noqa: N801
     """don't normalize raw XSD.double string representation"""
 
 
+# Explicit stack frame kinds for iterative parsing in SinkParser.
+_FRAME_STATEMENT = 0
+_FRAME_PROPERTY_LIST = 1
+_FRAME_OBJECT_LIST = 2
+_FRAME_OBJECT = 3
+_FRAME_VERB = 4
+_FRAME_PATH = 5
+_FRAME_NODE_OR_LITERAL = 6
+_FRAME_NODE = 7
+
+
+class _ParseFrame:
+    __slots__ = (
+        "kind",
+        "state",
+        "pos",
+        "res",
+        "subj",
+        "aux",
+        "aux2",
+        "aux3",
+    )
+
+    def __init__(
+        self,
+        kind: int,
+        pos: int,
+        res: Optional[MutableSequence[Any]] = None,
+        subj: Any = None,
+    ) -> None:
+        self.kind = kind
+        self.state = 0
+        self.pos = pos
+        self.res = res
+        self.subj = subj
+        self.aux: Any = None
+        self.aux2: Any = None
+        self.aux3: Any = None
+
+
 class SinkParser:
     def __init__(
         self,
@@ -520,6 +560,31 @@ class SinkParser:
 
         self._context: Formula | None = self._formula
         self._parentContext: Formula | None = None
+
+        cls = type(self)
+        self._custom_statement = cls.statement is not SinkParser.statement
+        self._custom_property_list = cls.property_list is not SinkParser.property_list
+        self._custom_objectList = cls.objectList is not SinkParser.objectList
+        self._custom_object = cls.object is not SinkParser.object
+        self._custom_subject = (
+            cls.subject is not SinkParser.subject
+            or cls.item is not SinkParser.item
+            or cls.path is not SinkParser.path
+        )
+        self._custom_verb = cls.verb is not SinkParser.verb
+        self._custom_prop = (
+            cls.prop is not SinkParser.prop
+            or cls.item is not SinkParser.item
+            or cls.path is not SinkParser.path
+        )
+        self._custom_item = (
+            cls.item is not SinkParser.item or cls.path is not SinkParser.path
+        )
+        self._custom_nodeOrLiteral = cls.nodeOrLiteral is not SinkParser.nodeOrLiteral
+        self._custom_node = cls.node is not SinkParser.node
+        self._custom_directiveOrStatement = (
+            cls.directiveOrStatement is not SinkParser.directiveOrStatement
+        )
 
     def here(self, i: int) -> str:
         """String generated from position in file
@@ -836,16 +901,7 @@ class SinkParser:
         self._store.makeStatement(quadruple, why=self._reason2)
 
     def statement(self, argstr: str, i: int) -> int:
-        r: list[Any] = []
-        i = self.object(argstr, i, r)  # Allow literal for subject - extends RDF
-        if i < 0:
-            return i
-
-        j = self.property_list(argstr, i, r[0])
-
-        if j < 0:
-            self.BadSyntax(argstr, i, "expected propertylist")
-        return j
+        return self._run_parse(argstr, _ParseFrame(_FRAME_STATEMENT, i))
 
     def subject(self, argstr: str, i: int, res: MutableSequence[Any]) -> int:
         return self.item(argstr, i, res)
@@ -859,82 +915,7 @@ class SinkParser:
         >- prop ->
         <- prop -<
         _operator_"""
-
-        j = self.skipSpace(argstr, i)
-        if j < 0:
-            return j  # eof
-
-        r: list[Any] = []
-
-        j = self.tok("has", argstr, i)
-        if j >= 0:
-            if self.turtle:
-                self.BadSyntax(argstr, i, "Found 'has' keyword in Turtle mode")
-
-            i = self.prop(argstr, j, r)
-            if i < 0:
-                self.BadSyntax(argstr, j, "expected property after 'has'")
-            res.append(("->", r[0]))
-            return i
-
-        j = self.tok("is", argstr, i)
-        if j >= 0:
-            if self.turtle:
-                self.BadSyntax(argstr, i, "Found 'is' keyword in Turtle mode")
-
-            i = self.prop(argstr, j, r)
-            if i < 0:
-                self.BadSyntax(argstr, j, "expected <property> after 'is'")
-            j = self.skipSpace(argstr, i)
-            if j < 0:
-                self.BadSyntax(
-                    argstr, i, "End of file found, expected property after 'is'"
-                )
-            i = j
-            j = self.tok("of", argstr, i)
-            if j < 0:
-                self.BadSyntax(argstr, i, "expected 'of' after 'is' <prop>")
-            res.append(("<-", r[0]))
-            return j
-
-        j = self.tok("a", argstr, i)
-        if j >= 0:
-            res.append(("->", RDF_type))
-            return j
-
-        if argstr[i : i + 2] == "<=":
-            if self.turtle:
-                self.BadSyntax(argstr, i, "Found '<=' in Turtle mode. ")
-
-            res.append(("<-", self._store.newSymbol(Logic_NS + "implies")))
-            return i + 2
-
-        if argstr[i] == "=":
-            if self.turtle:
-                self.BadSyntax(argstr, i, "Found '=' in Turtle mode")
-            if argstr[i + 1] == ">":
-                res.append(("->", self._store.newSymbol(Logic_NS + "implies")))
-                return i + 2
-            res.append(("->", DAML_sameAs))
-            return i + 1
-
-        if argstr[i : i + 2] == ":=":
-            if self.turtle:
-                self.BadSyntax(argstr, i, "Found ':=' in Turtle mode")
-
-            # patch file relates two formulae, uses this    @@ really?
-            res.append(("->", Logic_NS + "becomes"))
-            return i + 2
-
-        j = self.prop(argstr, i, r)
-        if j >= 0:
-            res.append(("->", r[0]))
-            return j
-
-        if argstr[i : i + 2] == ">-" or argstr[i : i + 2] == "<-":
-            self.BadSyntax(argstr, j, ">- ... -> syntax is obsolete.")
-
-        return -1
+        return self._run_parse(argstr, _ParseFrame(_FRAME_VERB, i, res))
 
     def prop(self, argstr: str, i: int, res: MutableSequence[Any]) -> int:
         return self.item(argstr, i, res)
@@ -947,25 +928,7 @@ class SinkParser:
 
     def path(self, argstr: str, i: int, res: MutableSequence[Any]) -> int:
         """Parse the path production."""
-        j = self.nodeOrLiteral(argstr, i, res)
-        if j < 0:
-            return j  # nope
-
-        # no spaces, must follow exactly (?)
-        while j < len(argstr) and argstr[j] in {"!", "^"}:
-            ch = argstr[j]
-            subj = res.pop()
-            obj = self.blankNode(uri=self.here(j))
-            j = self.node(argstr, j + 1, res)
-            if j < 0:
-                self.BadSyntax(argstr, j, "EOF found in middle of path syntax")
-            pred = res.pop()
-            if ch == "^":  # Reverse traverse
-                self.makeStatement((self._context, pred, obj, subj))
-            else:
-                self.makeStatement((self._context, pred, subj, obj))
-            res.append(obj)
-        return j
+        return self._run_parse(argstr, _ParseFrame(_FRAME_PATH, i, res))
 
     def anonymousNode(self, ln: str) -> BNode:
         """Remember or generate a term for one of these _: anonymous nodes"""
@@ -987,236 +950,13 @@ class SinkParser:
         Space is now skipped once at the beginning
         instead of in multiple calls to self.skipSpace().
         """
-        subj: Node | None = subjectAlready
-
-        j = self.skipSpace(argstr, i)
-        if j < 0:
-            return j  # eof
-        i = j
-        ch = argstr[i]  # Quick 1-character checks first:
-
-        if ch == "[":
-            bnodeID = self.here(i)
-            j = self.skipSpace(argstr, i + 1)
-            if j < 0:
-                self.BadSyntax(argstr, i, "EOF after '['")
-            # Hack for "is" binding name to anon node
-            if argstr[j] == "=":
-                if self.turtle:
-                    self.BadSyntax(
-                        argstr, j, "Found '[=' or '[ =' when in turtle mode."
-                    )
-                i = j + 1
-                objs: list[Node] = []
-                j = self.objectList(argstr, i, objs)
-                if j >= 0:
-                    subj = objs[0]
-                    if len(objs) > 1:
-                        for obj in objs:
-                            self.makeStatement((self._context, DAML_sameAs, subj, obj))
-                    j = self.skipSpace(argstr, j)
-                    if j < 0:
-                        self.BadSyntax(
-                            argstr, i, "EOF when objectList expected after [ = "
-                        )
-                    if argstr[j] == ";":
-                        j += 1
-                else:
-                    self.BadSyntax(argstr, i, "objectList expected after [= ")
-
-            if subj is None:
-                subj = self.blankNode(uri=bnodeID)
-
-            i = self.property_list(argstr, j, subj)
-            if i < 0:
-                self.BadSyntax(argstr, j, "property_list expected")
-
-            j = self.skipSpace(argstr, i)
-            if j < 0:
-                self.BadSyntax(
-                    argstr, i, "EOF when ']' expected after [ <propertyList>"
-                )
-            if argstr[j] != "]":
-                self.BadSyntax(argstr, j, "']' expected")
-            res.append(subj)
-            return j + 1
-
-        if not self.turtle and ch == "{":
-            # if self.turtle:
-            #     self.BadSyntax(argstr, i,
-            #                     "found '{' while in Turtle mode, Formulas not supported!")
-            ch2 = argstr[i + 1]
-            if ch2 == "$":
-                # a set
-                i += 1
-                j = i + 1
-                List = []
-                first_run = True
-                while 1:
-                    i = self.skipSpace(argstr, j)
-                    if i < 0:
-                        self.BadSyntax(argstr, i, "needed '$}', found end.")
-                    if argstr[i : i + 2] == "$}":
-                        j = i + 2
-                        break
-
-                    if not first_run:
-                        if argstr[i] == ",":
-                            i += 1
-                        else:
-                            self.BadSyntax(argstr, i, "expected: ','")
-                    else:
-                        first_run = False
-
-                    item: list[Any] = []
-                    j = self.item(argstr, i, item)  # @@@@@ should be path, was object
-                    if j < 0:
-                        self.BadSyntax(argstr, i, "expected item in set or '$}'")
-                    List.append(self._store.intern(item[0]))
-                res.append(self._store.newSet(List, self._context))
-                return j
-            else:
-                # parse a formula
-                j = i + 1
-                oldParentContext = self._parentContext
-                self._parentContext = self._context
-                parentAnonymousNodes = self._anonymousNodes
-                grandParentVariables = self._parentVariables
-                self._parentVariables = self._variables
-                self._anonymousNodes = {}
-                self._variables = self._variables.copy()
-                reason2 = self._reason2
-                self._reason2 = becauseSubexpression
-                if subj is None:
-                    # type error: Incompatible types in assignment (expression has type "Formula", variable has type "Optional[Node]")
-                    subj = self._store.newFormula()  # type: ignore[assignment]
-                # type error: Incompatible types in assignment (expression has type "Optional[Node]", variable has type "Optional[Formula]")
-                self._context = subj  # type: ignore[assignment]
-
-                while 1:
-                    i = self.skipSpace(argstr, j)
-                    if i < 0:
-                        self.BadSyntax(argstr, i, "needed '}', found end.")
-
-                    if argstr[i] == "}":
-                        j = i + 1
-                        break
-
-                    j = self.directiveOrStatement(argstr, i)
-                    if j < 0:
-                        self.BadSyntax(argstr, i, "expected statement or '}'")
-
-                self._anonymousNodes = parentAnonymousNodes
-                self._variables = self._parentVariables
-                self._parentVariables = grandParentVariables
-                self._context = self._parentContext
-                self._reason2 = reason2
-                self._parentContext = oldParentContext
-                # type error: Item "Node" of "Optional[Node]" has no attribute "close"
-                res.append(
-                    subj.close()  # type: ignore[union-attr]
-                )  # No use until closed
-                return j
-
-        if ch == "(":
-            thing_type: Callable[[list[Any], Formula | None], set[Any] | IdentifiedNode]
-            thing_type = self._store.newList
-            if argstr.startswith("$", i + 1):
-                thing_type = self._store.newSet
-                i += 1
-            j = i + 1
-
-            List = []
-            while 1:
-                i = self.skipSpace(argstr, j)
-                if i < 0:
-                    self.BadSyntax(argstr, i, "needed ')', found end.")
-                if argstr[i] == ")":
-                    j = i + 1
-                    break
-
-                item = []
-                j = self.item(argstr, i, item)  # @@@@@ should be path, was object
-                if j < 0:
-                    self.BadSyntax(argstr, i, "expected item in list or ')'")
-                List.append(self._store.intern(item[0]))
-            res.append(thing_type(List, self._context))
-            return j
-
-        j = self.tok("this", argstr, i)  # This context
-        if j >= 0:
-            self.BadSyntax(
-                argstr,
-                i,
-                "Keyword 'this' was ancient N3. Now use "
-                + "@forSome and @forAll keywords.",
-            )
-
-        # booleans
-        j = self.tok("true", argstr, i)
-        if j >= 0:
-            res.append(True)
-            return j
-        j = self.tok("false", argstr, i)
-        if j >= 0:
-            res.append(False)
-            return j
-
-        if subj is None:  # If this can be a named node, then check for a name.
-            j = self.uri_ref2(argstr, i, res)
-            if j >= 0:
-                return j
-
-        return -1
+        return self._run_parse(argstr, _ParseFrame(_FRAME_NODE, i, res, subjectAlready))
 
     def property_list(self, argstr: str, i: int, subj: Node) -> int:
         """Parse property list
         Leaves the terminating punctuation in the buffer
         """
-        while 1:
-            while 1:  # skip repeat ;
-                j = self.skipSpace(argstr, i)
-                if j < 0:
-                    self.BadSyntax(
-                        argstr, i, "EOF found when expected verb in property list"
-                    )
-                if argstr[j] != ";":
-                    break
-                i = j + 1
-
-            if argstr[j : j + 2] == ":-":
-                if self.turtle:
-                    self.BadSyntax(argstr, j, "Found in ':-' in Turtle mode")
-                i = j + 2
-                res: list[Any] = []
-                j = self.node(argstr, i, res, subj)
-                if j < 0:
-                    self.BadSyntax(argstr, i, "bad {} or () or [] node after :- ")
-                i = j
-                continue
-            i = j
-            v: list[Any] = []
-            j = self.verb(argstr, i, v)
-            if j <= 0:
-                return i  # void but valid
-
-            objs: list[Any] = []
-            i = self.objectList(argstr, j, objs)
-            if i < 0:
-                self.BadSyntax(argstr, j, "objectList expected")
-            for obj in objs:
-                dira, sym = v[0]
-                if dira == "->":
-                    self.makeStatement((self._context, sym, subj, obj))
-                else:
-                    self.makeStatement((self._context, sym, obj, subj))
-
-            j = self.skipSpace(argstr, i)
-            if j < 0:
-                self.BadSyntax(argstr, j, "EOF found in list of objects")
-            if argstr[i] != ";":
-                return i
-            i += 1  # skip semicolon and continue
+        return self._run_parse(argstr, _ParseFrame(_FRAME_PROPERTY_LIST, i, None, subj))
 
     def commaSeparatedList(
         self,
@@ -1251,18 +991,7 @@ class SinkParser:
                 self.BadSyntax(argstr, i, "bad list content")
 
     def objectList(self, argstr: str, i: int, res: MutableSequence[Any]) -> int:
-        i = self.object(argstr, i, res)
-        if i < 0:
-            return -1
-        while 1:
-            j = self.skipSpace(argstr, i)
-            if j < 0:
-                self.BadSyntax(argstr, j, "EOF found after object")
-            if argstr[j] != ",":
-                return j  # Found something else!
-            i = self.object(argstr, j + 1, res)
-            if i < 0:
-                return i
+        return self._run_parse(argstr, _ParseFrame(_FRAME_OBJECT_LIST, i, res))
 
     def checkDot(self, argstr: str, i: int) -> int:
         j = self.skipSpace(argstr, i)
@@ -1559,108 +1288,870 @@ class SinkParser:
         i: int,
         res: MutableSequence[Any],
     ) -> int:
-        j = self.subject(argstr, i, res)
-        if j >= 0:
-            return j
-        else:
-            j = self.skipSpace(argstr, i)
-            if j < 0:
-                return -1
-            else:
-                i = j
-
-            ch = argstr[i]
-            if ch in self.string_delimiters:
-                ch_three = ch * 3
-                if argstr[i : i + 3] == ch_three:
-                    delim = ch_three
-                    i += 3
-                else:
-                    delim = ch
-                    i += 1
-
-                j, s = self.strconst(argstr, i, delim)
-
-                res.append(self._store.newLiteral(s))  # type: ignore[call-arg] # TODO FIXME
-                return j
-            else:
-                return -1
+        return self._run_parse(argstr, _ParseFrame(_FRAME_OBJECT, i, res))
 
     def nodeOrLiteral(self, argstr: str, i: int, res: MutableSequence[Any]) -> int:
-        j = self.node(argstr, i, res)
-        startline = self.lines  # Remember where for error messages
-        if j >= 0:
-            return j
-        else:
-            j = self.skipSpace(argstr, i)
-            if j < 0:
-                return -1
-            else:
-                i = j
+        return self._run_parse(argstr, _ParseFrame(_FRAME_NODE_OR_LITERAL, i, res))
 
-            ch = argstr[i]
-            if ch in numberCharsPlus:
-                m = exponent_syntax.match(argstr, i)
-                if m:
-                    j = m.end()
-                    res.append(sfloat(argstr[i:j]))
-                    return j
+    def _parse_object_fallback(
+        self, argstr: str, i: int, res: MutableSequence[Any]
+    ) -> int:
+        j = self.skipSpace(argstr, i)
+        if j < 0:
+            return -1
+        i = j
 
-                m = decimal_syntax.match(argstr, i)
-                if m:
-                    j = m.end()
-                    res.append(Decimal(argstr[i:j]))
-                    return j
-
-                m = integer_syntax.match(argstr, i)
-                if m:
-                    j = m.end()
-                    res.append(long_type(argstr[i:j]))
-                    return j
-
-                # return -1  ## or fall through?
-
+        ch = argstr[i]
+        if ch in self.string_delimiters:
             ch_three = ch * 3
-            if ch in self.string_delimiters:
-                if argstr[i : i + 3] == ch_three:
-                    delim = ch_three
-                    i += 3
-                else:
-                    delim = ch
-                    i += 1
+            if argstr[i : i + 3] == ch_three:
+                delim = ch_three
+                i += 3
+            else:
+                delim = ch
+                i += 1
 
-                dt = None
-                j, s = self.strconst(argstr, i, delim)
-                lang = None
-                if j < len(argstr) and argstr[j] == "@":  # Language?
-                    m = langcode.match(argstr, j + 1)
-                    if m is None:
-                        raise BadSyntax(
-                            self._thisDoc,
-                            startline,
+            j, s = self.strconst(argstr, i, delim)
+
+            res.append(self._store.newLiteral(s))  # type: ignore[call-arg] # TODO FIXME
+            return j
+        return -1
+
+    def _parse_literal(
+        self, argstr: str, i: int, res: MutableSequence[Any], startline: int
+    ) -> int:
+        j = self.skipSpace(argstr, i)
+        if j < 0:
+            return -1
+        i = j
+
+        ch = argstr[i]
+        if ch in numberCharsPlus:
+            m = exponent_syntax.match(argstr, i)
+            if m:
+                j = m.end()
+                res.append(sfloat(argstr[i:j]))
+                return j
+
+            m = decimal_syntax.match(argstr, i)
+            if m:
+                j = m.end()
+                res.append(Decimal(argstr[i:j]))
+                return j
+
+            m = integer_syntax.match(argstr, i)
+            if m:
+                j = m.end()
+                res.append(long_type(argstr[i:j]))
+                return j
+
+        ch_three = ch * 3
+        if ch in self.string_delimiters:
+            if argstr[i : i + 3] == ch_three:
+                delim = ch_three
+                i += 3
+            else:
+                delim = ch
+                i += 1
+
+            dt = None
+            j, s = self.strconst(argstr, i, delim)
+            lang = None
+            if j < len(argstr) and argstr[j] == "@":  # Language?
+                m = langcode.match(argstr, j + 1)
+                if m is None:
+                    raise BadSyntax(
+                        self._thisDoc,
+                        startline,
+                        argstr,
+                        i,
+                        "Bad language code syntax on string " + "literal, after @",
+                    )
+                i = m.end()
+                lang = argstr[j + 1 : i]
+                j = i
+            if argstr[j : j + 2] == "^^":
+                res2: list[Any] = []
+                j = self.uri_ref2(argstr, j + 2, res2)  # Read datatype URI
+                if not res2:
+                    raise BadSyntax(
+                        self._thisDoc,
+                        startline,
+                        argstr,
+                        j,
+                        "Missing or invalid datatype IRI after '^^'",
+                    )
+                dt = res2[0]
+            res.append(self._store.newLiteral(s, dt, lang))
+            return j
+        return -1
+
+    def _run_parse(self, argstr: str, initial_frame: _ParseFrame) -> int:
+        """Iterative explicit-stack evaluator for mutually recursive grammar rules."""
+        stack: list[_ParseFrame] = [initial_frame]
+        ret = 0
+        returning = False
+        len_argstr = len(argstr)
+
+        while True:
+            frame = stack[-1]
+            kind = frame.kind
+
+            if kind == _FRAME_STATEMENT:
+                if not returning:
+                    r: list[Any] = []
+                    frame.aux = r
+                    frame.state = 1
+                    if self._custom_object:
+                        ret = self.object(argstr, frame.pos, r)
+                        returning = True
+                    else:
+                        stack.append(_ParseFrame(_FRAME_OBJECT, frame.pos, r))
+                elif frame.state == 1:
+                    if ret < 0:
+                        stack.pop()
+                        if not stack:
+                            return ret
+                    else:
+                        frame.pos = ret
+                        frame.state = 2
+                        if self._custom_property_list:
+                            ret = self.property_list(argstr, ret, frame.aux[0])
+                        else:
+                            returning = False
+                            stack.append(
+                                _ParseFrame(
+                                    _FRAME_PROPERTY_LIST, ret, None, frame.aux[0]
+                                )
+                            )
+                else:
+                    if ret < 0:
+                        self.BadSyntax(argstr, frame.pos, "expected propertylist")
+                    stack.pop()
+                    if not stack:
+                        return ret
+
+            elif kind == _FRAME_PROPERTY_LIST:
+                if not returning:
+                    i = frame.pos
+                elif frame.state == 1:
+                    if ret < 0:
+                        self.BadSyntax(
+                            argstr, frame.pos, "bad {} or () or [] node after :- "
+                        )
+                    i = ret
+                    returning = False
+                elif frame.state == 2:
+                    if ret <= 0:
+                        ret = frame.pos
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+                    frame.pos = ret
+                    objs: list[Any] = []
+                    frame.aux2 = objs
+                    frame.state = 3
+                    if self._custom_objectList:
+                        ret = self.objectList(argstr, ret, objs)
+                    else:
+                        returning = False
+                        stack.append(_ParseFrame(_FRAME_OBJECT_LIST, ret, objs))
+                    continue
+                else:  # state == 3
+                    if ret < 0:
+                        self.BadSyntax(argstr, frame.pos, "objectList expected")
+                    dira, sym = frame.aux[0]
+                    for obj in frame.aux2:
+                        if dira == "->":
+                            self.makeStatement((self._context, sym, frame.subj, obj))
+                        else:
+                            self.makeStatement((self._context, sym, obj, frame.subj))
+                    j = self.skipSpace(argstr, ret)
+                    if j < 0:
+                        self.BadSyntax(argstr, j, "EOF found in list of objects")
+                    if argstr[ret] != ";":
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+                    i = ret + 1
+                    returning = False
+
+                while True:  # skip repeat ;
+                    j = self.skipSpace(argstr, i)
+                    if j < 0:
+                        self.BadSyntax(
+                            argstr, i, "EOF found when expected verb in property list"
+                        )
+                    if argstr[j] != ";":
+                        break
+                    i = j + 1
+
+                if argstr[j : j + 2] == ":-":
+                    if self.turtle:
+                        self.BadSyntax(argstr, j, "Found in ':-' in Turtle mode")
+                    i = j + 2
+                    frame.pos = i
+                    frame.state = 1
+                    if self._custom_node:
+                        ret = self.node(argstr, i, [], frame.subj)
+                        returning = True
+                    else:
+                        stack.append(_ParseFrame(_FRAME_NODE, i, [], frame.subj))
+                else:
+                    frame.pos = j
+                    v: list[Any] = []
+                    frame.aux = v
+                    frame.state = 2
+                    if self._custom_verb:
+                        ret = self.verb(argstr, j, v)
+                        returning = True
+                    else:
+                        stack.append(_ParseFrame(_FRAME_VERB, j, v))
+
+            elif kind == _FRAME_OBJECT_LIST:
+                assert frame.res is not None
+                if not returning:
+                    frame.state = 1
+                    if self._custom_object:
+                        ret = self.object(argstr, frame.pos, frame.res)
+                        returning = True
+                    else:
+                        stack.append(_ParseFrame(_FRAME_OBJECT, frame.pos, frame.res))
+                else:
+                    if ret < 0:
+                        if frame.state == 1:
+                            ret = -1
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+                    frame.state = 2
+                    j = self.skipSpace(argstr, ret)
+                    if j < 0:
+                        self.BadSyntax(argstr, j, "EOF found after object")
+                    if argstr[j] != ",":
+                        ret = j
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+                    if self._custom_object:
+                        ret = self.object(argstr, j + 1, frame.res)
+                    else:
+                        returning = False
+                        stack.append(_ParseFrame(_FRAME_OBJECT, j + 1, frame.res))
+
+            elif kind == _FRAME_OBJECT:
+                assert frame.res is not None
+                if not returning:
+                    frame.state = 1
+                    if self._custom_subject:
+                        ret = self.subject(argstr, frame.pos, frame.res)
+                        returning = True
+                    else:
+                        stack.append(_ParseFrame(_FRAME_PATH, frame.pos, frame.res))
+                else:
+                    if ret < 0:
+                        ret = self._parse_object_fallback(argstr, frame.pos, frame.res)
+                    stack.pop()
+                    if not stack:
+                        return ret
+
+            elif kind == _FRAME_VERB:
+                assert frame.res is not None
+                if not returning:
+                    i = frame.pos
+                    j = self.skipSpace(argstr, i)
+                    if j < 0:
+                        ret = j
+                        returning = True
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+
+                    r = []
+                    j = self.tok("has", argstr, i)
+                    if j >= 0:
+                        if self.turtle:
+                            self.BadSyntax(
+                                argstr, i, "Found 'has' keyword in Turtle mode"
+                            )
+                        frame.aux = r
+                        frame.pos = j
+                        frame.state = 1
+                        if self._custom_prop:
+                            ret = self.prop(argstr, j, r)
+                            returning = True
+                        else:
+                            stack.append(_ParseFrame(_FRAME_PATH, j, r))
+                        continue
+
+                    j = self.tok("is", argstr, i)
+                    if j >= 0:
+                        if self.turtle:
+                            self.BadSyntax(
+                                argstr, i, "Found 'is' keyword in Turtle mode"
+                            )
+                        frame.aux = r
+                        frame.pos = j
+                        frame.state = 2
+                        if self._custom_prop:
+                            ret = self.prop(argstr, j, r)
+                            returning = True
+                        else:
+                            stack.append(_ParseFrame(_FRAME_PATH, j, r))
+                        continue
+
+                    j = self.tok("a", argstr, i)
+                    if j >= 0:
+                        frame.res.append(("->", RDF_type))
+                        ret = j
+                        returning = True
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+
+                    if argstr[i : i + 2] == "<=":
+                        if self.turtle:
+                            self.BadSyntax(argstr, i, "Found '<=' in Turtle mode. ")
+                        frame.res.append(
+                            ("<-", self._store.newSymbol(Logic_NS + "implies"))
+                        )
+                        ret = i + 2
+                        returning = True
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+
+                    if argstr[i] == "=":
+                        if self.turtle:
+                            self.BadSyntax(argstr, i, "Found '=' in Turtle mode")
+                        if argstr[i + 1 : i + 2] == ">":
+                            frame.res.append(
+                                ("->", self._store.newSymbol(Logic_NS + "implies"))
+                            )
+                            ret = i + 2
+                        else:
+                            frame.res.append(("->", DAML_sameAs))
+                            ret = i + 1
+                        returning = True
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+
+                    if argstr[i : i + 2] == ":=":
+                        if self.turtle:
+                            self.BadSyntax(argstr, i, "Found ':=' in Turtle mode")
+                        frame.res.append(("->", Logic_NS + "becomes"))
+                        ret = i + 2
+                        returning = True
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+
+                    frame.aux = r
+                    frame.pos = i
+                    frame.state = 3
+                    if self._custom_prop:
+                        ret = self.prop(argstr, i, r)
+                        returning = True
+                    else:
+                        stack.append(_ParseFrame(_FRAME_PATH, i, r))
+                elif frame.state == 1:
+                    if ret < 0:
+                        self.BadSyntax(
+                            argstr, frame.pos, "expected property after 'has'"
+                        )
+                    frame.res.append(("->", frame.aux[0]))
+                    stack.pop()
+                    if not stack:
+                        return ret
+                elif frame.state == 2:
+                    if ret < 0:
+                        self.BadSyntax(
+                            argstr, frame.pos, "expected <property> after 'is'"
+                        )
+                    j = self.skipSpace(argstr, ret)
+                    if j < 0:
+                        self.BadSyntax(
+                            argstr,
+                            ret,
+                            "End of file found, expected property after 'is'",
+                        )
+                    k = self.tok("of", argstr, j)
+                    if k < 0:
+                        self.BadSyntax(argstr, j, "expected 'of' after 'is' <prop>")
+                    frame.res.append(("<-", frame.aux[0]))
+                    ret = k
+                    stack.pop()
+                    if not stack:
+                        return ret
+                else:  # state == 3
+                    if ret >= 0:
+                        frame.res.append(("->", frame.aux[0]))
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+                    if argstr[frame.pos : frame.pos + 2] in {">-", "<-"}:
+                        self.BadSyntax(argstr, ret, ">- ... -> syntax is obsolete.")
+                    ret = -1
+                    stack.pop()
+                    if not stack:
+                        return ret
+
+            elif kind == _FRAME_PATH:
+                assert frame.res is not None
+                if not returning:
+                    frame.state = 1
+                    if self._custom_nodeOrLiteral:
+                        ret = self.nodeOrLiteral(argstr, frame.pos, frame.res)
+                        returning = True
+                    else:
+                        stack.append(
+                            _ParseFrame(_FRAME_NODE_OR_LITERAL, frame.pos, frame.res)
+                        )
+                else:
+                    if frame.state == 1:
+                        if ret < 0:
+                            stack.pop()
+                            if not stack:
+                                return ret
+                            continue
+                    else:  # state == 2
+                        if ret < 0:
+                            self.BadSyntax(
+                                argstr, ret, "EOF found in middle of path syntax"
+                            )
+                        pred = frame.res.pop()
+                        if frame.aux == "^":  # Reverse traverse
+                            self.makeStatement(
+                                (self._context, pred, frame.aux3, frame.aux2)
+                            )
+                        else:
+                            self.makeStatement(
+                                (self._context, pred, frame.aux2, frame.aux3)
+                            )
+                        frame.res.append(frame.aux3)
+
+                    # no spaces, must follow exactly (?)
+                    if ret < len_argstr and argstr[ret] in {"!", "^"}:
+                        frame.aux = argstr[ret]
+                        frame.aux2 = frame.res.pop()
+                        frame.aux3 = self.blankNode(uri=self.here(ret))
+                        frame.state = 2
+                        if self._custom_node:
+                            ret = self.node(argstr, ret + 1, frame.res)
+                        else:
+                            returning = False
+                            stack.append(_ParseFrame(_FRAME_NODE, ret + 1, frame.res))
+                    else:
+                        stack.pop()
+                        if not stack:
+                            return ret
+
+            elif kind == _FRAME_NODE_OR_LITERAL:
+                assert frame.res is not None
+                if not returning:
+                    frame.state = 1
+                    if self._custom_node:
+                        ret = self.node(argstr, frame.pos, frame.res)
+                        returning = True
+                    else:
+                        stack.append(_ParseFrame(_FRAME_NODE, frame.pos, frame.res))
+                else:
+                    startline = self.lines
+                    if ret < 0:
+                        ret = self._parse_literal(
+                            argstr, frame.pos, frame.res, startline
+                        )
+                    stack.pop()
+                    if not stack:
+                        return ret
+
+            elif kind == _FRAME_NODE:
+                assert frame.res is not None
+                if not returning:
+                    subj = frame.subj
+                    j = self.skipSpace(argstr, frame.pos)
+                    if j < 0:
+                        ret = j
+                        returning = True
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+                    i = j
+                    ch = argstr[i]
+
+                    if ch == "[":
+                        bnode_id = self.here(i)
+                        j = self.skipSpace(argstr, i + 1)
+                        if j < 0:
+                            self.BadSyntax(argstr, i, "EOF after '['")
+                        if argstr[j] == "=":
+                            if self.turtle:
+                                self.BadSyntax(
+                                    argstr,
+                                    j,
+                                    "Found '[=' or '[ =' when in turtle mode.",
+                                )
+                            eq_objs: list[Any] = []
+                            frame.aux = bnode_id
+                            frame.aux2 = eq_objs
+                            frame.pos = j + 1
+                            frame.state = 1
+                            if self._custom_objectList:
+                                ret = self.objectList(argstr, j + 1, eq_objs)
+                                returning = True
+                            else:
+                                stack.append(
+                                    _ParseFrame(_FRAME_OBJECT_LIST, j + 1, eq_objs)
+                                )
+                            continue
+                        if subj is None:
+                            subj = self.blankNode(uri=bnode_id)
+                        frame.subj = subj
+                        frame.pos = j
+                        frame.state = 2
+                        if self._custom_property_list:
+                            ret = self.property_list(argstr, j, subj)
+                            returning = True
+                        else:
+                            stack.append(
+                                _ParseFrame(_FRAME_PROPERTY_LIST, j, None, subj)
+                            )
+                        continue
+
+                    if not self.turtle and ch == "{":
+                        if argstr[i + 1 : i + 2] == "$":
+                            # a set
+                            frame.aux = []
+                            frame.aux2 = True  # first_run
+                            frame.state = 3
+                            j = i + 2
+                            i = self.skipSpace(argstr, j)
+                            if i < 0:
+                                self.BadSyntax(argstr, i, "needed '$}', found end.")
+                            if argstr[i : i + 2] == "$}":
+                                frame.res.append(
+                                    self._store.newSet(frame.aux, self._context)
+                                )
+                                ret = i + 2
+                                returning = True
+                                stack.pop()
+                                if not stack:
+                                    return ret
+                                continue
+                            frame.aux2 = False
+                            item_res: list[Any] = []
+                            frame.aux3 = item_res
+                            frame.pos = i
+                            if self._custom_item:
+                                ret = self.item(argstr, i, item_res)
+                                returning = True
+                            else:
+                                stack.append(_ParseFrame(_FRAME_PATH, i, item_res))
+                            continue
+                        else:
+                            # parse a formula
+                            saved_ctx = (
+                                self._parentContext,
+                                self._context,
+                                self._anonymousNodes,
+                                self._parentVariables,
+                                self._variables,
+                                self._reason2,
+                            )
+                            self._parentContext = self._context
+                            self._parentVariables = self._variables
+                            self._anonymousNodes = {}
+                            self._variables = self._variables.copy()
+                            self._reason2 = becauseSubexpression
+                            if subj is None:
+                                subj = self._store.newFormula()
+                            self._context = subj
+                            frame.subj = subj
+                            frame.aux = saved_ctx
+                            frame.state = 4
+                            j = i + 1
+                            while True:
+                                k = self.skipSpace(argstr, j)
+                                if k < 0:
+                                    self.BadSyntax(argstr, k, "needed '}', found end.")
+                                if argstr[k] == "}":
+                                    (
+                                        self._parentContext,
+                                        self._context,
+                                        self._anonymousNodes,
+                                        self._parentVariables,
+                                        self._variables,
+                                        self._reason2,
+                                    ) = frame.aux
+                                    assert frame.subj is not None
+                                    frame.res.append(frame.subj.close())
+                                    ret = k + 1
+                                    returning = True
+                                    stack.pop()
+                                    if not stack:
+                                        return ret
+                                    break
+                                if self._custom_directiveOrStatement:
+                                    j = self.directiveOrStatement(argstr, k)
+                                    if j < 0:
+                                        self.BadSyntax(
+                                            argstr, k, "expected statement or '}'"
+                                        )
+                                    continue
+                                d = self.directive(argstr, k)
+                                if d >= 0:
+                                    j = self.checkDot(argstr, d)
+                                    if j < 0:
+                                        self.BadSyntax(
+                                            argstr, k, "expected statement or '}'"
+                                        )
+                                    continue
+                                frame.pos = k
+                                if self._custom_statement:
+                                    ret = self.statement(argstr, k)
+                                    returning = True
+                                else:
+                                    stack.append(_ParseFrame(_FRAME_STATEMENT, k))
+                                break
+                            continue
+
+                    if ch == "(":
+                        thing_type: Callable[
+                            [list[Any], Formula | None], set[Any] | IdentifiedNode
+                        ] = self._store.newList
+                        if argstr.startswith("$", i + 1):
+                            thing_type = self._store.newSet
+                            i += 1
+                        frame.aux = []
+                        frame.aux2 = thing_type
+                        frame.state = 5
+                        k = self.skipSpace(argstr, i + 1)
+                        if k < 0:
+                            self.BadSyntax(argstr, k, "needed ')', found end.")
+                        if argstr[k] == ")":
+                            frame.res.append(thing_type(frame.aux, self._context))
+                            ret = k + 1
+                            returning = True
+                            stack.pop()
+                            if not stack:
+                                return ret
+                            continue
+                        list_item: list[Any] = []
+                        frame.aux3 = list_item
+                        frame.pos = k
+                        if self._custom_item:
+                            ret = self.item(argstr, k, list_item)
+                            returning = True
+                        else:
+                            stack.append(_ParseFrame(_FRAME_PATH, k, list_item))
+                        continue
+
+                    j = self.tok("this", argstr, i)  # This context
+                    if j >= 0:
+                        self.BadSyntax(
                             argstr,
                             i,
-                            "Bad language code syntax on string " + "literal, after @",
+                            "Keyword 'this' was ancient N3. Now use "
+                            + "@forSome and @forAll keywords.",
                         )
-                    i = m.end()
-                    lang = argstr[j + 1 : i]
-                    j = i
-                if argstr[j : j + 2] == "^^":
-                    res2: list[Any] = []
-                    j = self.uri_ref2(argstr, j + 2, res2)  # Read datatype URI
-                    if not res2:
-                        raise BadSyntax(
-                            self._thisDoc,
-                            startline,
+
+                    # booleans
+                    j = self.tok("true", argstr, i)
+                    if j >= 0:
+                        frame.res.append(True)
+                        ret = j
+                        returning = True
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+                    j = self.tok("false", argstr, i)
+                    if j >= 0:
+                        frame.res.append(False)
+                        ret = j
+                        returning = True
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+
+                    if subj is None:
+                        j = self.uri_ref2(argstr, i, frame.res)
+                        if j >= 0:
+                            ret = j
+                            returning = True
+                            stack.pop()
+                            if not stack:
+                                return ret
+                            continue
+
+                    ret = -1
+                    returning = True
+                    stack.pop()
+                    if not stack:
+                        return ret
+
+                elif frame.state == 1:  # after [= objectList
+                    if ret >= 0:
+                        eq_objs = frame.aux2
+                        subj = eq_objs[0]
+                        if len(eq_objs) > 1:
+                            for obj in eq_objs:
+                                self.makeStatement(
+                                    (self._context, DAML_sameAs, subj, obj)
+                                )
+                        j = self.skipSpace(argstr, ret)
+                        if j < 0:
+                            self.BadSyntax(
+                                argstr,
+                                frame.pos,
+                                "EOF when objectList expected after [ = ",
+                            )
+                        if argstr[j] == ";":
+                            j += 1
+                    else:
+                        self.BadSyntax(
+                            argstr, frame.pos, "objectList expected after [= "
+                        )
+                    if subj is None:
+                        subj = self.blankNode(uri=frame.aux)
+                    frame.subj = subj
+                    frame.pos = j
+                    frame.state = 2
+                    if self._custom_property_list:
+                        ret = self.property_list(argstr, j, subj)
+                    else:
+                        returning = False
+                        stack.append(_ParseFrame(_FRAME_PROPERTY_LIST, j, None, subj))
+
+                elif frame.state == 2:  # after [ property_list
+                    if ret < 0:
+                        self.BadSyntax(argstr, frame.pos, "property_list expected")
+                    j = self.skipSpace(argstr, ret)
+                    if j < 0:
+                        self.BadSyntax(
                             argstr,
-                            j,
-                            "Missing or invalid datatype IRI after '^^'",
+                            ret,
+                            "EOF when ']' expected after [ <propertyList>",
                         )
-                    dt = res2[0]
-                res.append(self._store.newLiteral(s, dt, lang))
-                return j
-            else:
-                return -1
+                    if argstr[j] != "]":
+                        self.BadSyntax(argstr, j, "']' expected")
+                    frame.res.append(frame.subj)
+                    ret = j + 1
+                    stack.pop()
+                    if not stack:
+                        return ret
+
+                elif frame.state == 3:  # set {$ ... $} item return
+                    if ret < 0:
+                        self.BadSyntax(
+                            argstr, frame.pos, "expected item in set or '$}'"
+                        )
+                    frame.aux.append(self._store.intern(frame.aux3[0]))
+                    i = self.skipSpace(argstr, ret)
+                    if i < 0:
+                        self.BadSyntax(argstr, i, "needed '$}', found end.")
+                    if argstr[i : i + 2] == "$}":
+                        frame.res.append(self._store.newSet(frame.aux, self._context))
+                        ret = i + 2
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+                    if argstr[i] == ",":
+                        i += 1
+                    else:
+                        self.BadSyntax(argstr, i, "expected: ','")
+                    item_res = []
+                    frame.aux3 = item_res
+                    frame.pos = i
+                    if self._custom_item:
+                        ret = self.item(argstr, i, item_res)
+                    else:
+                        returning = False
+                        stack.append(_ParseFrame(_FRAME_PATH, i, item_res))
+
+                elif frame.state == 4:  # formula { ... } statement return
+                    if ret >= 0:
+                        ret = self.checkDot(argstr, ret)
+                    if ret < 0:
+                        self.BadSyntax(argstr, frame.pos, "expected statement or '}'")
+                    j = ret
+                    while True:
+                        k = self.skipSpace(argstr, j)
+                        if k < 0:
+                            self.BadSyntax(argstr, k, "needed '}', found end.")
+                        if argstr[k] == "}":
+                            (
+                                self._parentContext,
+                                self._context,
+                                self._anonymousNodes,
+                                self._parentVariables,
+                                self._variables,
+                                self._reason2,
+                            ) = frame.aux
+                            assert frame.subj is not None
+                            frame.res.append(frame.subj.close())
+                            ret = k + 1
+                            stack.pop()
+                            if not stack:
+                                return ret
+                            break
+                        if self._custom_directiveOrStatement:
+                            j = self.directiveOrStatement(argstr, k)
+                            if j < 0:
+                                self.BadSyntax(argstr, k, "expected statement or '}'")
+                            continue
+                        d = self.directive(argstr, k)
+                        if d >= 0:
+                            j = self.checkDot(argstr, d)
+                            if j < 0:
+                                self.BadSyntax(argstr, k, "expected statement or '}'")
+                            continue
+                        frame.pos = k
+                        if self._custom_statement:
+                            ret = self.statement(argstr, k)
+                        else:
+                            returning = False
+                            stack.append(_ParseFrame(_FRAME_STATEMENT, k))
+                        break
+
+                else:  # state == 5: list ( ... ) / ($ ... ) item return
+                    if ret < 0:
+                        self.BadSyntax(
+                            argstr, frame.pos, "expected item in list or ')'"
+                        )
+                    frame.aux.append(self._store.intern(frame.aux3[0]))
+                    k = self.skipSpace(argstr, ret)
+                    if k < 0:
+                        self.BadSyntax(argstr, k, "needed ')', found end.")
+                    if argstr[k] == ")":
+                        frame.res.append(frame.aux2(frame.aux, self._context))
+                        ret = k + 1
+                        stack.pop()
+                        if not stack:
+                            return ret
+                        continue
+                    list_item = []
+                    frame.aux3 = list_item
+                    frame.pos = k
+                    if self._custom_item:
+                        ret = self.item(argstr, k, list_item)
+                    else:
+                        returning = False
+                        stack.append(_ParseFrame(_FRAME_PATH, k, list_item))
 
     def uriOf(self, sym: Union[Identifier, tuple[str, str]]) -> str:
         if isinstance(sym, tuple):
