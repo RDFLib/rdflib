@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from unittest.mock import Mock
 
-from rdflib import Dataset, Graph, URIRef
+from rdflib import Dataset, Graph, Literal, URIRef
 from rdflib.graph import QuotedGraph, _ContextType, _TriplePatternType, _TripleType
 from rdflib.namespace import NamespaceManager
 from rdflib.plugins.stores.memory import Memory, SimpleMemory
@@ -125,6 +125,42 @@ def test_full_graph_scan_preserves_snapshot() -> None:
     assert {start, *scan} == original
     assert list(first) == []
     assert len(second) == 3
+
+
+def test_partial_quad_patterns_preserve_memberships() -> None:
+    dataset = Dataset()
+    first = dataset.default_graph
+    second = dataset.graph(URIRef("urn:second"))
+    s, p, o = URIRef("urn:s"), URIRef("urn:p"), Literal("")
+    shared = (s, p, o)
+    rows = [
+        shared,
+        (URIRef("urn:x"), p, o),
+        (s, URIRef("urn:q"), o),
+        (s, p, Literal(1)),
+    ]
+    for row in rows:
+        first.add(row)
+    second.add(shared)
+
+    for pattern in (
+        (s, None, None),
+        (None, p, None),
+        (None, None, o),
+        (s, p, None),
+        (s, None, o),
+        (None, p, o),
+    ):
+        expected = {
+            row
+            for row in rows
+            if all(t is None or t == value for t, value in zip(pattern, row))
+        }
+        assert set(first.triples(pattern)) == expected
+        assert set(dataset.store.quads(pattern, second)) == {(*shared, second)}
+        quads = {(*row, first) for row in expected}
+        quads.add((*shared, second))
+        assert set(dataset.store.quads(pattern)) == quads
 
 
 def test_memory_subclass_uses_next_quads_implementation() -> None:
