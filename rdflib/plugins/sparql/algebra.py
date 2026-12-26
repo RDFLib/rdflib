@@ -1831,7 +1831,7 @@ class _AlgebraTranslator:
                     self.convert_node_arg(node.arg),
                     self.convert_node_arg(node.start),
                 ]
-                if node.length:
+                if node.length is not None:
                     args.append(self.convert_node_arg(node.length))
                 expr = "SUBSTR(" + ", ".join(args) + ")"
                 self._replace("{Builtin_SUBSTR}", expr)
