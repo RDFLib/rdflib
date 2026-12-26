@@ -161,16 +161,42 @@ def test_tabs_separate_columns_and_spaces_around_values_are_skipped(
     assert result.bindings == [bindings]
 
 
-def test_parse_tsv_from_bytes_skips_blank_lines() -> None:
-    source = BytesIO(b"?x\n\n<urn:x1>\n")
+def test_single_variable_unbound_row() -> None:
+    # https://github.com/RDFLib/rdflib/issues/3897
+    result = TSVResultParser().parse(BytesIO(b"?x\n\n"))
+    assert result.vars is not None
+    assert result.bindings == [{}]
 
-    parser = TSVResultParser()
-    result = parser.parse(source)
+
+def test_single_variable_header_only() -> None:
+    # https://github.com/RDFLib/rdflib/issues/3897
+    result = TSVResultParser().parse(BytesIO(b"?x\n"))
+    assert result.vars is not None
+    assert result.bindings == []
+
+
+def test_single_variable_two_unbound_rows() -> None:
+    # https://github.com/RDFLib/rdflib/issues/3897
+    result = TSVResultParser().parse(BytesIO(b"?x\n\n\n"))
+    assert result.vars is not None
+    assert result.bindings == [{}, {}]
+
+
+def test_single_variable_mixed_unbound_and_bound_rows() -> None:
+    # https://github.com/RDFLib/rdflib/issues/3897
+    result = TSVResultParser().parse(BytesIO(b"?x\n\n<http://example.org/a>\n"))
     assert result.vars is not None
     var_x = result.vars[0]
+    assert len(result.bindings) == 2
+    assert result.bindings[0] == {}
+    assert result.bindings[1][var_x] == URIRef("http://example.org/a")
 
-    assert len(result.bindings) == 1
-    assert result.bindings[0][var_x] == URIRef("urn:x1")
+
+def test_single_variable_unbound_row_crlf() -> None:
+    # https://github.com/RDFLib/rdflib/issues/3897
+    result = TSVResultParser().parse(BytesIO(b"?x\r\n\r\n"))
+    assert result.vars is not None
+    assert result.bindings == [{}]
 
 
 @pytest.mark.parametrize(
