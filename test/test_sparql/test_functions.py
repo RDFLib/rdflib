@@ -40,6 +40,8 @@ EG = Namespace("https://example.com/")
         # The error of the second argument must not become the tag "none".
         (r'STRLANG("cats and dogs", STR(?unbound))', None),
         (r'STRLANG("cats and dogs", "en"^^xsd:token)', None),
+        # SPARQL 1.1 §17.4.2.11 requires two simple literals.
+        (r'STRLANG("cats and dogs", "en"@fr)', None),
         (r"UUID()", URIRef),
         (r"STRUUID()", Literal),
         (r'STRLEN("chat")', Literal(4)),
