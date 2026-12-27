@@ -221,6 +221,14 @@ def test_function(expression: str, expected_result: Identifier | type) -> None:
         assert actual_result == expected_result
 
 
+def test_round_preserves_decimal_precision() -> None:
+    with localcontext() as context:
+        context.prec = 3
+        result = Graph().query("SELECT (ROUND(999.5) AS ?rounded) WHERE {}")
+        assert list(result) == [(Literal("1000", datatype=XSD.decimal),)]
+        assert context.prec == 3
+
+
 @pytest.mark.parametrize(
     ["language_tag", "expected_row_count"],
     [("en-US", 1), ("en_US", 0)],
@@ -240,14 +248,6 @@ def test_strlang_ill_formed_tag_drops_row_in_filter(
     """
     rows = [row for row in graph.query(query_string)]
     assert len(rows) == expected_row_count
-
-
-def test_round_preserves_decimal_precision() -> None:
-    with localcontext() as context:
-        context.prec = 3
-        result = Graph().query("SELECT (ROUND(999.5) AS ?rounded) WHERE {}")
-        assert list(result) == [(Literal("1000", datatype=XSD.decimal),)]
-        assert context.prec == 3
 
 
 @pytest.mark.parametrize(
