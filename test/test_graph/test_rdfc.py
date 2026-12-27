@@ -19,6 +19,9 @@ from rdflib.compare import (
 )
 from rdflib.graph import ModificationException
 
+# Only explicit legacy calls should emit the RGDA1 deprecation.
+pytestmark = pytest.mark.filterwarnings("error:RGDA1:DeprecationWarning")
+
 P = URIRef("urn:p")
 G = URIRef("urn:g")
 

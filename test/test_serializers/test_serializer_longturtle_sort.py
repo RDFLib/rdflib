@@ -27,6 +27,7 @@ from rdflib import RDFS, BNode, Graph, Literal, Namespace, URIRef
 EX = Namespace("http://example.org/ex/")
 
 
+@pytest.mark.filterwarnings("error:RGDA1:DeprecationWarning")
 @pytest.mark.parametrize("algorithm", ["RDFC-1.0", "RGDA1"])
 def test_sort_semiblank_graph(algorithm: str) -> None:
     """
