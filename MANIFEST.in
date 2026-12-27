@@ -7,6 +7,7 @@ include ez_setup.py
 include skiptests.list
 recursive-include rdflib *.py
 recursive-include examples *.py
+recursive-include benchmarks *.py README.md
 graft test
 graft docs
 prune docs/_build
