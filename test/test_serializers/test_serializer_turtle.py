@@ -246,7 +246,7 @@ def test_turtle_rational_round_trips(format: str, value: Fraction) -> None:
     assert list(parsed.objects()) == [literal]
 
 
-@pytest.mark.parametrize("format", ["turtle", "longturtle", "n3", "trig"])
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "origturtle", "n3", "trig"])
 @pytest.mark.parametrize(
     "data",
     [
@@ -266,7 +266,7 @@ def test_prefix_bound_by_dotted_predicate_is_declared(data: str, format: str) ->
     graph += Graph().parse(data=f"PREFIX eg: <http://example.org/> {data}")
     graph.add((URIRef("urn:t"), URIRef("http://example.org/a."), Literal("v")))
     output = graph.serialize(format=format)
-    parse_format = "turtle" if format == "longturtle" else format
+    parse_format = "turtle" if format in ("longturtle", "origturtle") else format
     result = Dataset().parse(data=output, format=parse_format)
     assert {quad[:3] for quad in result.quads()} == set(graph)
 
@@ -284,3 +284,21 @@ def test_dotted_predicate_declares_no_unused_prefix() -> None:
     graph = Graph(bind_namespaces="none")
     graph.add((URIRef("urn:s"), URIRef("http://example.org/a."), Literal("v")))
     assert "PREFIX" not in graph.serialize(format="turtle")
+
+
+def test_no_extra_prefix_lookup_without_dotted_predicate(monkeypatch) -> None:
+    graph = Graph(bind_namespaces="none")
+    subject = URIRef("http://example.org/s")
+    graph.add((subject, URIRef("urn:p"), Literal("v")))
+    lookups = []
+    compute_qname = graph.compute_qname
+
+    def count_lookup(uri, generate=True):
+        if uri == subject:
+            lookups.append(uri)
+        return compute_qname(uri, generate=generate)
+
+    monkeypatch.setattr(graph, "compute_qname", count_lookup)
+    graph.serialize(format="turtle")
+    # At most one lookup during preprocessing and one when writing the body.
+    assert len(lookups) <= 2
