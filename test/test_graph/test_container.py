@@ -1,6 +1,8 @@
+import pytest
+
 from rdflib import Graph
 from rdflib.container import Alt, Bag, Seq
-from rdflib.term import BNode, Literal
+from rdflib.term import BNode, Literal, URIRef
 
 
 class TestContainer:
@@ -98,3 +100,73 @@ class TestContainer:
         ]
         for item in self.c4:
             assert isinstance(item, Literal)
+
+
+@pytest.mark.parametrize("item", [Literal(0), Literal(False), Literal("")])
+def test_falsy_member(item: Literal) -> None:
+    """A member whose value is falsy in Python is still a member."""
+    container = Alt(Graph(), BNode(), [item])
+    assert container[1] == item
+    assert container.anyone() == item
+    assert container.n3() == f"( {item.n3()} )"
+
+
+@pytest.fixture
+def parsed_seq() -> Seq:
+    """A Seq over members that were in the graph before it was created."""
+    graph = Graph().parse(
+        data="""
+        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+        <urn:example:seq> a rdf:Seq ; rdf:_1 "a" ; rdf:_2 "b" .
+        """,
+        format="turtle",
+    )
+    return Seq(graph, URIRef("urn:example:seq"))
+
+
+def test_existing_members_read(parsed_seq: Seq) -> None:
+    assert len(parsed_seq) == 2
+    assert [parsed_seq[1], parsed_seq[2]] == [Literal("a"), Literal("b")]
+    assert parsed_seq.n3() == '( "a" "b" )'
+    with pytest.raises(KeyError):
+        parsed_seq[3]
+
+
+def test_existing_members_append(parsed_seq: Seq) -> None:
+    parsed_seq.append(Literal("c"))
+    assert len(parsed_seq) == 3
+    parsed_seq.append_multiple([Literal("d"), Literal("e")])
+    assert len(parsed_seq) == 5
+    assert parsed_seq[5] == Literal("e")
+
+
+def test_existing_members_delete(parsed_seq: Seq) -> None:
+    del parsed_seq[1]
+    assert len(parsed_seq) == 1
+    assert list(parsed_seq) == [Literal("b")]
+
+
+def test_existing_members_insert(parsed_seq: Seq) -> None:
+    """Inserting moves every later member up, so each index has one item."""
+    parsed_seq.append(Literal("c"))
+    parsed_seq.add_at_position(1, Literal("x"))
+    assert list(parsed_seq) == [
+        Literal("x"),
+        Literal("a"),
+        Literal("b"),
+        Literal("c"),
+    ]
+
+
+def test_append_sees_members_added_through_the_graph() -> None:
+    graph = Graph()
+    first = Bag(graph, BNode(), [Literal("a")])
+    second = Bag(graph, first.uri, [Literal("b")])
+    assert len(second) == 2
+    first.append(Literal("c"))
+    assert len(first) == 3
+    assert [first[1], first[2], first[3]] == [
+        Literal("a"),
+        Literal("b"),
+        Literal("c"),
+    ]
