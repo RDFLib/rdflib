@@ -29,19 +29,55 @@ Changing a property of a blank node reports its entire group as removed and
 the replacement group as added. Each copy of a repeated group matches once.
 Labels are local to the three results of a single diff.
 
-To reproduce legacy graph labels or compare against stored digests,
-pass `algorithm="RGDA1"` to `isomorphic()`,
-`graph_diff()`, `to_canonical_graph()`, `to_isomorphic()`, the digest methods,
-or the N-Triples, Turtle or LongTurtle serializer with `canon=True`.
-Canonical N-Quads supports RDFC-1.0 only. RDFC graph digests are SHA-256 of
-the UTF-8 canonical N-Quads, returned as integers. On an `IsomorphicGraph`
-the choice of algorithm controls its digests. Wrapper equality always uses
-RDFC-1.0, so wrappers with different digest preferences compare consistently.
-For a legacy comparison, call `isomorphic(a, b, algorithm="RGDA1")` explicitly.
+### Replacing isomorphic graph wrappers
+
+RDFLib 8 removes `rdflib.compare.IsomorphicGraph` and `to_isomorphic()`.
+Remove their imports and use ordinary graphs directly. Graph equality
+(`g1 == g2`) still compares graph identifiers.
+
+| RDFLib 7 | RDFLib 8 |
+| --- | --- |
+| `to_isomorphic(g1) == to_isomorphic(g2)` | `g1.isomorphic(g2)` |
+| `graph_diff(to_isomorphic(g1), to_isomorphic(g2))` | `graph_diff(g1, g2)` |
+| `to_isomorphic(g).graph_digest(stats)` | `graph_digest(g, stats)` |
+| `to_isomorphic(g).internal_hash()` | `graph_digest(g)` |
+
+Code supporting both major versions can use `rdflib.compare.isomorphic(g1, g2)`.
+Use `Graph()` for direct construction, parsing and mutation. For an independent
+mutable snapshot of a single graph, use `copy = Graph(identifier=g.identifier)`
+followed by `copy += g`. If a set, dictionary or dataclass previously relied on
+content equality, use `canonical_nquads(g)` as an immutable content key. Take
+a new snapshot after changes to the graph.
+
+A `Graph` over a shared store reads its own context. To compare the old
+wrapper's union of asserted triples, explicitly project a dataset's quads
+into a graph. To retain graph names during comparison or serialization,
+use the dataset itself. In particular, ordinary N-Quads serialization of
+a plain graph omits its identifier.
+
+### Digests and legacy compatibility
+
+[`graph_digest()`][rdflib.compare.graph_digest] returns the SHA-256 digest of
+UTF-8 canonical N-Quads as an unsigned big-endian integer. The default digest
+includes dataset graph names. Store the algorithm with persisted digests.
+
+**RGDA1 is deprecated in RDFLib 8 and will be removed in RDFLib 9.**
+For migration, pass `algorithm="RGDA1"` to `Graph.isomorphic()`, `isomorphic()`,
+`graph_diff()`, `to_canonical_graph()`, `graph_digest()` or a canonical N-Triples,
+Turtle or LongTurtle serializer. This emits a `DeprecationWarning`.
+RGDA1 operates on triples and has no computational work limit. Canonical
+N-Quads supports RDFC-1.0 only.
+
+Verify stored digests against the original RDF before migrating them.
+RGDA1 uses RDFLib's term serialization, so changes to literal escaping
+or normalization between versions can affect the result even with the
+legacy algorithm selected.
 
 ```python
-from rdflib import BNode, Dataset, URIRef
-from rdflib.compare import canonical_bnode_map, canonical_nquads, to_canonical_dataset
+from rdflib import BNode, Dataset, Graph, URIRef
+from rdflib.compare import (
+    canonical_bnode_map, canonical_nquads, graph_digest, to_canonical_dataset,
+)
 
 data = Dataset()
 node = BNode()
@@ -50,8 +86,16 @@ data.graph(node).add((node, URIRef("urn:p"), URIRef("urn:o")))
 assert canonical_bnode_map(data)[node] == BNode("c14n0")
 assert canonical_nquads(data) == data.serialize(format="nquads", canon=True)
 assert data.isomorphic(to_canonical_dataset(data))
-legacy = data.default_graph.serialize(format="nt", canon=True, algorithm="RGDA1")
+assert graph_digest(data) == graph_digest(to_canonical_dataset(data))
+
+union = Graph()
+union += ((s, p, o) for s, p, o, name in data.quads())
+assert len(union) == 1
+assert graph_digest(union) == graph_digest(data.default_graph)
+legacy = graph_digest(union, algorithm="RGDA1")
 ```
+
+### Datasets and work limits
 
 Use `Dataset` to preserve named graphs and blank nodes shared across graphs.
 `to_canonical_dataset()` returns a new dataset. `to_canonical_graph()` still

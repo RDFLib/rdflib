@@ -48,11 +48,11 @@ class NQuadsSerializer(Serializer):
         if kwargs.get("canon", False):
             if kwargs.get("algorithm", "RDFC-1.0") != "RDFC-1.0":
                 raise ValueError("Canonical N-Quads requires RDFC-1.0")
-            from rdflib.compare import IsomorphicGraph, _dataset
+            from rdflib.compare import _dataset
 
             source = self.store
             if isinstance(source, ConjunctiveGraph) and not isinstance(
-                source, (Dataset, IsomorphicGraph, ReadOnlyGraphAggregate)
+                source, (Dataset, ReadOnlyGraphAggregate)
             ):
                 # N-Quads preserves the contexts of a legacy union graph.
                 source = _dataset(

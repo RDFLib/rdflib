@@ -42,8 +42,8 @@ class TurtleSerializer(RecursiveSerializer):
 
     When the optional parameter `canon` is set to `True`, the graph is canonicalized
     before serialization. This normalizes blank node identifiers and allows for
-    deterministic serialization of the graph. Pass `algorithm="RGDA1"`
-    with `canon=True` for legacy labels instead of RDFC-1.0.
+    deterministic serialization of the graph. The legacy `algorithm="RGDA1"`
+    option is deprecated in RDFLib 8 and will be removed in RDFLib 9.
     """
 
     short_name = "turtle"

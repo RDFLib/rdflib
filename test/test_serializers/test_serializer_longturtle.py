@@ -184,7 +184,8 @@ def test_longturtle():
     g.bind("sdo", SDO)
 
     # run the long turtle serializer
-    output = g.serialize(canon=True, algorithm="RGDA1")
+    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9"):
+        output = g.serialize(canon=True, algorithm="RGDA1")
 
     # fix the target
     current_dir = Path.cwd()  # Get the current directory

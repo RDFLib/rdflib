@@ -1,7 +1,6 @@
 from decimal import Decimal
 
 from rdflib import XSD, Graph, Literal, Namespace, URIRef
-from rdflib.compare import to_isomorphic
 
 
 def test_issue655():
@@ -35,4 +34,4 @@ def test_issue655():
     g2 = Graph()
     g2.parse(data=g1.serialize(format="turtle"), format="turtle")
 
-    assert to_isomorphic(g1) == to_isomorphic(g2)
+    assert g1.isomorphic(g2)

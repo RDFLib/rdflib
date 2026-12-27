@@ -40,7 +40,8 @@ class NTSerializer(Serializer):
         When the optional parameter `canon` is set to `True`, the graph is
         canonicalized and the statements are written in sorted order, so
         isomorphic graphs serialize to identical bytes. The default is
-        RDFC-1.0. Pass `algorithm="RGDA1"` to retain the previous labels.
+        RDFC-1.0. The legacy `algorithm="RGDA1"` option is deprecated in
+        RDFLib 8 and will be removed in RDFLib 9.
         Canonicalization buffers statements for sorting. Ordinary output
         still streams statement by statement.
 

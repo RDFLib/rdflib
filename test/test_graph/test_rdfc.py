@@ -7,17 +7,15 @@ import pytest
 from rdflib import XSD, BNode, ConjunctiveGraph, Dataset, Graph, Literal, URIRef
 from rdflib.compare import (
     CanonicalizationError,
-    IsomorphicGraph,
     canonical_bnode_map,
     canonical_nquads,
     graph_diff,
+    graph_digest,
     isomorphic,
     to_canonical_dataset,
     to_canonical_graph,
-    to_isomorphic,
 )
 from rdflib.graph import ModificationException
-from rdflib.term import Node
 
 P = URIRef("urn:p")
 G = URIRef("urn:g")
@@ -33,150 +31,53 @@ def test_graph_algorithms_and_legacy_digest() -> None:
         canonical.add((G, P, G))
     assert set(graph) == {(BNode("anode"), P, Literal("x"))}
 
-    default = to_isomorphic(graph)
-    legacy = to_isomorphic(graph, algorithm="RGDA1")
-    assert default == legacy and legacy == default
-    assert to_isomorphic(default) is default
-    for wrapper in (default, canonical):
-        assert wrapper.serialize(format="nquads", canon=True) == canonical_nquads(graph)
-    assert default.internal_hash() == int.from_bytes(
-        sha256(b'_:c14n0 <urn:p> "x" .\n').digest(), "big"
-    )
+    assert canonical.serialize(format="nquads", canon=True) == canonical_nquads(graph)
+    expected = sha256(b'_:c14n0 <urn:p> "x" .\n')
+    stats.clear()
+    assert graph_digest(graph, stats) == int.from_bytes(expected.digest(), "big")
+    assert stats["graph_digest"] == expected.hexdigest()
+    assert stats["triple_count"] == 1
+    assert isinstance(stats["to_hash_runtime"], float)
+
     # Captured on main before switching the default.
     old = 65541809592199927627270444896663889706268436416219976285706130043306721059840
-    assert legacy.graph_digest() == default.graph_digest(algorithm="RGDA1") == old
-    assert legacy.internal_hash(algorithm="RDFC-1.0") == default.graph_digest()
-    assert (BNode("cb0"), P, Literal("x")) in to_canonical_graph(
-        graph, algorithm="RGDA1"
-    )
+    stats.clear()
+    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9"):
+        assert graph_digest(graph, stats, algorithm="RGDA1") == old
+    assert stats["graph_digest"] == format(old, "x")
+    assert stats["triple_count"] == 1
+    assert "initial_color_count" in stats and "to_hash_runtime" in stats
+    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9"):
+        assert (BNode("cb0"), P, Literal("x")) in to_canonical_graph(
+            graph, algorithm="RGDA1"
+        )
     both, left, right = graph_diff(graph, graph)
     assert not left and not right
     assert set(both) == set(canonical)
-    both, left, right = graph_diff(graph, graph, algorithm="RGDA1")
+    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9") as caught:
+        both, left, right = graph_diff(graph, graph, algorithm="RGDA1")
+    assert len(caught) == 1
     assert not left and not right
     assert set(both) == {(BNode("cb0"), P, Literal("x"))}
 
 
-def _shared_wrappers() -> tuple[Dataset, IsomorphicGraph, IsomorphicGraph]:
-    dataset = Dataset()
-    a = IsomorphicGraph(store=dataset.store, identifier=URIRef("urn:a"))
-    b = IsomorphicGraph(store=dataset.store, identifier=URIRef("urn:b"))
-    return dataset, a, b
+def test_graph_digest_snapshot_and_duplicate_statements() -> None:
+    from rdflib.graph import ReadOnlyGraphAggregate
 
-
-def test_remove_isomorphic_default_preserves_empty_context() -> None:
-    dataset, a, b = _shared_wrappers()
-    dataset.default_graph = a
-    dataset.add((G, P, G))
-    b += [(G, P, P)]
-
-    dataset.remove_graph(a.identifier)
-    assert {g.identifier: set(g) for g in dataset.store.contexts()} == {
-        a.identifier: set(),
-        b.identifier: {(G, P, P)},
-    }
-
-
-@pytest.mark.parametrize("write", ["+=", "add", "addN", "dataset", "default", "graph"])
-def test_isomorphic_graphs_share_store_but_keep_named_contexts(write: str) -> None:
-    dataset, a, b = _shared_wrappers()
-    first, second = (G, P, Literal(1)), (G, P, Literal(2))
-    for wrapper, triple in [(a, first), (b, second)]:
-        if write == "+=":
-            wrapper += [triple]
-        elif write == "add":
-            wrapper.add(triple)
-        elif write == "addN":
-            wrapper.addN([(*triple, wrapper)])
-        elif write == "dataset":
-            dataset.add((*triple, wrapper))
-        elif write == "default":
-            dataset.default_graph = wrapper
-            dataset.add(triple)
-        else:
-            assert write == "graph"
-            graph = Graph(store=dataset.store, identifier=wrapper.identifier)
-            graph.addN([(*triple, wrapper)])
-
-    dataset = Dataset(store=dataset.store)
-
-    # The wrappers see the same union, but their store contexts are distinct.
-    assert a == b and hash(a) == hash(b)
-    assert {g.identifier: set(g) for g in dataset.graphs()} == {
-        dataset.default_graph.identifier: set(),
-        a.identifier: {first},
-        b.identifier: {second},
-    }
-    expected = {(*first, a.identifier), (*second, b.identifier)}
-    assert set(dataset.quads()) == expected
-    for fmt in ("nquads", "trig"):
-        data = dataset.serialize(format=fmt)
-        assert set(Dataset().parse(data=data, format=fmt).quads()) == expected
-
-    assert second in a
-    assert (*second, a) not in a
-    assert set(a.triples((None, None, None), context=a)) == {first}
-
-    assert {g.identifier: set(g) for g in dataset.graphs(first)} == {
-        dataset.default_graph.identifier: set(),
-        a.identifier: {first},
-    }
-
-    dataset.remove_graph(b)
-    assert dataset.get_graph(b.identifier) is None
-    assert dataset.get_graph(a.identifier) is not None
-    assert set(dataset.quads()) == {(*first, a.identifier)}
-
-
-def test_isomorphic_graph_context_uses_receiving_store() -> None:
-    wrapper = IsomorphicGraph()
-    triple = (G, P, G)
-    wrapper += [triple]
-    assert set(wrapper.store.contexts()) == {Graph(identifier=wrapper.identifier)}
-    dataset = Dataset()
-    graph = dataset.graph(wrapper)
-    assert graph.identifier == wrapper.identifier
-    assert graph.store is dataset.store
-    assert not graph
-    source = Dataset()
-    assert dataset.graph(source) is source
-
-
-def test_isomorphic_context_preserves_default_graph_base() -> None:
-    dataset = Dataset()
-    base = "https://example.com/"
-    wrapper = IsomorphicGraph(
-        store=dataset.store, identifier=G, default_graph_base=base
-    )
-    assert dataset.graph(wrapper).base is None
-    assert wrapper.default_graph.base == base
-
-
-def test_isomorphic_context_for_scoped_store_operations() -> None:
-    dataset, a, b = _shared_wrappers()
-    shared, other = (G, P, G), (G, P, P)
-    a += [shared, other]
-    b += [shared]
-
-    assert set(dataset.quads((*shared, a))) == {(*shared, a.identifier)}
-    choices: list[Node] = [G, P]
-    assert set(dataset.triples_choices((G, P, choices), context=b)) == {shared}
-    assert {g.identifier: set(g) for g in dataset.store.contexts(shared)} == {
-        a.identifier: {shared, other},
-        b.identifier: {shared},
-    }
-    dataset.remove((*shared, a))
-    assert set(dataset.quads()) == {(*shared, b.identifier), (*other, a.identifier)}
-    assert set(dataset.store.contexts(other)) == {Graph(identifier=a.identifier)}
-
-
-def test_isomorphic_context_for_foreign_graph_addn() -> None:
-    wrapper = IsomorphicGraph(identifier=G)
-    receiver = Graph(identifier=wrapper.identifier)
-    receiver.addN([(G, P, G, wrapper)])
-    assert set(receiver.store.contexts()) == {receiver}
-    assert set(receiver) == {(G, P, G)}
-    assert not wrapper
+    graph = Graph().add((G, P, Literal("one")))
+    aggregate = ReadOnlyGraphAggregate([graph, graph])
+    stats: dict[str, int | float | str] = {}
+    initial = graph_digest(graph)
+    assert graph_digest(aggregate, stats) == initial
+    assert stats["triple_count"] == 1
+    with pytest.warns(DeprecationWarning, match="RGDA1"):
+        assert graph_digest(aggregate, stats, algorithm="RGDA1") == graph_digest(
+            graph, algorithm="RGDA1"
+        )
+    assert stats["triple_count"] == 1
+    graph.add((G, P, Literal("two")))
+    assert graph_digest(graph) != initial
+    assert graph_digest(Graph()) == int.from_bytes(sha256(b"").digest(), "big")
 
 
 def test_graph_isomorphic_checks_blank_node_edges() -> None:
@@ -185,7 +86,12 @@ def test_graph_isomorphic_checks_blank_node_edges() -> None:
     right = Graph().add((b, P, Literal("y")))
     # The old approximation skipped every triple involving a blank node.
     assert not left.isomorphic(right)
-    assert not left.isomorphic(right, algorithm="RGDA1")
+    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9") as caught:
+        assert not left.isomorphic(right, algorithm="RGDA1")
+    assert len(caught) == 1
+    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9") as caught:
+        assert not isomorphic(left, right, algorithm="RGDA1")
+    assert len(caught) == 1
     assert left.isomorphic(Graph().add((b, P, Literal("x"))))
     assert not Graph().add((a, P, b)).isomorphic(Graph().add((a, P, a)))
 
@@ -203,6 +109,13 @@ def test_named_graphs_share_one_mapping() -> None:
     assert not isomorphic(original, original.default_graph)
     expected = "_:c14n0 <urn:p> <urn:g> .\n_:c14n0 <urn:p> <urn:g> _:c14n0 .\n"
     assert canonical_nquads(original) == expected
+    stats: dict[str, int | float | str] = {}
+    assert graph_digest(original, stats) == int.from_bytes(
+        sha256(expected.encode()).digest(), "big"
+    )
+    assert stats["triple_count"] == 2
+    assert graph_digest(original) == graph_digest(renamed)
+    assert graph_digest(original) != graph_digest(original.default_graph)
     canonical = to_canonical_dataset(original)
     assert set(canonical) == set(build(BNode("c14n0")))
     assert canonical_nquads(canonical) == expected
@@ -256,8 +169,12 @@ def test_literal_escapes_and_language_case() -> None:
     prefix = r'<urn:g> <urn:p> "朝😀\u0000\b\t\n\u000B\f\r\u001F\"\\\u007F"@'
     assert canonical_nquads(graph) == prefix + "en-gb .\n"
     assert graph.serialize(format="nt") == prefix + "en-GB .\n"
-    assert graph.serialize(format="nt", canon=True, algorithm="RGDA1") == (
-        prefix + "en-GB .\n"
+    with pytest.warns(DeprecationWarning, match="RGDA1"):
+        assert graph.serialize(format="nt", canon=True, algorithm="RGDA1") == (
+            prefix + "en-GB .\n"
+        )
+    assert graph_digest(graph) == int.from_bytes(
+        sha256(canonical_nquads(graph).encode()).digest(), "big"
     )
 
 
@@ -302,6 +219,12 @@ def test_invalid_options() -> None:
         canonical_nquads(graph, hash_algorithm="bad")
     with pytest.raises(ValueError, match="graphs only"):
         graph_diff(graph, Dataset(), algorithm="RGDA1")
+    with pytest.raises(ValueError, match="graphs only"):
+        graph_digest(Dataset(), algorithm="RGDA1")
+    with pytest.raises(ValueError, match="Unknown canonicalization"):
+        graph_digest(graph, algorithm="bad")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="max_work"):
+        graph_digest(graph, max_work=-1)
     with pytest.raises(ValueError, match="to_canonical_dataset"):
         to_canonical_graph(Dataset())
 
@@ -312,7 +235,9 @@ def test_canonical_serializers(fmt: str) -> None:
     graph = Graph().add((G, P, node)).add((P, P, node))
     default = graph.serialize(format=fmt, canon=True)
     assert default == graph.serialize(format=fmt, canon=True, algorithm="RDFC-1.0")
-    legacy = graph.serialize(format=fmt, canon=True, algorithm="RGDA1")
+    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9") as caught:
+        legacy = graph.serialize(format=fmt, canon=True, algorithm="RGDA1")
+    assert len(caught) == 1
     assert "_:c14n0" in default and "_:cb0" in legacy
     assert graph.isomorphic(Graph().parse(data=default, format="turtle"))
     assert graph.isomorphic(Graph().parse(data=legacy, format="turtle"))
@@ -502,18 +427,22 @@ def test_query_scoped_identifiers() -> None:
             yield BNode(), P, G
 
     assert set(to_canonical_graph(FreshGraph())) == {(BNode("c14n0"), P, G)}
+    stable = Graph().add((BNode(), P, G))
+    assert graph_digest(FreshGraph()) == graph_digest(stable)
+    with pytest.warns(DeprecationWarning, match="RGDA1"):
+        assert graph_digest(FreshGraph(), algorithm="RGDA1") == graph_digest(
+            stable, algorithm="RGDA1"
+        )
 
 
-def test_wrapper_equality() -> None:
+def test_language_tag_equality() -> None:
     from typing import get_type_hints
 
     assert get_type_hints(Graph.isomorphic)["return"] is bool
     g1 = Graph().add((G, P, Literal("x", lang="en")))
     g2 = Graph().add((G, P, Literal("x", lang="EN")))
-    first, second = (to_isomorphic(g, algorithm="RGDA1") for g in (g1, g2))
-    other = to_isomorphic(g1)
-    assert first == other == second and first == second
-    assert len({first, other, second}) == 1
+    assert g1.isomorphic(g2)
+    assert graph_digest(g1) == graph_digest(g2)
 
 
 def test_configurable_work_limit() -> None:
@@ -525,7 +454,8 @@ def test_configurable_work_limit() -> None:
     with pytest.raises(CanonicalizationError):
         graph.isomorphic(Graph(), max_work=0)
     with pytest.raises(CanonicalizationError):
-        to_isomorphic(graph).graph_digest(max_work=0)
+        graph_digest(graph, max_work=0)
+    assert graph_digest(graph, max_work=None) == graph_digest(graph)
     with pytest.raises(CanonicalizationError):
         graph.serialize(format="turtle", canon=True, max_work=0)
     c, d = BNode(), BNode()
@@ -704,7 +634,7 @@ def test_legacy_union_with_default_only_query_view() -> None:
     graph.default_union = False
     graph.get_context(G).add((P, P, G))
     assert not graph.isomorphic(Graph())
-    assert to_isomorphic(graph).isomorphic(graph)
+    assert graph_digest(graph) == graph_digest(graph.get_context(G))
     assert to_canonical_graph(graph).isomorphic(graph)
     assert graph.isomorphic(graph.get_context(G))
     assert canonical_nquads(graph) == "<urn:p> <urn:p> <urn:g> .\n"
