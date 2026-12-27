@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
+from contextlib import nullcontext
 
 import pytest
 
@@ -64,7 +65,12 @@ def test_sort_semiblank_graph(algorithm: str) -> None:
             graph.add((outer_node, EX.has, inner_node))
             graph.add((inner_node, RDFS.seeAlso, nested))
 
-        graph_text = graph.serialize(canon=True, algorithm=algorithm)
+        with (
+            pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9")
+            if algorithm == "RGDA1"
+            else nullcontext()
+        ):
+            graph_text = graph.serialize(canon=True, algorithm=algorithm)
         if first_graph_text == "":
             first_graph_text = graph_text
 

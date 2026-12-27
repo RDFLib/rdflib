@@ -1,5 +1,7 @@
 """RDFC-1.0 integration and compatibility with RDFLib's RGDA1 API."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from hashlib import sha256
 
 import pytest
@@ -19,6 +21,14 @@ from rdflib.graph import ModificationException
 
 P = URIRef("urn:p")
 G = URIRef("urn:g")
+
+
+@contextmanager
+def _warns_rgda1() -> Iterator[None]:
+    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9") as caught:
+        yield
+    assert len(caught) == 1
+    assert caught[0].filename == __file__
 
 
 def test_graph_algorithms_and_legacy_digest() -> None:
@@ -42,21 +52,20 @@ def test_graph_algorithms_and_legacy_digest() -> None:
     # Captured on main before switching the default.
     old = 65541809592199927627270444896663889706268436416219976285706130043306721059840
     stats.clear()
-    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9"):
+    with _warns_rgda1():
         assert graph_digest(graph, stats, algorithm="RGDA1") == old
     assert stats["graph_digest"] == format(old, "x")
     assert stats["triple_count"] == 1
     assert "initial_color_count" in stats and "to_hash_runtime" in stats
-    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9"):
+    with _warns_rgda1():
         assert (BNode("cb0"), P, Literal("x")) in to_canonical_graph(
             graph, algorithm="RGDA1"
         )
     both, left, right = graph_diff(graph, graph)
     assert not left and not right
     assert set(both) == set(canonical)
-    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9") as caught:
+    with _warns_rgda1():
         both, left, right = graph_diff(graph, graph, algorithm="RGDA1")
-    assert len(caught) == 1
     assert not left and not right
     assert set(both) == {(BNode("cb0"), P, Literal("x"))}
 
@@ -80,18 +89,39 @@ def test_graph_digest_snapshot_and_duplicate_statements() -> None:
     assert graph_digest(Graph()) == int.from_bytes(sha256(b"").digest(), "big")
 
 
+@pytest.mark.parametrize("view", ["aggregate", "union"])
+def test_legacy_algorithms_use_distinct_triples(view: str) -> None:
+    from rdflib.graph import ReadOnlyGraphAggregate
+
+    graph = Graph().add((G, P, G))
+    if view == "aggregate":
+        source: ConjunctiveGraph = ReadOnlyGraphAggregate([graph, graph])
+    else:
+        with pytest.warns(DeprecationWarning):
+            source = ConjunctiveGraph()
+        source.default_union = False
+        source.get_context(G).add((G, P, G))
+
+    with _warns_rgda1():
+        assert source.isomorphic(graph, algorithm="RGDA1")
+    with _warns_rgda1():
+        assert set(to_canonical_graph(source, algorithm="RGDA1")) == set(graph)
+    with _warns_rgda1():
+        both, removed, added = graph_diff(source, graph, algorithm="RGDA1")
+    assert set(both) == set(graph)
+    assert not removed and not added
+
+
 def test_graph_isomorphic_checks_blank_node_edges() -> None:
     a, b = BNode("a"), BNode("b")
     left = Graph().add((a, P, Literal("x")))
     right = Graph().add((b, P, Literal("y")))
     # The old approximation skipped every triple involving a blank node.
     assert not left.isomorphic(right)
-    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9") as caught:
+    with _warns_rgda1():
         assert not left.isomorphic(right, algorithm="RGDA1")
-    assert len(caught) == 1
-    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9") as caught:
+    with _warns_rgda1():
         assert not isomorphic(left, right, algorithm="RGDA1")
-    assert len(caught) == 1
     assert left.isomorphic(Graph().add((b, P, Literal("x"))))
     assert not Graph().add((a, P, b)).isomorphic(Graph().add((a, P, a)))
 
@@ -235,9 +265,8 @@ def test_canonical_serializers(fmt: str) -> None:
     graph = Graph().add((G, P, node)).add((P, P, node))
     default = graph.serialize(format=fmt, canon=True)
     assert default == graph.serialize(format=fmt, canon=True, algorithm="RDFC-1.0")
-    with pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9") as caught:
+    with _warns_rgda1():
         legacy = graph.serialize(format=fmt, canon=True, algorithm="RGDA1")
-    assert len(caught) == 1
     assert "_:c14n0" in default and "_:cb0" in legacy
     assert graph.isomorphic(Graph().parse(data=default, format="turtle"))
     assert graph.isomorphic(Graph().parse(data=legacy, format="turtle"))

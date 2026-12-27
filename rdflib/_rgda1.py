@@ -11,7 +11,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from hashlib import sha256
-from typing import TYPE_CHECKING, Optional, Union
+from typing import TYPE_CHECKING
 
 from rdflib.graph import Graph, ReadOnlyGraphAggregate, _TripleType
 from rdflib.term import BNode, IdentifiedNode, Node, URIRef
@@ -19,17 +19,7 @@ from rdflib.term import BNode, IdentifiedNode, Node, URIRef
 if TYPE_CHECKING:
     from _hashlib import HASH
 
-    from rdflib.compare import Stats
-
-
-def graph_digest(graph: Graph, stats: Stats | None = None) -> int:
-    return _TripleCanonicalizer(graph).to_hash(stats=stats)
-
-
-def canonical_graph(graph: Graph, stats: Stats | None = None) -> ReadOnlyGraphAggregate:
-    result = Graph()
-    result += _TripleCanonicalizer(graph).canonical_triples(stats=stats)
-    return ReadOnlyGraphAggregate([result])
+    from rdflib.compare import _Stats
 
 
 def _total_seconds(td):
@@ -77,19 +67,19 @@ class _call_count:  # noqa: N801
         return wrapped_f
 
 
-HashFunc = Callable[[str], int]
-ColorItem = tuple[Union[int, str], URIRef, Union[int, str]]
-ColorItemTuple = tuple[ColorItem, ...]
-HashCache = Optional[dict[ColorItemTuple, str]]
+_HashFunc = Callable[[str], int]
+_ColorItem = tuple[int | str, URIRef, int | str]
+_ColorItemTuple = tuple[_ColorItem, ...]
+_HashCache = dict[_ColorItemTuple, str] | None
 
 
 class Color:
     def __init__(
         self,
         nodes: list[IdentifiedNode],
-        hashfunc: HashFunc,
-        color: ColorItemTuple = (),
-        hash_cache: HashCache = None,
+        hashfunc: _HashFunc,
+        color: _ColorItemTuple = (),
+        hash_cache: _HashCache = None,
     ):
         if hash_cache is None:
             hash_cache = {}
@@ -106,7 +96,7 @@ class Color:
     def key(self):
         return (len(self.nodes), self.hash_color())
 
-    def hash_color(self, color: tuple[ColorItem, ...] | None = None) -> str:
+    def hash_color(self, color: tuple[_ColorItem, ...] | None = None) -> str:
         if color is None:
             color = self.color
         if color in self._hash_cache:
@@ -130,7 +120,7 @@ class Color:
     def distinguish(self, W: Color, graph: Graph):  # noqa: N803
         colors: dict[str, Color] = {}
         for n in self.nodes:
-            new_color: tuple[ColorItem, ...] = list(self.color)  # type: ignore[assignment]
+            new_color: tuple[_ColorItem, ...] = list(self.color)  # type: ignore[assignment]
             for node in W.nodes:
                 new_color += [  # type: ignore[operator]
                     (1, p, W.hash_color()) for s, p, o in graph.triples((n, None, node))
@@ -168,7 +158,7 @@ class _TripleCanonicalizer:
             h.update(str(s).encode("utf8"))
             return int(h.hexdigest(), 16)
 
-        self._hash_cache: HashCache = {}
+        self._hash_cache: _HashCache = {}
         self.hashfunc = _hashfunc
 
     def _discrete(self, coloring: list[Color]) -> bool:
@@ -201,7 +191,7 @@ class _TripleCanonicalizer:
         if len(bnodes) > 0:
             return [Color(list(bnodes), self.hashfunc, hash_cache=self._hash_cache)] + [
                 # type error: List item 0 has incompatible type "Union[IdentifiedNode, Literal]"; expected "IdentifiedNode"
-                # type error: Argument 3 to "Color" has incompatible type "Union[IdentifiedNode, Literal]"; expected "tuple[tuple[Union[int, str], URIRef, Union[int, str]], ...]"
+                # type error: Argument 3 to "Color" has incompatible type "Union[IdentifiedNode, Literal]"; expected "tuple[tuple[int | str, URIRef, int | str], ...]"
                 Color([x], self.hashfunc, x, hash_cache=self._hash_cache)  # type: ignore[list-item, arg-type]
                 for x in others
             ]
@@ -254,8 +244,13 @@ class _TripleCanonicalizer:
                 combined_color_map[color_hash] = color
         return combined_colors
 
+    def canonical_graph(self, stats: _Stats | None = None) -> ReadOnlyGraphAggregate:
+        result = Graph()
+        result += self.canonical_triples(stats=stats)
+        return ReadOnlyGraphAggregate([result])
+
     @_runtime("to_hash_runtime")
-    def to_hash(self, stats: Stats | None = None):
+    def to_hash(self, stats: _Stats | None = None):
         result = 0
         for triple in self.canonical_triples(stats=stats):
             result += self.hashfunc(" ".join([x.n3() for x in triple]))
@@ -292,7 +287,7 @@ class _TripleCanonicalizer:
     def _traces(
         self,
         coloring: list[Color],
-        stats: Stats | None = None,
+        stats: _Stats | None = None,
         depth: list[int] = [0],
     ) -> list[Color]:
         if stats is not None and "prunings" not in stats:
@@ -360,7 +355,7 @@ class _TripleCanonicalizer:
             depth[0] = best_depth  # type: ignore[assignment]
         return discrete[0]
 
-    def canonical_triples(self, stats: Stats | None = None):
+    def canonical_triples(self, stats: _Stats | None = None):
         if stats is not None:
             start_coloring = datetime.now()
         coloring = self._initial_color()

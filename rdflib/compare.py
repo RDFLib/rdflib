@@ -43,9 +43,9 @@ import warnings
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from hashlib import sha256
+from inspect import currentframe
 from time import perf_counter
 
-from rdflib import _rgda1
 from rdflib._rdfc import (
     _RDFC,
     CanonicalizationError,
@@ -53,6 +53,7 @@ from rdflib._rdfc import (
     _ground_line,
     _is_blank_node,
 )
+from rdflib._rgda1 import _TripleCanonicalizer
 from rdflib.graph import (
     _DEFAULT_MAX_WORK,
     DATASET_DEFAULT_GRAPH_ID,
@@ -65,7 +66,7 @@ from rdflib.graph import (
 )
 from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef
 
-Stats = dict[str, int | float | str]
+_Stats = dict[str, int | float | str]
 
 
 def _check_algorithm(algorithm: str, *graphs: Graph) -> None:
@@ -75,17 +76,32 @@ def _check_algorithm(algorithm: str, *graphs: Graph) -> None:
         raise ValueError(f"Unknown canonicalization algorithm: {algorithm!r}")
     if any(isinstance(graph, Dataset) for graph in graphs):
         raise ValueError("RGDA1 supports graphs only")
+    # Calls through Graph.isomorphic and serializers have different depths.
+    # Attribute the deprecation to the application on all supported Pythons.
+    frame = currentframe()
+    stacklevel = 1
+    while frame is not None and frame.f_globals.get("__name__", "").startswith(
+        "rdflib."
+    ):
+        frame = frame.f_back
+        stacklevel += 1
     warnings.warn(
         "RGDA1 is deprecated in RDFLib 8 and will be removed in RDFLib 9. "
         "Use the default RDFC-1.0 algorithm instead.",
         DeprecationWarning,
-        stacklevel=3,
+        stacklevel=stacklevel,
     )
+
+
+def _legacy_canonicalizer(graph: Graph) -> _TripleCanonicalizer:
+    # The old wrapper took a snapshot. Multiple passes must see the same
+    # blank node IDs and each triple exactly once, even for graph views.
+    return _TripleCanonicalizer(_graph(_quads(graph)))
 
 
 def graph_digest(
     graph: Graph,
-    stats: Stats | None = None,
+    stats: _Stats | None = None,
     *,
     algorithm: _CanonicalizationAlgorithm = "RDFC-1.0",
     max_work: int | None = _DEFAULT_MAX_WORK,
@@ -103,12 +119,19 @@ def graph_digest(
 
     The deprecated `algorithm="RGDA1"` selects the old graph-only digest
     and statistics. It has no work limit and will be removed in RDFLib 9.
+
+    Example:
+        ```python
+        >>> graph = Graph().parse(data='_:a <urn:p> "hello" .', format="nt")
+        >>> expected = sha256(canonical_nquads(graph).encode("utf-8"))
+        >>> graph_digest(graph) == int.from_bytes(expected.digest(), "big")
+        True
+
+        ```
     """
     _check_algorithm(algorithm, graph)
     if algorithm == "RGDA1":
-        # The old wrapper took a snapshot. Multiple passes must see the same
-        # blank node IDs and each triple exactly once, even for graph views.
-        return _rgda1.graph_digest(_graph(_quads(graph)), stats)
+        return _legacy_canonicalizer(graph).to_hash(stats=stats)
 
     start = perf_counter()
     lines = sorted(_RDFC("sha256", max_work).canonical_statements(_quads(graph)))
@@ -164,7 +187,10 @@ def isomorphic(
     """
     _check_algorithm(algorithm, graph1, graph2)
     if algorithm == "RGDA1":
-        return _rgda1.graph_digest(graph1) == _rgda1.graph_digest(graph2)
+        return (
+            _legacy_canonicalizer(graph1).to_hash()
+            == _legacy_canonicalizer(graph2).to_hash()
+        )
     _check_max_work(max_work)
     if graph1 is graph2:
         return True
@@ -179,7 +205,7 @@ def isomorphic(
 
 def to_canonical_graph(
     g1: Graph,
-    stats: Stats | None = None,
+    stats: _Stats | None = None,
     *,
     algorithm: _CanonicalizationAlgorithm = "RDFC-1.0",
     max_work: int | None = _DEFAULT_MAX_WORK,
@@ -193,7 +219,7 @@ def to_canonical_graph(
     if isinstance(g1, Dataset):
         raise ValueError("Use to_canonical_dataset() to preserve graph names")
     if algorithm == "RGDA1":
-        return _rgda1.canonical_graph(g1, stats)
+        return _legacy_canonicalizer(g1).canonical_graph(stats)
     graph = _graph(_canonical_quads(g1, max_work, stats))
     return ReadOnlyGraphAggregate([graph])
 
@@ -271,7 +297,7 @@ def _relabel(
 def _canonical_quads(
     graph: Graph,
     max_work: int | None,
-    stats: Stats | None = None,
+    stats: _Stats | None = None,
 ) -> Iterator[_OptionalIdentifiedQuadType]:
     # Store queries may assign new blank node identifiers on every read.
     start = perf_counter()
@@ -377,8 +403,8 @@ def graph_diff(
     """
     _check_algorithm(algorithm, g1, g2)
     if algorithm == "RGDA1":
-        cg1 = _rgda1.canonical_graph(g1)
-        cg2 = _rgda1.canonical_graph(g2)
+        cg1 = _legacy_canonicalizer(g1).canonical_graph()
+        cg2 = _legacy_canonicalizer(g2).canonical_graph()
         return cg1 * cg2, cg1 - cg2, cg2 - cg1
 
     left, parts1 = _components(g1, max_work)
