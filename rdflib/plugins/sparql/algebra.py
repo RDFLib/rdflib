@@ -397,6 +397,52 @@ def _inScopeVars(part: CompValue) -> set[Variable]:
     return set()
 
 
+def _boundVars(part: Any) -> set[Variable]:
+    """
+    The variables a graph pattern can bind, leaving out those only used in
+    its expressions or on the right of MINUS.
+    """
+    if not isinstance(part, CompValue):
+        return set()
+    name = part.name
+    if name == "BGP":
+        return {t for triple in part.triples for t in triple if isinstance(t, Variable)}
+    if name == "Extend":
+        return _boundVars(part.p) | {part.var}
+    if name in ("Join", "LeftJoin", "Union"):
+        return _boundVars(part.p1) | _boundVars(part.p2)
+    if name == "Minus":
+        return _boundVars(part.p1)
+    if name == "Graph":
+        bound = _boundVars(part.p)
+        if isinstance(part.term, Variable):
+            bound.add(part.term)
+        return bound
+    if name == "ToMultiSet":
+        # set for VALUES
+        return _boundVars(part.p) if part._inScope is None else set(part._inScope)
+    if name == "Project":
+        # PV of SELECT * also holds variables only used in expressions
+        return _boundVars(part.p) if part._star else set(part.PV)
+    if name in ("Filter", "OrderBy", "Distinct", "Reduced", "Slice"):
+        return _boundVars(part.p)
+    # anything else, e.g. SERVICE: count every variable in it
+    res: set[Variable] = set()
+
+    def collect(x: Any) -> None:
+        if isinstance(x, Variable):
+            res.add(x)
+        elif isinstance(x, CompValue):
+            for v in x.values():
+                collect(v)
+        elif isinstance(x, (list, tuple, ParseResults)):
+            for v in x:
+                collect(v)
+
+    collect(part)
+    return res
+
+
 def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:
     """
     http://www.w3.org/TR/sparql11-query/#convertGraphPattern
@@ -1567,12 +1613,9 @@ class _AlgebraTranslator:
                     )
                 project_variables = []
                 expressions = []
+                bound = _boundVars(node)
                 for var in node.PV:
-                    if (
-                        node._star
-                        and node._inScope is not None
-                        and var not in node._inScope
-                    ):
+                    if var not in bound:
                         # PV of SELECT * also holds variables only used in
                         # expressions. Listing one would let an EXISTS
                         # substitute it into the subquery.

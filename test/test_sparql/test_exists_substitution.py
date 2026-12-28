@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from rdflib import Graph
+from rdflib import Graph, Literal, URIRef, Variable
 from rdflib.plugins.sparql import prepareQuery
 from rdflib.plugins.sparql.algebra import translateAlgebra
+from rdflib.plugins.sparql.sparql import FrozenBindings
 
 DATA = """
 @prefix : <http://example.org/> .
@@ -198,3 +199,47 @@ def test_select_star_round_trip(graph: Graph, query: str) -> None:
     # an expression, as EXISTS would then substitute it into the subquery.
     rendered = translateAlgebra(prepareQuery(PREFIX + query))
     assert _rows(graph, rendered) == _rows(graph, query)
+
+
+@pytest.fixture
+def service(monkeypatch: pytest.MonkeyPatch) -> None:
+    solution = {
+        Variable("s"): URIRef("http://example.org/s"),
+        Variable("p"): URIRef("http://example.org/p"),
+        Variable("x"): Literal(2),
+    }
+    monkeypatch.setattr(
+        "rdflib.plugins.sparql.evaluate._callService",
+        lambda ctx, url, query: [FrozenBindings(ctx, solution)],
+    )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * { SERVICE :sparql { ?s ?p ?x } }",
+        "SELECT * { SERVICE :sparql { ?s ?p ?x } BIND(3 AS ?z) }",
+        "SELECT * { SERVICE :sparql { ?s ?p ?x } BIND(3 AS ?z) FILTER(!BOUND(?q)) }",
+        "SELECT * { { SELECT * { SERVICE :sparql { ?s ?p ?x } } } BIND(3 AS ?z) }",
+        "SELECT * { { SELECT * { SERVICE :sparql { ?s ?p ?x } BIND(3 AS ?z) } } }",
+    ],
+)
+def test_select_star_round_trip_keeps_service_variables(
+    graph: Graph, service: None, query: str
+) -> None:
+    prepared = prepareQuery(PREFIX + query)
+    rendered = translateAlgebra(prepared)
+    bindings = graph.query(prepared).bindings
+    assert {"s", "p", "x"} <= {str(v) for v in bindings[0]}
+    assert graph.query(rendered).bindings == bindings
+    assert "?q " not in rendered.partition("{")[0]
+
+
+def test_service_in_nested_select_star_must_agree_with_outer_value(
+    graph: Graph, service: None
+) -> None:
+    query = (
+        "SELECT ?x { VALUES ?x { 1 2 } FILTER EXISTS"
+        " { SELECT * { { SELECT * { SERVICE :sparql { ?s ?p ?x } } } } } }"
+    )
+    assert _rows(graph, query) == [("2",)]

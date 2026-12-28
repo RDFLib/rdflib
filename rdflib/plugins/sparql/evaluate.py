@@ -35,7 +35,7 @@ from rdflib import __version__
 from rdflib.graph import Graph
 from rdflib.plugins.sparql import CUSTOM_EVALS, parser
 from rdflib.plugins.sparql.aggregates import Aggregator
-from rdflib.plugins.sparql.algebra import traverse
+from rdflib.plugins.sparql.algebra import _boundVars, traverse
 from rdflib.plugins.sparql.evalutils import (
     _ebv,
     _eval,
@@ -676,55 +676,6 @@ def evalProject(ctx: QueryContext, project: CompValue):
     return (row.project(project.PV) for row in res)
 
 
-def _boundVars(part: Any) -> set[Variable]:
-    """
-    The variables a graph pattern can bind, leaving out those only used in
-    its expressions or on the right of MINUS.
-    """
-    if not isinstance(part, CompValue):
-        return set()
-    name = part.name
-    if name == "BGP":
-        return {t for triple in part.triples for t in triple if isinstance(t, Variable)}
-    if name == "Extend":
-        return _boundVars(part.p) | {part.var}
-    if name in ("Join", "LeftJoin", "Union"):
-        return _boundVars(part.p1) | _boundVars(part.p2)
-    if name == "Minus":
-        return _boundVars(part.p1)
-    if name == "Graph":
-        bound = _boundVars(part.p)
-        if isinstance(part.term, Variable):
-            bound.add(part.term)
-        return bound
-    if name == "ToMultiSet":
-        if isinstance(part.p, CompValue) and part.p.name == "values":
-            return {v for row in part.p.res or () for v in row}
-        return _boundVars(part.p)
-    if name == "Project":
-        if part._star and part._inScope is not None:
-            # PV of SELECT * also holds variables only used in expressions
-            return set(part.PV) & part._inScope
-        return set(part.PV)
-    if name in ("Filter", "OrderBy", "Distinct", "Reduced", "Slice"):
-        return _boundVars(part.p)
-    # anything else, e.g. SERVICE: count every variable in it
-    res: set[Variable] = set()
-
-    def collect(x: Any) -> None:
-        if isinstance(x, Variable):
-            res.add(x)
-        elif isinstance(x, CompValue):
-            for v in x.values():
-                collect(v)
-        elif isinstance(x, (list, tuple, ParseResults)):
-            for v in x:
-                collect(v)
-
-    collect(part)
-    return res
-
-
 def _evalSubstitutedProject(
     ctx: QueryContext, project: CompValue, init: SubstitutedBindings
 ) -> Generator[FrozenBindings, None, None]:
@@ -732,7 +683,7 @@ def _evalSubstitutedProject(
     # variables it projects; the others are its own variables. Its results
     # must agree with those values, and take them where they leave them
     # unbound.
-    projected = _boundVars(project.p) if project._star else project.PV
+    projected = _boundVars(project)
     outer = {k: init[k] for k in projected if k in init.substituted}
     hidden = init.substituted.difference(outer)
     sub = ctx
