@@ -55,6 +55,15 @@ def test_avg_with_non_numeric_value_is_unbound() -> None:
     assert results == [(Literal("a"), None), (Literal("b"), Literal(Decimal("1.5")))]
 
 
+def test_avg_alone_with_non_numeric_value_yields_a_row() -> None:
+    """The row is kept when the unbound average is the only projected variable."""
+    query = 'SELECT (AVG(?v) AS ?avg) WHERE { VALUES ?v { 1 "n/a" 3 } }'
+    result = Graph().query(query)
+    # A comprehension, unlike list(), iterates without calling len() first.
+    assert [row for row in result] == [(None,)]
+    assert len(result) == 1
+
+
 def test_group_by_null():
     g = Graph()
     results = list(
