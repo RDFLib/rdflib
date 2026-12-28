@@ -37,10 +37,13 @@ def _diff(
 
 
 def _minus(
-    a: Iterable[_FrozenDictT], b: Iterable[_FrozenDictT]
+    a: Iterable[_FrozenDictT],
+    b: Iterable[_FrozenDictT],
+    constants: frozenset[Variable] = frozenset(),
 ) -> Generator[_FrozenDictT, None, None]:
     for x in a:
-        if all((not x.compatible(y)) or x.disjointDomain(y) for y in b):
+        dom = x.keys() - constants
+        if all((not x.compatible(y)) or dom.isdisjoint(y) for y in b):
             yield x
 
 

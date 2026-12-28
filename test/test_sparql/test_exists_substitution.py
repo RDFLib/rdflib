@@ -116,12 +116,6 @@ def _rows(graph: Graph, query: str) -> list[tuple[str, ...]]:
             id="optional-after-bind-sees-new-value",
         ),
         pytest.param(
-            "SELECT ?o { VALUES ?o { 2 }"
-            " FILTER EXISTS { VALUES ?o { 2 } MINUS { SELECT ?o {} } } }",
-            [],
-            id="subquery-row-takes-outer-value",
-        ),
-        pytest.param(
             "SELECT ?o { VALUES ?o { 2 } FILTER EXISTS"
             " { { SELECT (NOW() AS ?a) {} } { SELECT (NOW() AS ?b) {} }"
             " FILTER(?a = ?b) } }",
@@ -182,6 +176,43 @@ def _rows(graph: Graph, query: str) -> list[tuple[str, ...]]:
             [("1",)],
             id="optional-that-conflicts-with-outer-value",
         ),
+        # substituted variables are constants, so MINUS doesn't count them as shared
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS"
+            " { {} MINUS { FILTER(?x = 1) } } }",
+            [("1",)],
+            id="minus-empty-group",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS"
+            " { ?a :p ?x MINUS { ?b :p ?x } } }",
+            [("1",)],
+            id="minus-triple-patterns",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS"
+            " { ?a :p ?x MINUS { ?a :p ?x } } }",
+            [],
+            id="minus-shares-another-variable",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS"
+            " { {} MINUS { {} OPTIONAL { FILTER(?x = 1) } } } }",
+            [("1",)],
+            id="minus-optional",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS"
+            " { { FILTER(?x = 1) } MINUS { { SELECT ?y {} } } } }",
+            [("1",)],
+            id="minus-subquery",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS"
+            " { FILTER EXISTS { {} MINUS { FILTER(?x = 1) } } } }",
+            [("1",)],
+            id="minus-in-nested-exists",
+        ),
     ],
 )
 def test_exists_substitutes_the_solution(
@@ -198,11 +229,14 @@ def test_exists_substitutes_the_solution(
         " FILTER EXISTS { SELECT * { { FILTER(?x = 1) } BIND(2 AS ?y) } } }",
         "SELECT ?x { VALUES ?x { :a }"
         " FILTER EXISTS { SELECT * { ?s :p ?o FILTER(?s = ?x) } } }",
+        "SELECT ?x { VALUES ?x { 1 }"
+        " FILTER EXISTS { { FILTER(?x = 1) } MINUS { SELECT ?y {} } } }",
     ],
 )
-def test_select_star_round_trip(graph: Graph, query: str) -> None:
+def test_round_trip(graph: Graph, query: str) -> None:
     # translateAlgebra must not list a variable that SELECT * only uses in
     # an expression, as EXISTS would then substitute it into the subquery.
+    # It also wraps a subquery on the right of MINUS in another group.
     rendered = translateAlgebra(prepareQuery(PREFIX + query))
     assert _rows(graph, rendered) == _rows(graph, query)
 
@@ -266,3 +300,12 @@ def test_select_star_round_trip_keeps_initial_bindings(
     assert bindings == [{Variable("x"): Literal(1), Variable("z"): Literal(3)}]
     rendered = translateAlgebra(prepared)
     assert graph.query(rendered, initBindings=init).bindings == bindings
+
+
+def test_update_with_minus_in_exists() -> None:
+    graph = Graph()
+    graph.update(
+        "INSERT { <urn:s> <urn:p> ?x } WHERE"
+        " { VALUES ?x { 1 } FILTER EXISTS { {} MINUS { FILTER(?x = 1) } } }"
+    )
+    assert len(graph) == 1

@@ -179,7 +179,12 @@ def evalUnion(ctx: QueryContext, union: CompValue) -> list[Any]:
 def evalMinus(ctx: QueryContext, minus: CompValue) -> Generator[FrozenDict, None, None]:
     a = evalPart(ctx, minus.p1)
     b = set(evalPart(ctx, minus.p2))
-    return _minus(a, b)
+    # EXISTS turns the substituted variables into constants, so they are not
+    # variables the two sides share
+    constants: frozenset[Variable] = getattr(
+        ctx.initBindings, "substituted", frozenset()
+    )
+    return _minus(a, b, constants)
 
 
 def evalLeftJoin(
