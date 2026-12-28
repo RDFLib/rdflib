@@ -1914,6 +1914,20 @@ def _unhexlify(value: str | bytes | Literal) -> bytes:
     return unhexlify(value)
 
 
+# XSD 1.1 Part 2 section 3.3.3 lexical space for xsd:decimal: optional sign,
+# ASCII digits, optional decimal point (at least one digit required).
+_XSD_DECIMAL_RE = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$")
+
+
+def _parse_xsd_decimal(value: str | bytes) -> Decimal:
+    text = value.decode("ascii") if isinstance(value, bytes) else value
+    # XSD 1.1 whiteSpace facet is collapse; strip XML whitespace only.
+    collapsed = text.strip(" \t\r\n")
+    if not _XSD_DECIMAL_RE.fullmatch(collapsed):
+        raise ValueError("Invalid xsd:decimal lexical form")
+    return Decimal(collapsed)
+
+
 def _parseBoolean(value: str | bytes) -> bool:  # noqa: N802
     """
     Boolean is a datatype with value space {true,false},
@@ -2244,7 +2258,7 @@ XSDToPython: dict[str | None, Callable[[str], Any] | None] = {
     URIRef(_XSD_PFX + "token"): None,
     URIRef(_XSD_PFX + "language"): None,
     URIRef(_XSD_PFX + "boolean"): _parseBoolean,
-    URIRef(_XSD_PFX + "decimal"): Decimal,
+    URIRef(_XSD_PFX + "decimal"): _parse_xsd_decimal,
     URIRef(_XSD_PFX + "integer"): long_type,
     URIRef(_XSD_PFX + "nonPositiveInteger"): long_type,
     URIRef(_XSD_PFX + "long"): long_type,

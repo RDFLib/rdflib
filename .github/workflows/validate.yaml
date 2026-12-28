@@ -5,6 +5,8 @@ on:
     branches: ["main"]
   pull_request:
     types: [opened, synchronize, reopened]
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 env:
@@ -13,11 +15,16 @@ env:
   PIP_CACHE_DIR: ${{ github.workspace }}/.var/cache/pip
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Supersede older PR and push runs, but keep queue and manual runs independent.
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name }}-${{
+      (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  # Only main has a mandatory merge queue. Keep other PR targets fully tested.
   validate:
+    if: &full-validation ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
     permissions:
       contents: read
     runs-on: ${{ matrix.os }}
@@ -30,15 +37,6 @@ jobs:
         # version and OS.
         suffix: [""]
         include:
-          - python-version: "all"
-            os: macos-latest
-            suffix: ""
-            versions: |-
-              3.11
-              3.12
-              3.13
-              3.14
-              3.15
           - python-version: "3.11"
             os: ubuntu-latest
             extensive-tests: true
@@ -58,7 +56,7 @@ jobs:
             os: ubuntu-latest
             TOXENV_SUFFIX: "-docs"
             TOX_PYTEST_EXTRA_ARGS: "-m 'not (testcontainer or webtest)'"
-    steps:
+    steps: &validation-steps
       - uses: actions/checkout@v7
       - name: Cache XDG_CACHE_HOME
         uses: actions/cache@v6
@@ -71,14 +69,15 @@ jobs:
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.versions || matrix.python-version }}
+          python-version: ${{ matrix.python-version }}
       - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-java@v6
         if: ${{ matrix.extensive-tests }}
         with:
           distribution: "temurin"
           java-version: "21"
-      - name: Install Task
+      - &install-task
+        name: Install Task
         uses: go-task/setup-task@v2
         with:
           # An exact version skips setup-task's GitHub API lookup.
@@ -95,34 +94,7 @@ jobs:
           if [ -z "${{ matrix.TOX_PYTEST_EXTRA_ARGS }}" ]; then
             echo "TOX_PYTEST_EXTRA_ARGS=-m 'not testcontainer'" >> $GITHUB_ENV
           fi
-      - name: Run macOS validation
-        if: ${{ matrix.os == 'macos-latest' }}
-        shell: bash
-        env:
-          VERSIONS: ${{ matrix.versions }}
-          TOX_JUNIT_XML_PREFIX: "{envname}-"
-          TOX_PYTEST_EXTRA_ARGS: >-
-            -m 'not testcontainer' --earl-output-dir={envdir}/earl -o cache_dir={envdir}/pytest-cache
-        run: |
-          task install:tox
-          envs=()
-          for version in $VERSIONS; do
-            envs+=("py${version/./}")
-          done
-          IFS=,
-          tox run-parallel -p 2 -e "${envs[*]}" --skip-missing-interpreters false
-
-          # A single artifact now contains the results of every macOS environment.
-          for env in "${envs[@]}"; do
-            for file in ".coverage.$env" "test_reports/$env-"{mypy,pytest}-junit.xml; do
-              if [[ ! -s "$file" ]]; then
-                echo "::error::Missing or empty $file"
-                exit 1
-              fi
-            done
-          done
       - name: Run validation
-        if: ${{ matrix.os != 'macos-latest' }}
         shell: bash
         run: |
           task \
@@ -136,9 +108,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TOX_PYTEST_EXTRA_ARGS: ${{ matrix.TOX_PYTEST_EXTRA_ARGS || env.TOX_PYTEST_EXTRA_ARGS }}
-          TOX_TEST_HARNESS: ${{ matrix.TOX_TEST_HARNESS }}
           TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
       - name: Upload coverage data
+        if: ${{ github.job == 'validate' }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ matrix.python-version }}-${{ matrix.os }}${{ matrix.suffix }}
@@ -157,6 +129,117 @@ jobs:
         with:
           name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-pytest-junit-xml
           path: test_reports/*-pytest-junit.xml
+
+  core:
+    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
+    permissions:
+      contents: read
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        # Supply the standard defaults for the shared validation steps.
+        include:
+          - python-version: "3.11"
+            os: ubuntu-latest
+            suffix: ""
+            extensive-tests: false
+            PREPARATION: ""
+            TOXENV_SUFFIX: ""
+            TOX_PYTEST_EXTRA_ARGS: ""
+            TOX_EXTRA_COMMAND: ""
+    steps: *validation-steps
+
+  macos:
+    name: validate (macOS, GitHub)
+    if: *full-validation
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    outputs:
+      runner_started: ${{ steps.started.outputs.runner_started }}
+    env: &macos-env
+      VERSIONS: |-
+        3.11
+        3.12
+        3.13
+        3.14
+        3.15
+    steps: &macos-steps
+      - name: Record runner allocation
+        id: started
+        run: echo "runner_started=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Cache XDG_CACHE_HOME
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.XDG_CACHE_HOME }}
+          key: ${{ github.job }}-xdg-v1-${{ hashFiles('**/pyproject.toml', '**/uv.lock', '**/*requirements*.txt', '**/*requirements*.in') }}
+          restore-keys: ${{ github.job }}-xdg-v1-
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.VERSIONS }}
+      - uses: astral-sh/setup-uv@v7
+      - *install-task
+      - name: Run macOS validation
+        shell: bash
+        env:
+          TOX_JUNIT_XML_PREFIX: "{envname}-"
+          TOX_PYTEST_EXTRA_ARGS: >-
+            -m 'not testcontainer' --earl-output-dir={envdir}/earl -o cache_dir={envdir}/pytest-cache
+        run: |
+          task install:tox
+          envs=()
+          for version in $VERSIONS; do
+            envs+=("py${version/./}")
+          done
+          IFS=,
+          tox run-parallel -p auto -e "${envs[*]}" --skip-missing-interpreters false
+
+          # A single artifact now contains the results of every macOS environment.
+          for env in "${envs[@]}"; do
+            for file in ".coverage.$env" "test_reports/$env-"{mypy,pytest}-junit.xml; do
+              if [[ ! -s "$file" ]]; then
+                echo "::error::Missing or empty $file"
+                exit 1
+              fi
+            done
+          done
+      - name: Upload coverage data
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-all-${{ github.job }}
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 31
+      - uses: actions/upload-artifact@v7
+        if: ${{ success() || failure() }}
+        with:
+          name: all-${{ github.job }}-mypy-junit-xml
+          path: test_reports/*-mypy-junit.xml
+      - uses: actions/upload-artifact@v7
+        if: ${{ success() || failure() }}
+        with:
+          name: all-${{ github.job }}-pytest-junit-xml
+          path: test_reports/*-pytest-junit.xml
+
+  avrea:
+    name: validate (macOS, Avrea fallback)
+    needs: macos
+    # GitHub can report an unallocated job as 'abandoned' even when the UI says cancelled.
+    if: >-
+      ${{ !cancelled() &&
+          (needs.macos.result == 'failure' || needs.macos.result == 'cancelled' ||
+           needs.macos.result == 'abandoned') &&
+          needs.macos.outputs.runner_started == '' }}
+    runs-on: avrea-macos-26-8-vcpu
+    permissions:
+      contents: read
+    env: *macos-env
+    steps: *macos-steps
+
   extra-tasks:
     permissions:
       contents: read
@@ -219,7 +302,12 @@ jobs:
     permissions:
       contents: read
       actions: read
-    needs: validate
+    needs: [validate, macos, avrea]
+    outputs:
+      artifact_id: ${{ steps.stage.outputs.artifact-id }}
+    if: >-
+      ${{ !cancelled() && needs.validate.result == 'success' &&
+          (needs.macos.result == 'success' || needs.avrea.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -238,56 +326,129 @@ jobs:
       - name: Combine and validate coverage data
         env:
           GH_TOKEN: ${{ github.token }}
+          MACOS_JOB: ${{ needs.macos.result == 'success' && 'macos' || 'avrea' }}
         run: |
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" > .coverage-artifacts.json
-          uv run --frozen --only-group coverage python devtools/coverage_artifacts.py .coverage-artifacts.json .coverage-artifacts
+          uv run --frozen --only-group coverage python devtools/coverage_artifacts.py .coverage-artifacts.json .coverage-artifacts --macos-job "$MACOS_JOB"
           uv run --frozen --only-group coverage coverage report
-      - name: Upload coverage to Coveralls
-        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COVERALLS_SERVICE_NAME: github
+      - name: Save combined coverage for Coveralls
+        id: stage
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
         with:
-          timeout_minutes: 2
-          max_attempts: 4
-          retry_wait_seconds: 15
-          retry_on: error
-          command: uv run --frozen --only-group coverage coveralls
+          name: coveralls-${{ github.run_attempt }}
+          path: .coverage
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 31
+      - name: Warn if coverage could not be saved
+        if: ${{ steps.stage.outcome == 'failure' }}
+        run: echo '::warning::Could not save the combined report. Skipping Coveralls.'
 
   docker-build:
     # The Docker Images workflow handles pushes and manual runs.
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
     permissions:
       contents: read
       packages: read
     uses: ./.github/workflows/docker-build.yaml
 
   ci-passed:
-    name: ${{ github.event_name == 'pull_request' && 'CI passed' || 'Validation summary' }}
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'CI passed' || 'Validation summary' }}
     if: ${{ always() }}
-    needs: [validate, extra-tasks, coverage, docker-build]
+    needs: [core, validate, macos, avrea, extra-tasks, coverage, docker-build]
     permissions: {}
     runs-on: ubuntu-latest
     steps:
+      - name: Reject cancelled workflows
+        if: ${{ cancelled() }}
+        run: exit 1
       - name: Check dependency results
         shell: bash
         env:
+          MACOS_RESULT: ${{ needs.macos.result }}
+          RUNNER_STARTED: ${{ needs.macos.outputs.runner_started }}
+          AVREA_RESULT: ${{ needs.avrea.result }}
+          CORE_RESULT: ${{ needs.core.result }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           EXTRA_TASKS_RESULT: ${{ needs.extra-tasks.result }}
           COVERAGE_RESULT: ${{ needs.coverage.result }}
           DOCKER_BUILD_RESULT: ${{ needs.docker-build.result }}
         run: |
-          expected_docker_result=skipped
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            expected_docker_result=success
+          expected_core=skipped
+          expected_full=success
+          if [[ "$GITHUB_EVENT_NAME" == push ||
+                ("$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == main) ]]; then
+            expected_core=success
+            expected_full=skipped
           fi
 
-          printf 'validate: %s\nextra-tasks: %s\ncoverage: %s\ndocker-build: %s (expected %s)\n' \
-            "$VALIDATE_RESULT" "$EXTRA_TASKS_RESULT" "$COVERAGE_RESULT" \
-            "$DOCKER_BUILD_RESULT" "$expected_docker_result"
-
-          if [[ "$VALIDATE_RESULT" != success || "$EXTRA_TASKS_RESULT" != success ||
-                "$COVERAGE_RESULT" != success || "$DOCKER_BUILD_RESULT" != "$expected_docker_result" ]]; then
-            echo '::error::One or more required CI jobs did not succeed.'
+          echo "macos: $MACOS_RESULT (started: $RUNNER_STARTED), avrea: $AVREA_RESULT"
+          if [[ "$expected_full" == success &&
+                ("$MACOS_RESULT" == failure || "$MACOS_RESULT" == cancelled ||
+                 "$MACOS_RESULT" == abandoned) &&
+                -z "$RUNNER_STARTED" && "$AVREA_RESULT" == success ]]; then
+            echo "::notice::Avrea completed macOS validation after the GitHub runner did not report starting."
+          elif [[ "$MACOS_RESULT" != "$expected_full" || "$AVREA_RESULT" != skipped ]]; then
+            echo '::error::Unexpected macOS validation results.'
             exit 1
           fi
+
+          expected_docker=skipped
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            expected_docker=success
+          fi
+
+          echo "core: $CORE_RESULT (expected $expected_core)"
+          echo "validate: $VALIDATE_RESULT, coverage: $COVERAGE_RESULT (expected $expected_full)"
+          echo "extra-tasks: $EXTRA_TASKS_RESULT, docker-build: $DOCKER_BUILD_RESULT (expected $expected_docker)"
+
+          if [[ "$CORE_RESULT" != "$expected_core" || "$VALIDATE_RESULT" != "$expected_full" ||
+                "$EXTRA_TASKS_RESULT" != success || "$COVERAGE_RESULT" != "$expected_full" ||
+                "$DOCKER_BUILD_RESULT" != "$expected_docker" ]]; then
+            echo '::error::Unexpected CI job results.'
+            exit 1
+          fi
+
+  coveralls:
+    needs: [ci-passed, coverage]
+    if: >-
+      ${{ !cancelled() && needs.ci-passed.result == 'success' &&
+          needs.coverage.result == 'success' && needs.coverage.outputs.artifact_id != '' }}
+    continue-on-error: true
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.coverage.outputs.artifact_id }}
+      - name: Upload coverage to Coveralls
+        id: upload
+        continue-on-error: true
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COVERALLS_SERVICE_NAME: github
+          MERGE_GROUP_BASE_REF: ${{ github.event.merge_group.base_ref }}
+        with:
+          timeout_minutes: 2
+          max_attempts: 4
+          retry_wait_seconds: 15
+          retry_on: error
+          command: |
+            # The README badge tracks main. Keep the tested merge group's commit.
+            if [[ "$GITHUB_EVENT_NAME" == merge_group && "$MERGE_GROUP_BASE_REF" == refs/heads/main ]]; then
+              export GITHUB_REF=refs/heads/main
+            fi
+            uv run --frozen --only-group coverage coveralls
+      - name: Warn if Coveralls did not receive the report
+        if: ${{ !cancelled() && steps.upload.outcome != 'success' }}
+        run: echo '::warning::Coveralls publishing failed. Validation passed.'

@@ -274,7 +274,11 @@ tasks:
 
           set -eo pipefail
           mkdir -vp var
-          {{.UV}} export --frozen --no-dev --no-emit-project -o var/requirements.txt
+          {{.UV}} export --frozen --no-default-groups --no-emit-project -o var/requirements.txt
+          if grep -E '^(pip-tools|pytest|ruff)==' var/requirements.txt; then
+            echo "Development dependencies found in unstable image requirements" >&2
+            exit 1
+          fi
           {{.UV}} build --wheel
           {{.DOCKER}} buildx build \
             --cache-to=type=inline \
