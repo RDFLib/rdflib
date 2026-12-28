@@ -488,6 +488,24 @@ def test_custom_eval() -> None:
         rdflib.plugins.sparql.CUSTOM_EVALS["test_function"]
 
 
+def test_custom_eval_empty_group(monkeypatch: MonkeyPatch) -> None:
+    """
+    A `CUSTOM_EVALS` function also gets the empty group before a VALUES.
+    """
+
+    def custom_eval(ctx: Any, part: Any) -> Any:
+        if part.name == "BGP" and not part.triples:
+            return iter(())
+        raise NotImplementedError()
+
+    monkeypatch.setitem(
+        rdflib.plugins.sparql.CUSTOM_EVALS, "test_function", custom_eval
+    )
+    graph = Graph()
+    graph.update("INSERT { <urn:s> <urn:p> ?x } WHERE { VALUES ?x { 2 } }")
+    assert len(graph) == 0
+
+
 @pytest.mark.parametrize(
     "result_consumer, exception_type, ",
     [

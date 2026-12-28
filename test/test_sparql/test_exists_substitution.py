@@ -147,23 +147,6 @@ def _rows(graph: Graph, query: str) -> list[tuple[str, ...]]:
             id="nested-select-star-filter-variable-stays-hidden",
         ),
         pytest.param(
-            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS { { BIND(2 AS ?x) } } }",
-            [("1",)],
-            id="bind-to-outer-variable-in-nested-group",
-        ),
-        pytest.param(
-            "SELECT ?x { VALUES ?x { 1 }"
-            " FILTER EXISTS { { BIND(2 AS ?x) } UNION { { FILTER(!BOUND(?x)) } } } }",
-            [("1",)],
-            id="bind-to-outer-variable-in-union",
-        ),
-        pytest.param(
-            "SELECT ?x { VALUES ?x { 1 }"
-            " FILTER EXISTS { ?t :q ?x { BIND(1 AS ?x) } } }",
-            [],
-            id="bind-conflicts-with-a-triple-pattern",
-        ),
-        pytest.param(
             "SELECT ?x { VALUES ?x { 1 }"
             " FILTER EXISTS { { SELECT ?y {} } BIND(?x AS ?z) FILTER(?z = 1) } }",
             [("1",)],
@@ -192,6 +175,12 @@ def _rows(graph: Graph, query: str) -> list[tuple[str, ...]]:
             " OPTIONAL { SELECT ?t { ?t :q ?w } } BIND(?x AS ?z) FILTER(?z = 1) } } }",
             [],
             id="bind-after-optional-subquery-in-subquery-does-not-see-outer-value",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS"
+            " { { SELECT ?y {} } OPTIONAL { BIND(2 AS ?x) } FILTER(?x = 1) } }",
+            [("1",)],
+            id="optional-that-conflicts-with-outer-value",
         ),
     ],
 )

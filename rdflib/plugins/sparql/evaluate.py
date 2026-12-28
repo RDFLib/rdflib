@@ -159,13 +159,6 @@ def evalJoin(ctx: QueryContext, join: CompValue) -> Generator[FrozenDict, None, 
     # TODO: Deal with dict returned from evalPart from GROUP BY
     # only ever for join.p1
 
-    # The pattern of an EXISTS keeps its joins with empty groups. Evaluating one
-    # would join the outer values with what the other side binds.
-    if join.p1.name == "BGP" and not join.p1.triples:
-        return evalPart(ctx, join.p2)
-    if join.p2.name == "BGP" and not join.p2.triples:
-        return evalPart(ctx, join.p1)
-
     if join.lazy:
         return evalLazyJoin(ctx, join)
     else:
