@@ -271,6 +271,18 @@ def test_prefix_bound_by_dotted_predicate_is_declared(data: str, format: str) ->
     assert {quad[:3] for quad in result.quads()} == set(graph)
 
 
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "origturtle", "n3", "trig"])
+def test_dotted_predicate_becomes_a_namespace(format: str) -> None:
+    graph = Graph(store="SimpleMemory", bind_namespaces="none")
+    # The second predicate binds a prefix for the entire first predicate.
+    for predicate in ("http://example.org/#.", "http://example.org/#.a."):
+        graph.add((URIRef("urn:s"), URIRef(predicate), Literal("v")))
+    output = graph.serialize(format=format)
+    parse_format = "turtle" if format in ("longturtle", "origturtle") else format
+    result = Dataset().parse(data=output, format=parse_format)
+    assert {quad[:3] for quad in result.quads()} == set(graph)
+
+
 def test_prefix_bound_by_dotted_predicate_is_declared_for_graph_name() -> None:
     dataset = Dataset(bind_namespaces="none")
     triple = (URIRef("urn:s"), URIRef("http://example.org/a."), Literal("v"))
