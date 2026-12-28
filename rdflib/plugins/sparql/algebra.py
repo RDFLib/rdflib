@@ -257,10 +257,17 @@ def translateExists(
     http://www.w3.org/TR/sparql11-query/#sparqlCollectFilters
     """
 
+    def _markStar(n):
+        # PV of SELECT * also holds variables only used in expressions, which
+        # the subquery must not get from the outer solution
+        if isinstance(n, CompValue) and n.name == "Project":
+            n["_star"] = n._inScope is not None
+
     def _c(n):
         if isinstance(n, CompValue):
             if n.name in ("Builtin_EXISTS", "Builtin_NOTEXISTS"):
                 n.graph = translateGroupGraphPattern(n.graph)
+                traverse(n.graph, visitPre=_markStar)
                 if n.graph.name == "Filter":
                     # filters inside (NOT) EXISTS can see vars bound outside
                     n.graph.no_isolated_scope = True
@@ -422,7 +429,6 @@ def _boundVars(part: Any) -> set[Variable]:
         # set for VALUES
         return _boundVars(part.p) if part._inScope is None else set(part._inScope)
     if name == "Project":
-        # PV of SELECT * also holds variables only used in expressions
         return _boundVars(part.p) if part._star else set(part.PV)
     if name in ("Filter", "OrderBy", "Distinct", "Reduced", "Slice"):
         return _boundVars(part.p)
@@ -1030,9 +1036,6 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
         M["_inScope"] = where_scope | set(
             q.valuesClause.var or () if q.valuesClause else ()
         )
-    if q.name in ("SelectQuery", "SubSelect") and not q.projection:
-        # PV of SELECT * also holds variables only used in expressions
-        M["_star"] = True
 
     if q.modifier:
         if q.modifier == "DISTINCT":
@@ -1616,9 +1619,8 @@ class _AlgebraTranslator:
                 bound = _boundVars(node)
                 for var in node.PV:
                     if var not in bound:
-                        # PV of SELECT * also holds variables only used in
-                        # expressions. Listing one would let an EXISTS
-                        # substitute it into the subquery.
+                        # Listing it would let the EXISTS around this
+                        # SELECT * substitute it into the subquery.
                         continue
                     if isinstance(var, Identifier):
                         extend = select_expression_of.pop(var, None)

@@ -147,6 +147,23 @@ def _rows(graph: Graph, query: str) -> list[tuple[str, ...]]:
             id="nested-select-star-filter-variable-stays-hidden",
         ),
         pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS { { BIND(2 AS ?x) } } }",
+            [("1",)],
+            id="bind-to-outer-variable-in-nested-group",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 }"
+            " FILTER EXISTS { { BIND(2 AS ?x) } UNION { { FILTER(!BOUND(?x)) } } } }",
+            [("1",)],
+            id="bind-to-outer-variable-in-union",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 }"
+            " FILTER EXISTS { ?t :q ?x { BIND(1 AS ?x) } } }",
+            [],
+            id="bind-conflicts-with-a-triple-pattern",
+        ),
+        pytest.param(
             "SELECT ?x { VALUES ?x { 1 }"
             " FILTER EXISTS { { SELECT ?y {} } BIND(?x AS ?z) FILTER(?z = 1) } }",
             [("1",)],
@@ -232,7 +249,6 @@ def test_select_star_round_trip_keeps_service_variables(
     bindings = graph.query(prepared).bindings
     assert {"s", "p", "x"} <= {str(v) for v in bindings[0]}
     assert graph.query(rendered).bindings == bindings
-    assert "?q " not in rendered.partition("{")[0]
 
 
 def test_service_in_nested_select_star_must_agree_with_outer_value(
@@ -243,3 +259,21 @@ def test_service_in_nested_select_star_must_agree_with_outer_value(
         " { SELECT * { { SELECT * { SERVICE :sparql { ?s ?p ?x } } } } } }"
     )
     assert _rows(graph, query) == [("2",)]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * { VALUES ?z { 3 } FILTER(?x = 1) }",
+        "SELECT * { { SELECT * { VALUES ?z { 3 } FILTER(?x = 1) } } }",
+    ],
+)
+def test_select_star_round_trip_keeps_initial_bindings(
+    graph: Graph, query: str
+) -> None:
+    init = {"x": Literal(1)}
+    prepared = prepareQuery(query)
+    bindings = graph.query(prepared, initBindings=init).bindings
+    assert bindings == [{Variable("x"): Literal(1), Variable("z"): Literal(3)}]
+    rendered = translateAlgebra(prepared)
+    assert graph.query(rendered, initBindings=init).bindings == bindings
