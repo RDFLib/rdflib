@@ -36,7 +36,7 @@ def test_issue859():
 
 def test_issue78():
     g = Graph()
-    g.add((URIRef("foo"), URIRef("foo"), Literal("R\u00e4ksm\u00f6rg\u00e5s")))
+    g.add((URIRef("urn:foo"), URIRef("urn:foo"), Literal("R\u00e4ksm\u00f6rg\u00e5s")))
     s = g.serialize(format="nt")
     assert type(s) == str  # noqa: E721
     assert "R\u00e4ksm\u00f6rg\u00e5s" in s
@@ -45,7 +45,7 @@ def test_issue78():
 def test_serialize_surrogate_is_escaped():
     # https://github.com/RDFLib/rdflib/issues/2590
     g = Graph()
-    g.add((URIRef("foo"), URIRef("foo"), Literal("a\ud800b")))
+    g.add((URIRef("urn:foo"), URIRef("urn:foo"), Literal("a\ud800b")))
     s = g.serialize(format="nt")
     assert "\\uD800" in s
     assert "\ud800" not in s
@@ -54,7 +54,7 @@ def test_serialize_surrogate_is_escaped():
 def test_serialize_low_surrogate_is_escaped():
     # https://github.com/RDFLib/rdflib/issues/2590
     g = Graph()
-    g.add((URIRef("foo"), URIRef("foo"), Literal("\udc00")))
+    g.add((URIRef("urn:foo"), URIRef("urn:foo"), Literal("\udc00")))
     s = g.serialize(format="nt")
     assert "\\uDC00" in s
     assert "\udc00" not in s
@@ -63,8 +63,8 @@ def test_serialize_low_surrogate_is_escaped():
 def test_serialize_canon_surrogate_is_escaped():
     # https://github.com/RDFLib/rdflib/issues/2590
     g = Graph()
-    g.add((URIRef("foo"), URIRef("foo"), Literal("a\ud800b")))
-    g.add((URIRef("foo"), URIRef("foo"), Literal("az")))
+    g.add((URIRef("urn:foo"), URIRef("urn:foo"), Literal("a\ud800b")))
+    g.add((URIRef("urn:foo"), URIRef("urn:foo"), Literal("az")))
     s = g.serialize(format="nt", canon=True)
     assert s.splitlines() == sorted(s.splitlines())
     assert "\\uD800" in s
@@ -74,19 +74,19 @@ def test_serialize_canon_surrogate_is_escaped():
 def test_serialize_plain_literal_unchanged():
     # regression guard: ordinary literals are unchanged
     g = Graph()
-    g.add((URIRef("foo"), URIRef("foo"), Literal("plain")))
+    g.add((URIRef("urn:foo"), URIRef("urn:foo"), Literal("plain")))
     s = g.serialize(format="nt").strip()
-    assert s == '<foo> <foo> "plain" .'
-    g.add((URIRef("bar"), URIRef("bar"), Literal("a\nb")))
+    assert s == '<urn:foo> <urn:foo> "plain" .'
+    g.add((URIRef("urn:bar"), URIRef("urn:bar"), Literal("a\nb")))
     s = g.serialize(format="nt")
     assert '"a\\nb"' in s
 
 
 def test_issue146():
     g = Graph()
-    g.add((URIRef("foo"), URIRef("foo"), Literal("test\n", lang="en")))
+    g.add((URIRef("urn:foo"), URIRef("urn:foo"), Literal("test\n", lang="en")))
     s = g.serialize(format="nt").strip()
-    assert s == '<foo> <foo> "test\\n"@en .'
+    assert s == '<urn:foo> <urn:foo> "test\\n"@en .'
 
 
 def test_issue1144_rdflib():

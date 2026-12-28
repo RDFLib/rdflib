@@ -9,7 +9,7 @@ from typing import IO, TYPE_CHECKING, Any
 from rdflib.compare import to_canonical_graph
 from rdflib.graph import Graph
 from rdflib.serializer import Serializer
-from rdflib.term import Literal
+from rdflib.term import Literal, Node, URIRef
 
 if TYPE_CHECKING:
     from rdflib.graph import _TripleType
@@ -51,6 +51,10 @@ class NTSerializer(Serializer):
 
         A `Dataset` or `ConjunctiveGraph` is written as the statements of all
         of its graphs, with or without `canon`: N-Triples has no graph names.
+
+        Raises:
+            ValueError: If a subject, predicate, object, or literal datatype is
+                a relative IRI.
         """
         if base is not None:
             warnings.warn("NTSerializer does not support base.")
@@ -93,11 +97,52 @@ class NT11Serializer(NTSerializer):
         Serializer.__init__(self, store)  # default to utf-8
 
 
+# RFC 3986, section 3.1. N-Triples and N-Quads do not permit relative IRIs.
+_ABSOLUTE_IRI = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
+
+# Check a complete rendered row in one regular expression match. Rows that do
+# not match are inspected term by term to identify a relative IRI.
+_NT_IRI = r"<[A-Za-z][A-Za-z0-9+.-]*+:[^>]*+>"
+_NT_NODE = r"(?:" + _NT_IRI + r"|_[^ ]*+|\?[^ ]*+)"
+_NT_LITERAL = r'"[^"\\]*+(?:\\.[^"\\]*+)*+"(?:\^\^' + _NT_IRI + r"|@[^ ]++)?"
+_VALID_NT_ROW = re.compile(
+    rf"{_NT_NODE} {_NT_NODE} (?>{_NT_NODE}|{_NT_LITERAL}) "
+    rf"(?>{_NT_NODE} )?\.\n"
+)
+
+
+def _check_absolute_iri(term: Node) -> None:
+    if isinstance(term, URIRef) and _ABSOLUTE_IRI.match(term) is None:
+        raise ValueError(
+            f'Cannot serialize relative IRI "{term}" as N-Triples or N-Quads. '
+            "Use an absolute IRI, or serialize as Turtle or TriG."
+        )
+
+
+def _check_absolute_iris(
+    row: str, triple: _TripleType, context: Node | None = None
+) -> str:
+    if _VALID_NT_ROW.fullmatch(row) is None:
+        _check_absolute_iri(triple[0])
+        _check_absolute_iri(triple[1])
+        obj = triple[2]
+        if isinstance(obj, Literal):
+            datatype = obj._written_datatype
+            if datatype:
+                _check_absolute_iri(datatype)
+        else:
+            _check_absolute_iri(obj)
+        if context is not None:
+            _check_absolute_iri(context)
+    return row
+
+
 def _nt_row(triple: _TripleType) -> str:
     if isinstance(triple[2], Literal):
-        return f"{triple[0].n3()} {triple[1].n3()} {_quoteLiteral(triple[2])} .\n"
+        row = f"{triple[0].n3()} {triple[1].n3()} {_quoteLiteral(triple[2])} .\n"
     else:
-        return f"{triple[0].n3()} {triple[1].n3()} {triple[2].n3()} .\n"
+        row = f"{triple[0].n3()} {triple[1].n3()} {triple[2].n3()} .\n"
+    return _check_absolute_iris(row, triple)
 
 
 def _quoteLiteral(l_: Literal) -> str:  # noqa: N802
