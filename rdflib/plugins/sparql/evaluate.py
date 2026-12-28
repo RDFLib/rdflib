@@ -746,7 +746,9 @@ def _evalSubstitutedProject(
     for row in evalPart(sub, project.p):
         row = row.project(project.PV)
         if all(row.get(k) in (None, v) for k, v in outer.items()):
-            yield row.merge(outer) if outer else row
+            # leave the subquery on ctx, as sub hides values that the rest of
+            # the enclosing pattern can see
+            yield FrozenBindings(ctx, row.merge(outer).items())
 
 
 def evalSelectQuery(

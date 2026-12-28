@@ -139,6 +139,42 @@ def _rows(graph: Graph, query: str) -> list[tuple[str, ...]]:
             [],
             id="nested-select-star-does-not-project-filter-variable",
         ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS { SELECT * {"
+            " { SELECT * { FILTER(!BOUND(?x)) } } { FILTER(!BOUND(?x)) } } } }",
+            [("1",)],
+            id="nested-select-star-filter-variable-stays-hidden",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 }"
+            " FILTER EXISTS { { SELECT ?y {} } BIND(?x AS ?z) FILTER(?z = 1) } }",
+            [("1",)],
+            id="bind-after-subquery-sees-outer-value",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS"
+            " { OPTIONAL { SELECT ?s { ?s :p ?o } } BIND(?x AS ?z) FILTER(?z = 1) } }",
+            [("1",)],
+            id="bind-after-optional-subquery-sees-outer-value",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS"
+            " { { OPTIONAL { SELECT ?s { ?s :p ?o } } FILTER(?x = 1) } } }",
+            [("1",)],
+            id="filter-after-optional-subquery-sees-outer-value",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS { { OPTIONAL"
+            " { SELECT ?s { ?s :p ?o } } FILTER EXISTS { FILTER(?x = 1) } } } }",
+            [("1",)],
+            id="exists-after-optional-subquery-sees-outer-value",
+        ),
+        pytest.param(
+            "SELECT ?x { VALUES ?x { 1 } FILTER EXISTS { SELECT ?s { ?s :p ?o"
+            " OPTIONAL { SELECT ?t { ?t :q ?w } } BIND(?x AS ?z) FILTER(?z = 1) } } }",
+            [],
+            id="bind-after-optional-subquery-in-subquery-does-not-see-outer-value",
+        ),
     ],
 )
 def test_exists_substitutes_the_solution(
@@ -150,13 +186,14 @@ def test_exists_substitutes_the_solution(
 @pytest.mark.parametrize(
     "query",
     [
+        "SELECT * { BIND(1 AS ?x) }",
         "SELECT ?x { VALUES ?x { 1 }"
         " FILTER EXISTS { SELECT * { { FILTER(?x = 1) } BIND(2 AS ?y) } } }",
         "SELECT ?x { VALUES ?x { :a }"
         " FILTER EXISTS { SELECT * { ?s :p ?o FILTER(?s = ?x) } } }",
     ],
 )
-def test_select_star_subquery_round_trip(graph: Graph, query: str) -> None:
+def test_select_star_round_trip(graph: Graph, query: str) -> None:
     # translateAlgebra must not list a variable that SELECT * only uses in
     # an expression, as EXISTS would then substitute it into the subquery.
     rendered = translateAlgebra(prepareQuery(PREFIX + query))
