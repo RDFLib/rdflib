@@ -229,6 +229,15 @@ def test_round_preserves_decimal_precision() -> None:
         assert context.prec == 3
 
 
+def test_strlang_uses_lexical_form_of_bound_tag() -> None:
+    # The lexical form "false" is nonempty despite the cached Python value.
+    result = Graph().query(
+        'SELECT (STRLANG("x", ?tag) AS ?t) WHERE {}',
+        initBindings={"tag": Literal(False, datatype=XSD.string)},
+    )
+    assert list(result) == [(Literal("x", lang="false"),)]
+
+
 @pytest.mark.parametrize(
     ["language_tag", "expected_row_count"],
     [("en-US", 1), ("en_US", 0)],

@@ -309,7 +309,7 @@ def Builtin_STRLANG(expr: Expr, ctx) -> Literal:
     tag = string(expr.arg2)
     if tag.language:
         raise SPARQLError("STRLANG expects a simple literal")
-    if not tag:
+    if len(tag) == 0:
         raise SPARQLError("STRLANG expects a non-empty language tag")
 
     try:
