@@ -419,8 +419,9 @@ def Builtin_SUBSTR(expr: Expr, ctx) -> Literal:
     # instead of letting a negative index count from the end of it.
     start = _round_half_up(_number(expr.start)) - 1
     end: Any = len(a)
-    if expr.length is not None:
-        length = _round_half_up(_number(expr.length))
+    length = expr.length  # evaluates the expression, so read it once
+    if length is not None:
+        length = _round_half_up(_number(length))
         if isinstance(start, float) or isinstance(length, float):
             end = _to_float(start) + _to_float(length)
         else:
@@ -441,8 +442,9 @@ def _round_half_up(value: Union[int, Decimal, float]) -> Any:
     """Round as fn:round does, with ties going up. INF and NaN stay as they are."""
     if isinstance(value, float) and not math.isfinite(value):
         return value
-    lower = math.floor(value)
-    return lower + 1 if value - lower >= 0.5 else lower
+    # Unlike decimal arithmetic, to_integral_value ignores the context's precision.
+    rounding = ROUND_HALF_UP if value > 0 else ROUND_HALF_DOWN
+    return int(Decimal(value).to_integral_value(rounding))
 
 
 def Builtin_STRLEN(e: Expr, ctx) -> Literal:
