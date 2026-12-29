@@ -155,6 +155,7 @@ def test_multigraph(get_graph: tuple[str, ConjunctiveGraph]):
     assert c == 2, "SPARQL COUNT must return 2 (default, :m & :n)"
 
 
+@pytest.mark.filterwarnings("error:setDaemon:DeprecationWarning")
 def test_open_shut(get_graph: tuple[str, ConjunctiveGraph]):
     g: ConjunctiveGraph | None
     path, g = get_graph

@@ -51,7 +51,7 @@ def test_small_string():
         URIRef("https://example.com/graph/1"),
         BNode("graph-2"),
     )
-    for graph in d.contexts():
+    for graph in d.graphs():
         assert graph.identifier in expected_graph_names
 
     assert len(d) == 10
@@ -78,7 +78,7 @@ def test_small_bytes_string():
         URIRef("https://example.com/graph/1"),
         BNode("graph-2"),
     )
-    for graph in d.contexts():
+    for graph in d.graphs():
         assert graph.identifier in expected_graph_names
 
     assert len(d) == 10
@@ -105,7 +105,7 @@ def test_small_string_cg():
         URIRef("https://example.com/graph/1"),
         BNode("graph-2"),
     )
-    for graph in d.contexts():
+    for graph in d.graphs():
         assert graph.identifier in expected_graph_names
 
     assert len(d) == 10
@@ -125,7 +125,7 @@ def test_small_file_multigraph():
     d.parse(
         Path(__file__).parent.parent / "data/test_parser_hext_multigraph.ndjson",
         format="hext",
-        publicID=d.default_context.identifier,
+        publicID=d.default_graph.identifier,
     )
 
     """There are 22 lines in the file test_parser_hext_multigraph.ndjson. When loaded
@@ -133,7 +133,7 @@ def test_small_file_multigraph():
     the triples and thus deduplicate 4."""
     total_triples = 0
     # count all the triples in the Dataset
-    for context in d.contexts():
+    for context in d.graphs():
         for triple in context.triples((None, None, None)):
             total_triples += 1
     assert total_triples == 18
@@ -145,7 +145,7 @@ def test_small_file_multigraph_cg():
     d.parse(
         Path(__file__).parent.parent / "data/test_parser_hext_multigraph.ndjson",
         format="hext",
-        publicID=d.default_context.identifier,
+        publicID=d.default_graph.identifier,
     )
 
     """There are 22 lines in the file test_parser_hext_multigraph.ndjson. When loaded
@@ -153,7 +153,7 @@ def test_small_file_multigraph_cg():
     the triples and thus deduplicate 4."""
     total_triples = 0
     # count all the triples in the Dataset
-    for context in d.contexts():
+    for context in d.graphs():
         for triple in context.triples((None, None, None)):
             total_triples += 1
     assert total_triples == 18
@@ -196,10 +196,10 @@ def test_roundtrip():
                 cg2.parse(
                     data=cg.serialize(format="hext"),
                     format="hext",
-                    publicID=cg2.default_context.identifier,
+                    publicID=cg2.default_graph.identifier,
                 )
                 if cg2.context_aware:
-                    for context in cg2.contexts():
+                    for context in cg2.graphs():
                         for triple in context.triples((None, None, None)):
                             if type(triple[2]) is Literal:
                                 if triple[2].datatype == XSD.string:

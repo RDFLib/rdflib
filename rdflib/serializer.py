@@ -35,6 +35,9 @@ class Serializer:
     in [`rdflib.plugin`][rdflib.plugin].
     """
 
+    # Binary formats require a byte destination or a bytes return value.
+    binary = False
+
     def __init__(self, store: Graph):
         self.store: Graph = store
         self.encoding: str = "utf-8"

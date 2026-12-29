@@ -13,6 +13,7 @@ classifiers=[
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "License :: OSI Approved :: BSD License",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Operating System :: OS Independent",
@@ -42,12 +43,13 @@ networkx = ["networkx>=2.8.8,<4"]
 html = ["html5rdf>=1.2,<2"]
 lxml = ["lxml>=4.9.1,<7.0"]
 orjson = ["orjson>=3.9.14,<4"]
+jelly = ["pyjelly>=0.9.0,<0.10.0"]
 rdf4j = ["httpx2>=2.15.1,<3"]
 graphdb = ["httpx2>=2.15.1,<3"]
 
 [dependency-groups]
 dev = [
-    "mypy==2.4.0",
+    "mypy==2.4.1",
     "lxml-stubs>=0.4,<0.6",
     "pip-tools>=7.4.1,<8.0.0",
 ]
@@ -70,7 +72,10 @@ docs = [
     "mkdocstrings[python]>=1.0.6",
     "httpx2>=2.15.1,<3",
 ]
-lint = ["ruff==0.17.2"]
+lint = ["ruff==0.17.6"]
+benchmark = [
+    "pyperf>=2.11.0",
+]
 
 [tool.uv]
 # Install the tests and lint groups too, so `uv run pytest`, `uv run ruff` and
@@ -94,7 +99,6 @@ extend-exclude = [
     ".github",
     "site",
     "htmlcov",
-    "benchmarks",
     "test_reports",
     "rdflib.egg-info",
     "buck-out",
@@ -132,6 +136,7 @@ select = [
     "UP026", # mock is deprecated, use unittest.mock
     "UP029", # Unnecessary builtin import
     "UP034", # Avoid extraneous parentheses
+    "UP035", # Import from {target} instead:
     "UP036", # Version block is outdated for minimum Python version
     "UP037", # Remove quotes from type annotation
     "UP039", # Unnecessary parentheses after class definition
@@ -158,6 +163,9 @@ ignore = [
     "N815", # Variable in class scope should not be mixedCase
     "N999", # Invalid module name
 ]
+"rdflib/plugins/shared/jsonld/errors.py" = [
+    "N801", # Class name should be UpperCamelCase: the JSON-LD error codes
+]
 "rdflib/plugins/parsers/{trix,rdfxml,notation3}.py" = [
     "N802", # Function name should be lowercase
     "N803", # Argument name should be lowercase
@@ -183,6 +191,7 @@ addopts = [
     "--ignore=admin",
     "--ignore=devtools",
     "--ignore=rdflib/extras/external_graph_libs.py",
+    "--ignore=rdflib/plugins/serializers/jelly.py",
     "--ignore=rdflib/contrib/graphdb/client.py",
     "--ignore=rdflib/contrib/rdf4j/client.py",
     "--ignore-glob=docs/*.py",
@@ -207,7 +216,7 @@ log_cli_format = "%(asctime)s.%(msecs)03d %(levelname)-8s %(name)-12s %(filename
 log_cli_date_format = "%Y-%m-%dT%H:%M:%S"
 
 [tool.mypy]
-files = ['rdflib', 'test', 'devtools', 'examples']
+files = ['rdflib', 'test', 'devtools', 'examples', 'benchmarks']
 python_version = "3.11"
 warn_unused_configs = true
 ignore_missing_imports = true

@@ -21,7 +21,7 @@ def test_base() -> None:
 
         # send a request to get the first response
         with pytest.raises(HTTPError) as raised:
-            urlopen(f"{url}/bad/path")
+            urlopen(f"{url}/bad/path", timeout=5)
         assert raised.value.code == 404
 
         # get and validate request that the mock received
@@ -29,7 +29,7 @@ def test_base() -> None:
         assert req.path == "/bad/path"
 
         # send a request to get the second response
-        resp = urlopen(f"{url}/")
+        resp = urlopen(f"{url}/", timeout=5)
         assert resp.status == 200
         assert resp.read() == b"here it is"
 
@@ -47,7 +47,7 @@ def test_base() -> None:
         )
 
         send_req = Request(f"{url}/", method=MethodName.PATCH.name, data=b"new value")
-        resp = urlopen(send_req)
+        resp = urlopen(send_req, timeout=5)
         assert resp.status == 200
         assert resp.read() == b"patched"
         assert resp.headers.get("Authorization") == "Bearer faketoken"
@@ -70,7 +70,7 @@ def test_served() -> None:
 
         # send a request to get the first response
         with pytest.raises(HTTPError) as raised:
-            urlopen(f"{httpmock.url}/bad/path")
+            urlopen(f"{httpmock.url}/bad/path", timeout=5)
         assert raised.value.code == 404
 
         # get and validate request that the mock received
@@ -78,7 +78,7 @@ def test_served() -> None:
         assert req.path == "/bad/path"
 
         # send a request to get the second response
-        resp = urlopen(f"{httpmock.url}/")
+        resp = urlopen(f"{httpmock.url}/", timeout=5)
         assert resp.status == 200
         assert resp.read() == b"here it is"
 

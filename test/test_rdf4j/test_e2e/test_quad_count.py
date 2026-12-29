@@ -9,6 +9,7 @@ import pytest
 from rdflib import Dataset
 from rdflib.contrib.rdf4j import has_httpx
 from rdflib.store import Store
+from test.utils.docker import start_docker_container
 
 has_testcontainers = find_spec("testcontainers") is not None
 pytestmark = [
@@ -64,7 +65,7 @@ def quad_count_server(
     container = DockerContainer(image).with_exposed_ports(port)
     if request.param == "graphdb":
         container.with_env("GDB_JAVA_OPTS", "-Xmx1g")
-    with container:
+    with start_docker_container(container):
         wait_for_logs(container, ready_message)
         host = container.get_container_host_ip()
         host_port = container.get_exposed_port(port)

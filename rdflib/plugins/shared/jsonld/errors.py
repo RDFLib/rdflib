@@ -1,9 +1,25 @@
 # https://github.com/RDFLib/rdflib-jsonld/blob/feature/json-ld-1.1/rdflib_jsonld/errors.py
 class JSONLDException(ValueError):  # noqa: N818
-    pass
+    """A JSON-LD error. Each error code is a subclass with the code in `code`."""
+
+    code: str = ""
+
+    def __init__(self, *args: object) -> None:
+        if not args and self.code:
+            args = (self.code,)
+        super().__init__(*args)
 
 
 # http://www.w3.org/TR/json-ld-api/#idl-def-JsonLdErrorCode.{code-message}
-RECURSIVE_CONTEXT_INCLUSION = JSONLDException("recursive context inclusion")
-INVALID_REMOTE_CONTEXT = JSONLDException("invalid remote context")
-INVALID_CONTEXT_ENTRY = JSONLDException("invalid context entry")
+# Classes, not shared instances, so that each `raise` creates a new exception
+# with its own traceback.
+class RECURSIVE_CONTEXT_INCLUSION(JSONLDException):
+    code = "recursive context inclusion"
+
+
+class INVALID_REMOTE_CONTEXT(JSONLDException):
+    code = "invalid remote context"
+
+
+class INVALID_CONTEXT_ENTRY(JSONLDException):
+    code = "invalid context entry"

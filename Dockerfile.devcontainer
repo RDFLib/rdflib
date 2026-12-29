@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/vscode/devcontainers/base:ubuntu-22.04
+FROM mcr.microsoft.com/devcontainers/base:ubuntu26.04
 
 ENV DEBIAN_FRONTEND="noninteractive" TZ="Etc/UTC"
 
@@ -21,7 +21,7 @@ RUN \
 
 RUN \
     apt-get install -y --no-install-recommends \
-        default-jre-headless \
+        openjdk-21-jre-headless \
         && \
     true
 
@@ -41,12 +41,12 @@ RUN \
 
 RUN sh -c "$(curl --location https://taskfile.dev/install.sh)" -- -d -b /usr/local/bin
 
-RUN \
-    python -m pip install --upgrade \
+RUN python3 -m venv /opt/rdflib-tools && \
+    /opt/rdflib-tools/bin/python -m pip install --upgrade \
         uv \
         tox \
-        pre-commit \
-        && \
-    true
+        pre-commit && \
+    ln -s /opt/rdflib-tools/bin/uv /opt/rdflib-tools/bin/tox \
+        /opt/rdflib-tools/bin/pre-commit /usr/local/bin/
 
 RUN git config --system --add safe.directory /srv/workspace

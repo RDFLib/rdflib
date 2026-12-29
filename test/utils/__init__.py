@@ -10,6 +10,7 @@ from __future__ import annotations
 import enum
 import pprint
 from collections.abc import Callable, Collection, Generator, Iterable, Sequence
+from importlib.util import find_spec
 from typing import (
     Any,
     Optional,
@@ -26,7 +27,7 @@ import rdflib.plugin
 from rdflib import BNode, ConjunctiveGraph, Graph
 from rdflib.graph import Dataset
 from rdflib.plugin import Plugin
-from rdflib.term import IdentifiedNode, Identifier, Literal, Node, URIRef
+from rdflib.term import IdentifiedNode, Identifier, Node, URIRef
 
 PluginT = TypeVar("PluginT")
 
@@ -39,6 +40,10 @@ def get_unique_plugins(
 ) -> dict[type[PluginT], set[Plugin[PluginT]]]:
     result: dict[type[PluginT], set[Plugin[PluginT]]] = {}
     for plugin in rdflib.plugin.plugins(None, _type):
+        # Skip plugins from optional packages that are not installed
+        module_path = getattr(plugin, "module_path", None)
+        if module_path is not None and find_spec(module_path.split(".")[0]) is None:
+            continue
         cls = plugin.getClass()
         plugins = result.setdefault(cls, set())
         plugins.add(plugin)
@@ -256,7 +261,7 @@ class GraphHelper:
         Assert that all graphs in the provided collections are equal,
         comparing named graphs with identically named graphs.
         """
-        cls.assert_triple_sets_equals(lhs.default_context, rhs.default_context)
+        cls.assert_triple_sets_equals(lhs.default_graph, rhs.default_graph)
         graph_names = cls.non_default_graph_names(lhs) | cls.non_default_graph_names(
             rhs
         )
@@ -350,7 +355,7 @@ class GraphHelper:
     ) -> None:
         def get_contexts(cgraph: ConjunctiveGraph) -> dict[URIRef, Graph]:
             result = {}
-            for context in cgraph.contexts():
+            for context in cgraph.graphs():
                 if isinstance(context.identifier, BNode):
                     if exclude_bnodes:
                         continue
@@ -377,24 +382,11 @@ class GraphHelper:
             cls.assert_isomorphic(lhs_context, rhs_contexts[id], message)
 
     @classmethod
-    def strip_literal_datatypes(cls, graph: Graph, datatypes: set[URIRef]) -> None:
-        """
-        Strips datatypes in the provided set from literals in the graph.
-        """
-        for object in graph.objects():
-            if not isinstance(object, Literal):
-                continue
-            if object.datatype is None:
-                continue
-            if object.datatype in datatypes:
-                object._datatype = None
-
-    @classmethod
     def non_default_graph_names(
         cls, container: ConjunctiveGraph
     ) -> set[IdentifiedNode]:
-        return set(context.identifier for context in container.contexts()) - {
-            container.default_context.identifier
+        return set(context.identifier for context in container.graphs()) - {
+            container.default_graph.identifier
         }
 
     @classmethod

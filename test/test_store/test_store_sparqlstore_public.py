@@ -54,7 +54,7 @@ def endpoint(request):
 def query_sparql(query, endpoint, return_format, method):
     """Generic function to make a SPARQL request and return the result"""
     g = Dataset(
-        SPARQLStore(endpoint, returnFormat=return_format, method=method),
+        SPARQLStore(endpoint, returnFormat=return_format, method=method, timeout=30),
         default_union=True,
     )
     return g.query(query)

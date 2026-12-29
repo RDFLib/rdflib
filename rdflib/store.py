@@ -22,6 +22,7 @@ from __future__ import annotations
 import pickle
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from io import BytesIO
+from operator import itemgetter
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
     from rdflib.graph import (
         Graph,
         _ContextType,
+        _OptionalQuadType,
         _QuadType,
         _TripleChoiceType,
         _TriplePatternType,
@@ -345,6 +347,36 @@ class Store:
                 queries by passing a Graph instance (if store is context aware).
         """
         subject, predicate, object = triple_pattern
+
+    def triples_for_context(self, context: _ContextType) -> Iterator[_TripleType]:
+        """Iterate over the triples visible in a single graph.
+
+        By default, use triples() and discard each triple's graph memberships.
+        A store can override this instance method to scan a graph directly.
+        It must return the same triples as `triples((None, None, None), context)`,
+        including any visibility restrictions imposed by the store.
+        """
+        return map(itemgetter(0), self.triples((None, None, None), context=context))
+
+    def quads(
+        self,
+        triple_pattern: _TriplePatternType,
+        context: _ContextType | None = None,
+    ) -> Iterator[_OptionalQuadType]:
+        """Iterate over matching triples and their graph memberships.
+
+        With no context, include non-quoted statements from all contexts.
+        With a context, return only memberships in that context. Stores may
+        override this operation to retrieve memberships directly; the default
+        implementation preserves the store's `triples()` behavior.
+        """
+        for (s, p, o), contexts in self.triples(triple_pattern, context=context):
+            if context is not None:
+                # Do not leak the other contexts reported for this triple.
+                yield s, p, o, context
+            else:
+                for ctx in contexts:
+                    yield s, p, o, ctx
 
     # variants of triples will be done if / when optimization is needed
 

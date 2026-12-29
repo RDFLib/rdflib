@@ -33,6 +33,8 @@ class CoverageArtifactsTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.directory = self.root / "coverage downloads"
         self.workflow = load_workflow(WORKFLOW)
+        # These small synthetic matrices exercise the non-macOS downloads.
+        del self.workflow["jobs"]["macos"], self.workflow["jobs"]["avrea"]
         self.workflow["jobs"]["validate"]["strategy"]["matrix"] = {
             "python-version": ["3.13"],
             "os": ["ubuntu-latest", "windows-latest"],
@@ -86,6 +88,52 @@ class CoverageArtifactsTest(unittest.TestCase):
             self.assertEqual(main(self.cli_args()), 0)
         self.assertEqual(combine.call_args.args[0][-2:], list(map(str, paths)))
 
+    def test_macos_bundle_requires_each_version_before_combining(self):
+        self.workflow = load_workflow(WORKFLOW)
+        names = expected_artifacts(self.workflow)
+        self.pages = [
+            {"artifacts": [{"name": name, "expired": False} for name in names]}
+        ]
+        macos = self.directory / "coverage-all-macos"
+        common = [
+            self.write_data(self.directory / name)
+            for name in names
+            if name != macos.name
+        ]
+        versions = self.workflow["jobs"]["validate"]["strategy"]["matrix"][
+            "python-version"
+        ]
+
+        def write_bundle(directory):
+            paths = []
+            for version in versions:
+                path = directory / (".coverage.py" + version.replace(".", ""))
+                paths.append(self.write_data(directory).rename(path))
+            return paths
+
+        primary = write_bundle(macos)
+        self.assertCountEqual(
+            coverage_files(self.workflow, self.pages, self.directory), common + primary
+        )
+
+        # Even if a failed runner left data behind, only combine the winner.
+        avrea = self.directory / "coverage-all-avrea"
+        self.pages[0]["artifacts"].append({"name": avrea.name, "expired": False})
+        with self.assertRaisesRegex(ValueError, "coverage-all-avrea"):
+            coverage_files(self.workflow, self.pages, self.directory, "avrea")
+        fallback = write_bundle(avrea)
+        self.assertCountEqual(
+            coverage_files(self.workflow, self.pages, self.directory, "avrea"),
+            common + fallback,
+        )
+        self.assertCountEqual(
+            coverage_files(self.workflow, self.pages, self.directory), common + primary
+        )
+
+        # An extra file must not hide a missing result for a supported version.
+        primary[0].rename(macos / ".coverage.unexpected")
+        self.assert_rejected(primary[0].name)
+
     def test_single_artifact_flat_and_nested_layouts(self):
         self.workflow["jobs"]["validate"]["strategy"]["matrix"]["os"] = [
             "ubuntu-latest"
@@ -106,8 +154,8 @@ class CoverageArtifactsTest(unittest.TestCase):
         remaining = "coverage-3.11-ubuntu-latest-extensive-min"
         self.pages = [{"artifacts": [{"name": remaining, "expired": False}]}]
         self.write_data(self.directory)
-        missing = sorted(expected_artifacts(self.workflow) - {remaining})
-        self.assertEqual(len(missing), 14)
+        missing = sorted(expected_artifacts(self.workflow).keys() - {remaining})
+        self.assertEqual(len(missing), 13)
         self.assert_rejected("Missing coverage artifacts: " + ", ".join(missing))
         self.assert_rejected("Rerun all jobs")
 
@@ -210,14 +258,15 @@ class MatrixTest(unittest.TestCase):
     def test_real_matrix_and_upload_template(self):
         workflow = load_workflow(WORKFLOW)
         names = expected_artifacts(workflow)
-        self.assertEqual(len(names), 15)
+        self.assertEqual(len(names), 14)
         self.assertIn("coverage-3.11-ubuntu-latest-extensive-min", names)
         self.assertIn("coverage-3.11-ubuntu-latest", names)
+        self.assertIn("coverage-3.15-ubuntu-latest", names)
         self.assertNotIn("coverage-3.11-ubuntu-latest-docs", names)
         # A changed matrix axis and upload name must affect expectations directly.
         changed = copy.deepcopy(workflow)
         changed["jobs"]["validate"]["strategy"]["matrix"]["python-version"].append(
-            "3.15"
+            "3.16"
         )
         upload = next(
             step
@@ -225,8 +274,56 @@ class MatrixTest(unittest.TestCase):
             if step.get("name") == "Upload coverage data"
         )
         upload["with"]["name"] += "-new"
-        self.assertIn("coverage-3.15-windows-latest-new", expected_artifacts(changed))
-        self.assertEqual(len(expected_artifacts(changed)), 18)
+        self.assertIn("coverage-3.16-windows-latest-new", expected_artifacts(changed))
+        self.assertEqual(len(expected_artifacts(changed)), 16)
+
+    def test_macos_requires_results_for_each_version(self):
+        jobs = load_workflow(WORKFLOW)["jobs"]
+        versions = jobs["validate"]["strategy"]["matrix"]["python-version"]
+        for provider in ("macos", "avrea"):
+            with self.subTest(provider=provider):
+                self.check_macos_results(jobs[provider], versions)
+
+    def check_macos_results(self, job, versions):
+        step = next(s for s in job["steps"] if s.get("name") == "Run macOS validation")
+        # Exercise the actual workflow checks without installing five interpreters.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "test_reports").mkdir()
+            envs = ["py" + version.replace(".", "") for version in versions]
+            reports = [
+                path
+                for env in envs
+                for path in (
+                    f".coverage.{env}",
+                    f"test_reports/{env}-mypy-junit.xml",
+                    f"test_reports/{env}-pytest-junit.xml",
+                )
+            ]
+            for path in reports:
+                (root / path).write_bytes(b"result")
+            script = 'task() { :; }\ntox() { printf "%s\\n" "$@"; }\n' + step["run"]
+
+            def run():
+                return subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", script],
+                    cwd=root,
+                    env={"VERSIONS": job["env"]["VERSIONS"]},
+                    capture_output=True,
+                    text=True,
+                )
+
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            args = result.stdout.splitlines()
+            self.assertCountEqual(args[args.index("-e") + 1].split(","), envs)
+            for missing in reports:
+                with self.subTest(missing=missing):
+                    (root / missing).unlink()
+                    result = run()
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(missing, result.stdout)
+                    (root / missing).write_bytes(b"restored")
 
     def test_documented_include_semantics(self):
         self.assertEqual(

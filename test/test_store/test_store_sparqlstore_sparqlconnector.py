@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 from email.message import Message
+from typing import Any, Literal
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
@@ -15,6 +17,60 @@ from test.test_store.test_store_sparqlstore_public import (
 )
 from test.utils.http import MethodName, MockHTTPResponse
 from test.utils.httpservermock import ServedBaseHTTPServerMock
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), URLError(TimeoutError())])
+def test_get_query_preserves_transport_timeout(error: Exception) -> None:
+    store = SPARQLStore("https://example.org/query")
+    with (
+        patch("rdflib.plugins.stores.sparqlconnector.urlopen", side_effect=error),
+        pytest.raises(type(error)) as raised,
+    ):
+        store.query("SELECT * WHERE { ?s ?p ?o }")
+    assert raised.value is error
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "POST_FORM"])
+@pytest.mark.parametrize(
+    "options, process_timeout, expected_timeout",
+    [({}, None, None), ({}, 0.25, 0.25), ({"timeout": 2.5}, 60, 2.5)],
+)
+def test_query_http_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+    method: Literal["GET", "POST", "POST_FORM"],
+    options: dict[str, Any],
+    process_timeout: float | None,
+    expected_timeout: float | None,
+) -> None:
+    monkeypatch.setattr(socket, "getdefaulttimeout", lambda: process_timeout)
+    store = SPARQLStore(
+        "https://example.org/query", returnFormat="json", method=method, **options
+    )
+    with patch("rdflib.plugins.stores.sparqlconnector.urlopen") as open_url:
+        response = open_url.return_value
+        response.headers = {"Content-Type": "application/sparql-results+json"}
+        response.read.return_value = b'{"head":{"vars":[]},"results":{"bindings":[]}}'
+        store.query("SELECT * WHERE { ?s ?p ?o }")
+
+    assert open_url.call_args.kwargs["timeout"] == expected_timeout
+
+
+@pytest.mark.parametrize(
+    "options, process_timeout, expected_timeout",
+    [({}, None, None), ({}, 0.25, 0.25), ({"timeout": None}, 60, None)],
+)
+def test_update_http_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+    options: dict[str, Any],
+    process_timeout: float | None,
+    expected_timeout: float | None,
+) -> None:
+    monkeypatch.setattr(socket, "getdefaulttimeout", lambda: process_timeout)
+    store = SPARQLUpdateStore(update_endpoint="https://example.org/update", **options)
+    with patch("rdflib.plugins.stores.sparqlconnector.urlopen") as open_url:
+        store.update("INSERT DATA { <urn:s> <urn:p> <urn:o> }")
+
+    assert open_url.call_args.kwargs["timeout"] == expected_timeout
 
 
 @pytest.mark.parametrize(

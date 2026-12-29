@@ -28,8 +28,6 @@ unsupported_tests += ("fromRdf",)  # The JSON-LD 1.1 enhancement applies to pars
 known_bugs: tuple[str, ...] = (
     # TODO: Literal doesn't preserve representations
     "fromRdf/0002-in",
-    # RDflib does not print Integer with scientific notation
-    "toRdf/0035-in",
     # TODO: "http:g" should serialize to "http:g", not "//g"
     "toRdf/0120-in",
     "toRdf/0121-in",
@@ -44,32 +42,19 @@ known_bugs: tuple[str, ...] = (
     "toRdf/0130-in",
     "toRdf/0131-in",
     "toRdf/0132-in",
-    # TODO: Odd context lookup bug with scoped context (v1.1 bug)
-    "toRdf/c013-in",
     # Type with @context of null should fall back to @vocab (I think), not baseuri
     "toRdf/c014-in",
-    # <http://example/typed-base#subject-reference-id> != <http://example/base-base#subject-reference-id>
-    "toRdf/c015-in",
     # context null clears vocab from parent context?
     "toRdf/c018-in",
     # TODO: Bug with resolving relative context url from top-level context which is not doc_root
     "toRdf/c031-in",
-    # TODO: Nested Contexts don't quite work properly yet
-    "toRdf/c037-in",
-    "toRdf/c038-in",
     # TODO: @direction doesn't quite work properly in this implementation
     "toRdf/di09-in",
     "toRdf/di10-in",
     "toRdf/di11-in",
     "toRdf/di12-in",
-    # TODO: empty list inside a list is represented wrong?
-    "toRdf/e004-in",
-    # Same problem as 0002-in
-    "toRdf/e061-in",
     # Trying to use BNode as predicate, RDFLIB doesn't support
     "toRdf/e075-in",
-    # @id and @vocab in literal datatype expansion doesn't work
-    "toRdf/e088-in",
     # TODO: relative-iri keeps . on end of IRI?
     "toRdf/e076-in",
     "toRdf/e089-in",
@@ -97,12 +82,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/e118-in",
     # Recursive Inclusion triggered!
     "toRdf/e128-in",
-    # JSON-native double representation
-    "toRdf/js04-in",
-    "toRdf/js10-in",
-    # JSON character escaping
-    "toRdf/js12-in",
-    "toRdf/js13-in",
     # Broken list comprehension
     "toRdf/li05-in",
     "toRdf/li06-in",
@@ -111,7 +90,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/li09-in",
     "toRdf/li10-in",
     "toRdf/li11-in",
-    "toRdf/li14-in",
     # Bad URI?
     "toRdf/li12-in",
     # cannot use property-index to add property to graph object?
@@ -120,10 +98,6 @@ known_bugs: tuple[str, ...] = (
     # Investigate property issues:
     "toRdf/pr38-in",
     "toRdf/pr39-in",
-    # Negative zero representation?
-    "toRdf/rt01-in",
-    # Property scope with @propagate not working
-    "toRdf/so06-in",
     # Expand string as value gives wrong number representation
     "toRdf/tn02-in",
     # TODO: Rdflib should silently reject bad predicate URIs

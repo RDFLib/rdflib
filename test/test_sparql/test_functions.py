@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 import pytest
 
@@ -128,6 +128,26 @@ EG = Namespace("https://example.com/")
             Literal("PT0S", datatype=XSD.dayTimeDuration),
         ),
         (
+            r'timezone("2020-01-01T12:00:00+05:30"^^xsd:dateTime)',
+            Literal("PT5H30M", datatype=XSD.dayTimeDuration),
+        ),
+        (
+            r'timezone("2020-01-01T12:00:00-03:30"^^xsd:dateTime)',
+            Literal("-PT3H30M", datatype=XSD.dayTimeDuration),
+        ),
+        (
+            r'timezone("2020-01-01T12:00:00+05:45"^^xsd:dateTime)',
+            Literal("PT5H45M", datatype=XSD.dayTimeDuration),
+        ),
+        (
+            r'timezone("2020-01-01T12:00:00+00:30"^^xsd:dateTime)',
+            Literal("PT30M", datatype=XSD.dayTimeDuration),
+        ),
+        (
+            r'timezone("2020-01-01T12:00:00-00:30"^^xsd:dateTime)',
+            Literal("-PT30M", datatype=XSD.dayTimeDuration),
+        ),
+        (
             r'tz("2011-01-10T14:45:13.815-05:00"^^xsd:dateTime)	',
             Literal("-05:00"),
         ),
@@ -139,6 +159,21 @@ EG = Namespace("https://example.com/")
             r'tz("2011-01-10T14:45:13.815"^^xsd:dateTime)	',
             Literal(""),
         ),
+        (r'REGEX("ab", "a b", "x")', Literal(True)),
+        (r'REGEX("AB", " a  b ", "xi")', Literal(True)),
+        (r'REGEX("a b", "a[ ]b", "x")', Literal(True)),
+        (r'REGEX("ab", "a[ ]b", "x")', Literal(False)),
+        (r'REGEX("a[b", "a\\[ b", "x")', Literal(True)),
+        (r'REGEX("ab", "a b")', Literal(False)),
+        (r'REPLACE("abab", "a b", "Z", "x")', Literal("ZZ")),
+        (r'REPLACE("a b", "a[ ]b", "Z", "x")', Literal("Z")),
+        # Unlike Python's re.VERBOSE, the x flag keeps "#" as a character.
+        (r'REGEX("a#b", "a# b", "x")', Literal(True)),
+        (r'REGEX("ab", "a# b", "x")', Literal(False)),
+        (r'REPLACE("a#b", "a #b", "Z", "x")', Literal("Z")),
+        # Flags that fail to evaluate make the call an error: nothing is bound.
+        (r'REGEX("A", "a", STR(1 / 0))', None),
+        (r'REPLACE("A", "a", "Z", STR(1 / 0))', None),
         (r'MD5("abc")', Literal("900150983cd24fb0d6963f7d28e17f72")),
         (r'SHA1("abc")', Literal("a9993e364706816aba3e25717850c26c9cd0d89d")),
         (
@@ -178,6 +213,14 @@ def test_function(expression: str, expected_result: Identifier | type) -> None:
         assert isinstance(actual_result, expected_result)
     else:
         assert actual_result == expected_result
+
+
+def test_round_preserves_decimal_precision() -> None:
+    with localcontext() as context:
+        context.prec = 3
+        result = Graph().query("SELECT (ROUND(999.5) AS ?rounded) WHERE {}")
+        assert list(result) == [(Literal("1000", datatype=XSD.decimal),)]
+        assert context.prec == 3
 
 
 @pytest.mark.parametrize(

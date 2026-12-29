@@ -11,7 +11,7 @@ g.parse(data=data, format="turtle")
 
 
 def test_group_by():
-    query = "SELECT ?pWHERE { ?s ?p ?o } GROUP BY ?p"
+    query = "SELECT ?p WHERE { ?s ?p ?o } GROUP BY ?p"
     qres = g.query(query)
 
     assert len(qres) == 2

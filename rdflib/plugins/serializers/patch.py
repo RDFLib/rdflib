@@ -93,8 +93,8 @@ class PatchSerializer(Serializer):
             write_triples(self.store.graphs(), operation_code)
         elif target:
             to_add, to_remove = self._diff(target)
-            write_triples(to_add.contexts(), "A")
-            write_triples(to_remove.contexts(), "D")
+            write_triples(to_add.graphs(), "A")
+            write_triples(to_remove.graphs(), "D")
 
         stream.write("TC .\n".encode(encoding, "replace"))
 

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Union
 
 import pytest
 
-from rdflib import Graph
+from rdflib import Graph, Literal, URIRef
 from rdflib.tools.chunk_serializer import serialize_in_chunks
 from test.data import TEST_DATA_DIR
 from test.utils import GraphHelper
@@ -20,6 +20,18 @@ if TYPE_CHECKING:
     from builtins import ellipsis
 
 logger = logging.getLogger(__name__)
+
+
+@pytest.mark.parametrize("max_file_size_kb", [None, 1])
+def test_chunk_surrogate(tmp_path: Path, max_file_size_kb: int | None) -> None:
+    g = Graph()
+    for value in ("plain", "\ud800"):
+        g.add((URIRef("urn:s"), URIRef("urn:p"), Literal(value)))
+    serialize_in_chunks(
+        g, max_triples=1, max_file_size_kb=max_file_size_kb, output_dir=tmp_path
+    )
+    rows = {row for f in tmp_path.glob("*.nt") for row in f.read_bytes().splitlines()}
+    assert rows == {b'<urn:s> <urn:p> "plain" .', b'<urn:s> <urn:p> "\\uD800" .'}
 
 
 def test_chunk_by_triples(tmp_path: Path):

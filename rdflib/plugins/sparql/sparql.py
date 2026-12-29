@@ -278,7 +278,7 @@ class QueryContext:
                 if rdflib.plugins.sparql.SPARQL_DEFAULT_GRAPH_UNION:
                     self.graph = self.dataset
                 else:
-                    self.graph = self.dataset.default_context
+                    self.graph = self.dataset.default_graph
         else:
             self._dataset = None
             self.graph = graph
@@ -307,6 +307,9 @@ class QueryContext:
         r.prologue = self.prologue
         r.graph = self.graph
         r.bnodes = self.bnodes
+        # NOW() returns one time for the whole query execution, so a clone
+        # shares it instead of reading the clock again.
+        r._now = self.now
         return r
 
     @property

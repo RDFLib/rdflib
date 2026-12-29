@@ -2,7 +2,6 @@
 Runs the SPARQL 1.1 test suite from.
 """
 
-import sys
 from collections.abc import Generator
 from contextlib import ExitStack
 
@@ -28,21 +27,6 @@ MAPPER = URIMapper.from_mappings(
 MARK_DICT: MarksDictType = {
     f"{REMOTE_BASE_IRI}aggregates/manifest#agg-err-01": pytest.mark.xfail(
         reason="Error in AVG should return no binding but it does."
-    ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg08": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg09": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg10": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg11": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}aggregates/manifest#agg12": pytest.mark.xfail(
-        reason="Accepts invalid query."
     ),
     f"{REMOTE_BASE_IRI}delete/manifest#dawg-delete-using-02a": pytest.mark.xfail(
         reason="known issue"
@@ -167,17 +151,9 @@ MARK_DICT: MarksDictType = {
     f"{REMOTE_BASE_IRI}functions/manifest#strdt01": pytest.mark.xfail(
         reason="Reason for test failure is not clear."
     ),
-    f"{REMOTE_BASE_IRI}functions/manifest#strdt03": pytest.mark.xfail(
-        reason="Reason for test failure is not clear."
-    ),
-    f"{REMOTE_BASE_IRI}grouping/manifest#group06": pytest.mark.xfail(
-        reason="Accepts invalid query."
-    ),
-    f"{REMOTE_BASE_IRI}grouping/manifest#group07": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}property-path/manifest#pp37": pytest.mark.xfail(
-        reason="RDFLib produces one extra row"
+    f"{REMOTE_BASE_IRI}functions/manifest#strdt03-rdf11": pytest.mark.xfail(
+        reason="STRDT does not check that its first argument is a simple literal, "
+        "so it gives a result for numbers, dates and language-tagged strings."
     ),
     f"{REMOTE_BASE_IRI}service/manifest#service1": pytest.mark.skip(
         reason="need custom handling"
@@ -200,27 +176,6 @@ MARK_DICT: MarksDictType = {
     f"{REMOTE_BASE_IRI}service/manifest#service7": pytest.mark.skip(
         reason="test not supported"
     ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_43": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_44": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_45": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_60": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_61a": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_62a": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}syntax-query/manifest#test_65": pytest.mark.xfail(
-        reason="Parses sucessfully instead of failing."
-    ),
     f"{REMOTE_BASE_IRI}syntax-update-1/manifest#test_43": pytest.mark.xfail(
         reason="Parses sucessfully instead of failing."
     ),
@@ -238,46 +193,6 @@ MARK_DICT: MarksDictType = {
     ),
     f"{REMOTE_BASE_IRI}syntax-update-1/manifest#test_54": pytest.mark.xfail(
         reason="Parses sucessfully instead of failing."
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#csv01": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#tsv01": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#csv02": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#tsv02": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#csv03": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}csv-tsv-res/manifest#tsv03": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}functions/manifest#plus-1": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}functions/manifest#plus-2": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}json-res/manifest#jsonres01": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
-    ),
-    f"{REMOTE_BASE_IRI}json-res/manifest#jsonres02": pytest.mark.xfail(
-        condition=sys.version_info >= (3, 14),
-        reason="Python 3.14 raises a TypeError when evaluating NotImplemented as a boolean value.",
     ),
 }
 

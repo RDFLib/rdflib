@@ -5,6 +5,7 @@ Implementation of the JSON-LD Context structure. See: http://json-ld.org/
 # https://github.com/RDFLib/rdflib-jsonld/blob/feature/json-ld-1.1/rdflib_jsonld/context.py
 from __future__ import annotations
 
+import re
 from collections.abc import Generator, Set
 from enum import Enum
 from typing import (
@@ -69,6 +70,13 @@ UNDEF = Defined.UNDEF
 
 # From <https://tools.ietf.org/html/rfc3986#section-2.2>
 URI_GEN_DELIMS = (":", "/", "?", "#", "[", "]", "@")
+
+# An absolute path without empty, "." or ".." segments, with an optional
+# non-empty query and fragment. An RFC 3986 resolver gives such a reference
+# back unchanged, so it needs no resolving to check (see Context.shrink_iri).
+_PLAIN_ABSOLUTE_PATH = re.compile(
+    r"(?:/(?!\.\.?(?:[/?#]|$))[^/?#]+)*/?(?:\?[^#]+)?(?:#.+)?"
+)
 
 _ContextSourceType = Union[
     list[Union[dict[str, Any], str, None]], dict[str, Any], str, None
@@ -143,12 +151,20 @@ class Context:
             else base
         )
         self._basedomain = "%s://%s" % urlsplit(base)[0:2] if base else None
+        # Whether an absolute path resolves against the base by taking the
+        # scheme and authority that urlsplit reads from it. urlsplit drops
+        # tabs and newlines, which the resolver keeps, and shrink_iri may skip
+        # resolving only if both agree.
+        self._base_joins_paths = bool(
+            self._base
+            and self._basedomain
+            and norm_url(self._base, "/") == self._basedomain + "/"
+        )
 
     def subcontext(self, source: Any, propagate: bool = True) -> Context:
         # IMPROVE: to optimize, implement SubContext with parent fallback support
-        parent = self.parent if self.propagate is False else self
-        # type error: Item "None" of "Optional[Context]" has no attribute "_subcontext"
-        return parent._subcontext(source, propagate)  # type: ignore[union-attr]
+        parent = self if self.propagate or self.parent is None else self.parent
+        return parent._subcontext(source, propagate)
 
     def _subcontext(
         self, source: Any, propagate: bool, override_protected: bool = False
@@ -177,6 +193,8 @@ class Context:
         self._prefixes = {}
         self.active = False
         self.propagate = True
+        # A null context has no previous context (Context Processing 5.1.2).
+        self.parent = None
 
     def get_context_for_term(self, term: Term | None) -> Context:
         if term and term.context is not UNDEF:
@@ -186,7 +204,7 @@ class Context:
             )
         return self
 
-    def get_context_for_type(self, node: Any) -> Context | None:
+    def _type_context_source(self, node: Any) -> _ContextSourceType:
         if self.version >= 1.1:
             rtype = self.get_type(node) if isinstance(node, dict) else None
             if not isinstance(rtype, list):
@@ -203,11 +221,14 @@ class Context:
                     break
 
             if typeterm and typeterm.context:
-                subcontext = self.subcontext(typeterm.context, propagate=False)
-                if subcontext:
-                    return subcontext
+                return typeterm.context
+        return None
 
-        return self.parent if self.propagate is False else self
+    def get_context_for_type(self, node: Any) -> Context | None:
+        source = self._type_context_source(node)
+        if source is not None:
+            return self.subcontext(source, propagate=False)
+        return self if self.propagate or self.parent is None else self.parent
 
     def get_id(self, obj: dict[str, Any]) -> Any:
         return self._get(obj, ID)
@@ -291,6 +312,10 @@ class Context:
         else:
             # "@container": null is the same as no container (§9.15.1)
             container_set = set()
+
+        if TYPE in container_set and coercion is UNDEF:
+            # Create Term Definition (JSON-LD 1.1 API 4.2.2) step 19.4.1
+            coercion = ID
 
         term = Term(
             idref,
@@ -407,29 +432,64 @@ class Context:
         ns, name = split_iri(str(iri))
         pfx = self._prefixes.get(ns)
         if pfx:
-            # type error: Argument 1 to "join" of "str" has incompatible type "tuple[Any, Optional[str]]"; expected "Iterable[str]"
-            return ":".join((pfx, name))  # type: ignore[arg-type]
-        elif self._base:
-            if str(iri) == self._base:
-                return ""
-            # type error: Argument 1 to "startswith" of "str" has incompatible type "Optional[str]"; expected "Union[str, tuple[str, ...]]"
-            elif iri.startswith(self._basedomain):  # type: ignore[arg-type]
-                # type error: Argument 1 to "len" has incompatible type "Optional[str]"; expected "Sized"
-                return iri[len(self._basedomain) :]  # type: ignore[arg-type]
+            compact = f"{pfx}:{name}"
+            # Like a name from to_symbol, a compact IRI is only right if it
+            # expands back to the IRI: the prefix may have been redefined.
+            if self.expand(compact, use_vocab=False) == str(iri):
+                return compact
+        value = str(iri)
+        if self._base and value == self._base:
+            # The empty reference resolves to the base (RFC 3986, section
+            # 5.2.2), which the base setter keeps without a fragment.
+            return ""
+        if (
+            self._base
+            and self._basedomain
+            # The base's scheme and authority as written: urlsplit lowercases
+            # the scheme, which resolving does not undo.
+            and self._base.startswith(self._basedomain)
+            # An absolute-path reference keeps the base's scheme and authority.
+            and value.startswith(self._basedomain + "/")
+            and not value.startswith(self._basedomain + "//")
+        ):
+            relative = value[len(self._basedomain) :]
+            # A relative reference is only right if it resolves back to the IRI
+            # (IRI Compaction, JSON-LD 1.1 Processing Algorithms and API,
+            # section 6.2.2, step 10). A plain absolute path does; anything
+            # else is resolved with this context's resolver, the one the
+            # JSON-LD parser uses for relative references, to check.
+            if (
+                self._base_joins_paths
+                and "://" not in relative
+                and _PLAIN_ABSOLUTE_PATH.fullmatch(relative)
+            ) or self.resolve_iri(relative) == value:
+                return relative
         return iri
 
-    def to_symbol(self, iri: str) -> str | None:
+    def to_symbol(self, iri: str) -> str:
         iri = str(iri)
         term = self.find_term(iri)
         if term:
             return term.name
         ns, name = split_iri(iri)
+        # An IRI equal to the vocabulary mapping or a prefix is not shortened
+        # (IRI Compaction, section 6.2.2, steps 5 and 7: the IRI must be
+        # longer). A keyword-shaped name would be read as that keyword.
+        if not name or name.startswith("@"):
+            return iri
+        candidates = []
         if ns == self.vocab:
-            return name
+            candidates.append(name)
         pfx = self._prefixes.get(ns)
         if pfx:
-            # type error: Argument 1 to "join" of "str" has incompatible type "tuple[Any, Optional[str]]"; expected "Iterable[str]"
-            return ":".join((pfx, name))  # type: ignore[arg-type]
+            candidates.append(f"{pfx}:{name}")
+        # A vocabulary-relative name or a compact IRI is only right if it
+        # expands back to the IRI: the context can define it as a term for a
+        # different IRI (IRI Compaction, JSON-LD 1.1 Processing Algorithms and
+        # API, section 6.2.2, steps 5.1 and 7.3).
+        for candidate in candidates:
+            if self.expand(candidate) == iri:
+                return candidate
         return iri
 
     def load(

@@ -17,7 +17,7 @@ from rdflib.term import URIRef
 from test.data import TEST_DATA_DIR
 
 
-def test_definednamespace_creator_qb():
+def test_definednamespace_creator_qb(tmp_path: Path):
     """
     Tests basic use of DefinedNamespace creator script using QB
     """
@@ -40,14 +40,16 @@ def test_definednamespace_creator_qb():
             "http://purl.org/linked-data/cube#",
             "QB",
         ],
+        cwd=tmp_path,
         capture_output=True,
         text=True,
     )
     assert completed.returncode == 0, "subprocess exited incorrectly"
-    assert Path.is_file(Path("_QB.py")), "_QB.py file not created"
+    output = tmp_path / "_QB.py"
+    assert output.is_file(), "_QB.py file not created"
     has_ns = False
     has_test_class = False
-    with open(Path("_QB.py")) as f:
+    with output.open() as f:
         for line in f.readlines():
             if '_NS = Namespace("http://purl.org/linked-data/cube#")' in line:
                 has_ns = True
@@ -58,9 +60,6 @@ def test_definednamespace_creator_qb():
                 has_test_class = True
     assert has_ns, "_QB.py does not contain _NS"
     assert has_test_class, "_QB.py does not class Attachable"
-
-    # cleanup
-    Path.unlink(Path("_QB.py"))
 
 
 def test_definednamespace_creator_fake():

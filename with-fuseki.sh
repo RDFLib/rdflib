@@ -15,7 +15,7 @@ wait_http_okay() {
     1>&2 echo "INFO: checking if ${url} (${label}) is okay"
     for ((i=1;i<=${timeout};i++))
     do
-        curl --silent "${url}" --fail -o /dev/null && {
+        curl --silent --fail --max-time 5 "${url}" -o /dev/null && {
             1>&2 echo "INFO: url ${url} (${label}) is okay"
             return 0
         }
@@ -113,36 +113,43 @@ exit_handler() {
 }
 
 
+verify_archive() {
+    local archive=$1 expected=$2
+    printf '%s  %s\n' "${expected}" "${archive}" | shasum -c -a 512 -
+}
+
 main() {
     : "${LOCALSTATEDIR:=${script_dirname}/var}"
     # : ${FUSEKI_PORT:=3030}
     : "${XDG_CACHE_HOME:=${HOME}/.cache}"
 
-    local jena_archive_basename="apache-jena-fuseki-6.1.0.tar.gz"
+    local jena_archive_basename="apache-jena-fuseki-6.3.0.tar.gz"
     local jena_uri="https://dlcdn.apache.org/jena/binaries/${jena_archive_basename}"
     local jena_archive_uri="https://archive.apache.org/dist/jena/binaries/${jena_archive_basename}"
-    local jena_sha512="75457f45d14397876a41ed51abe7ae5d2f1e708dfe1315765f858158bc5c6813bc036ec1539ddc4dffd26201f5cc31fadec299ca5c3dc2548b723513ed31d326"
+    local jena_sha512="18bb611a667d70842243b423fecd36c247e43d495d12889908e38711b57bea547d07641bd8b6dcacba6e40c019e6fce736adb3240e63799676bfba31c3e3bc7f"
     local jena_archive="${XDG_CACHE_HOME}/${jena_archive_basename}"
-    local jena_checksum="${jena_archive}.sha512"
     local jena_stem="${jena_archive_basename%%.tar.gz}"
 
     1>&2 declare -p jena_uri jena_archive_uri jena_archive XDG_CACHE_HOME LOCALSTATEDIR
-    if ! [ -e "${jena_archive}" ]
+    if ! [ -f "${jena_archive}" ] || ! verify_archive "${jena_archive}" "${jena_sha512}"
     then
         mkdir -vp "${XDG_CACHE_HOME}"
-        curl --fail --location --retry 3 --retry-delay 2 \
-            "${jena_uri}" -o "${jena_archive}" || {
-            1>&2 echo "WARNING: CDN download failed; trying Apache archive"
-            curl --fail --location --retry 3 --retry-delay 2 \
-                "${jena_archive_uri}" -o "${jena_archive}"
-        }
+        (
+            download=$(mktemp "${jena_archive}.XXXXXX")
+            trap 'rm -f -- "${download}"' EXIT
+            curl_options=(--fail --location --connect-timeout 30
+                --max-time 120 --retry 3 --retry-delay 2 --retry-max-time 120)
+            curl "${curl_options[@]}" "${jena_uri}" -o "${download}" || {
+                1>&2 echo "WARNING: CDN download failed; trying Apache archive"
+                curl "${curl_options[@]}" "${jena_archive_uri}" -o "${download}"
+            }
+            verify_archive "${download}" "${jena_sha512}" || {
+                echo 1>&2 "ERROR: digest verification failed"
+                exit 1
+            }
+            mv -- "${download}" "${jena_archive}"
+        )
     fi
-    printf "%s  %s\n" "${jena_sha512}" "${jena_archive_basename}" > "${jena_checksum}"
-    (cd "${XDG_CACHE_HOME}" && shasum -c -a 512 "$(basename "${jena_checksum}")") || {
-        echo 1>&2 "ERROR: digest verification failed"
-        rm -v "${jena_archive}" "${jena_checksum}"
-        exit 1
-    }
     mkdir -vp "${LOCALSTATEDIR}"
     tar -zxf "${jena_archive}" -C "${LOCALSTATEDIR}"
 

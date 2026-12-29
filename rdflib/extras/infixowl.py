@@ -996,7 +996,7 @@ class MalformedClassError(MalformedClass):
 
 
 def CastClass(c, graph=None):  # noqa: N802
-    graph = graph is None and c.factoryGraph or graph
+    graph = c.factoryGraph if graph is None else graph
     for kind in graph.objects(subject=classOrIdentifier(c), predicate=RDF.type):
         if kind == OWL.Restriction:
             kwargs = {"identifier": classOrIdentifier(c), "graph": graph}
@@ -1123,7 +1123,7 @@ class Class(AnnotatableTerms):
         self.comment = [] if comment is None else comment
 
     def _get_extent(self, graph=None):
-        for member in (graph is None and self.graph or graph).subjects(
+        for member in (self.graph if graph is None else graph).subjects(
             predicate=RDF.type, object=self.identifier
         ):
             yield member
@@ -1473,7 +1473,7 @@ class Class(AnnotatableTerms):
 
 class OWLRDFListProxy:
     def __init__(self, rdf_list, members=None, graph=None):
-        if graph:
+        if graph is not None:
             self.graph = graph
         members = [] if members is None else members
         if rdf_list:
@@ -2212,7 +2212,7 @@ class Property(AnnotatableTerms):
             CastClass(c, self.graph).serialize(graph)
 
     def _get_extent(self, graph=None):
-        for triple in (graph is None and self.graph or graph).triples(
+        for triple in (self.graph if graph is None else graph).triples(
             (None, self.identifier, None)
         ):
             yield triple

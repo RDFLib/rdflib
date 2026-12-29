@@ -276,8 +276,8 @@ class SPARQLXMLWriter:
             if val.language:
                 attr_vals[(XML_NAMESPACE, "lang")] = val.language
                 attr_qnames[(XML_NAMESPACE, "lang")] = "xml:lang"
-            elif val.datatype:
-                attr_vals[(None, "datatype")] = val.datatype
+            elif val._written_datatype:
+                attr_vals[(None, "datatype")] = val._written_datatype
                 attr_qnames[(None, "datatype")] = "datatype"
 
             self.writer.startElementNS(
@@ -287,7 +287,7 @@ class SPARQLXMLWriter:
                 # type error: Argument 2 to "AttributesNSImpl" has incompatible type "dict[tuple[Optional[str], str], str]"; expected "Mapping[tuple[str, str], str]"
                 AttributesNSImpl(attr_vals, attr_qnames),  # type: ignore[arg-type, unused-ignore]
             )
-            self.writer.characters(val)
+            self.writer.characters(str(val))
             self.writer.endElementNS((SPARQL_XML_NAMESPACE, "literal"), "literal")
 
         else:

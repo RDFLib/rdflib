@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import codecs
+import re
 import warnings
+from json.encoder import encode_basestring
 from typing import IO, TYPE_CHECKING, Any
 
 from rdflib.compare import to_canonical_graph
@@ -52,7 +54,7 @@ class NTSerializer(Serializer):
         """
         if base is not None:
             warnings.warn("NTSerializer does not support base.")
-        if encoding != "utf-8":
+        if encoding is not None and encoding.lower() != self.encoding.lower():
             warnings.warn(
                 "NTSerializer always uses UTF-8 encoding. "
                 f"Given encoding was: {encoding}"
@@ -67,12 +69,18 @@ class NTSerializer(Serializer):
             # terms can have the same str(), which would leave their relative
             # order down to the store's iteration order, whereas identical
             # rows mean identical statements.
-            for row in sorted(_nt_row(t) for t in to_canonical_graph(triples)):
-                stream.write(row.encode())
+            # The registered "_rdflib_nt_escape" handler renders surrogates
+            # (unencodable in UTF-8) as \uXXXX escapes instead of raising.
+            rows = (
+                _nt_row(t).encode("utf-8", "_rdflib_nt_escape")
+                for t in to_canonical_graph(triples)
+            )
+            for row in sorted(rows):
+                stream.write(row)
             return
 
         for triple in self.store:
-            stream.write(_nt_row(triple).encode())
+            stream.write(_nt_row(triple).encode("utf-8", "_rdflib_nt_escape"))
 
 
 class NT11Serializer(NTSerializer):
@@ -98,44 +106,37 @@ def _quoteLiteral(l_: Literal) -> str:  # noqa: N802
     encoded = _quote_encode(l_)
 
     if l_.language:
-        if l_.datatype:
-            raise Exception("Literal has datatype AND language!")
         return "%s@%s" % (encoded, l_.language)
-    elif l_.datatype:
-        return "%s^^<%s>" % (encoded, l_.datatype)
+    elif l_._written_datatype:
+        return "%s^^<%s>" % (encoded, l_._written_datatype)
     else:
+        # An xsd:string literal is written as a simple literal (N-Triples
+        # 1.1, section 4, canonical N-Triples).
         return "%s" % encoded
 
 
+# JSON string quoting matches N-Triples except for controls without short
+# escapes. N-Triples uses uppercase hex digits and also escapes DEL.
+_NEEDS_UNICODE_ESCAPE = re.compile(r"[\x00-\x07\x0b\x0e-\x1f\x7f]")
+_LITERAL_ESCAPES = str.maketrans(
+    {
+        **{chr(i): f"\\u{i:04X}" for i in (*range(32), 127)},
+        "\\": r"\\",
+        '"': r"\"",
+        "\b": r"\b",
+        "\t": r"\t",
+        "\n": r"\n",
+        "\f": r"\f",
+        "\r": r"\r",
+    }
+)
+
+
 def _quote_encode(l_: str) -> str:
-    # Accept either an rdflib Literal or a plain string
     s = str(l_)
-
-    parts = ""
-    for ch in s:
-        code = ord(ch)
-        if ch == "\\":
-            parts += "\\\\"
-        elif ch == '"':
-            parts += '\\"'
-        elif ch == "\n":
-            parts += "\\n"
-        elif ch == "\r":
-            parts += "\\r"
-        elif ch == "\t":
-            parts += "\\t"
-        elif code == 0x08:  # backspace
-            parts += "\\b"
-        elif code == 0x0C:  # form feed
-            parts += "\\f"
-        elif (
-            code == 0x0B or (code < 0x20) or (code == 0x7F)
-        ):  # vertical tab -> use \u000B
-            parts += f"\\u{code:04X}"
-        else:
-            parts += ch
-
-    return '"' + parts + '"'
+    if _NEEDS_UNICODE_ESCAPE.search(s):
+        return '"' + s.translate(_LITERAL_ESCAPES) + '"'
+    return encode_basestring(s)
 
 
 def _nt_unicode_error_resolver(

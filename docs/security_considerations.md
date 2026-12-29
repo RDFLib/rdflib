@@ -71,6 +71,8 @@ RDFLib also includes an example that shows how runtime audit hooks can be used t
 
 RDFLib uses the `urllib.request.urlopen` for HTTP, HTTPS and other network access. This function will use a `urllib.request.OpenerDirector` installed with `urllib.request.install_opener` to open the URLs.
 
+When parsing from a URL or querying a SPARQL endpoint, RDFLib uses the process-wide socket timeout. By default Python sets no socket timeout. `SPARQLStore` and `SPARQLUpdateStore` accept a `timeout` keyword argument to override that value for queries and updates.
+
 Users of RDFLib can install a custom URL opener that raises an exception when an attempt is made to access network resources that are not explicitly allowed.
 
 RDFLib's test suite includes tests which verify that custom URL openers can be used to block access to network resources.

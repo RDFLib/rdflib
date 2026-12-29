@@ -239,7 +239,12 @@ def test_owlrdfproxylist():
 
     assert len(ogbujiBros) == 4
 
-    ogbujiBros[4] = fred
+    with pytest.raises(IndexError):
+        ogbujiBros[4] = fred
+
+    assert len(ogbujiBros) == 4
+
+    ogbujiBros.append(fred)
 
     assert len(ogbujiBros) == 5
 

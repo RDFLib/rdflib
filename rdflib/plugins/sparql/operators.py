@@ -16,7 +16,7 @@ import re
 import uuid
 import warnings
 from collections.abc import Callable
-from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, localcontext
 from functools import reduce
 from typing import Any, NoReturn, Union, overload
 from urllib.parse import quote
@@ -38,6 +38,7 @@ from rdflib.plugins.sparql.sparql import (
     SPARQLTypeError,
 )
 from rdflib.term import (
+    _NUMERIC_LITERAL_TYPES,
     BNode,
     IdentifiedNode,
     Identifier,
@@ -45,6 +46,7 @@ from rdflib.term import (
     Node,
     URIRef,
     Variable,
+    _parse_xsd_decimal,
 )
 from rdflib.xsd_datetime import Duration, parse_datetime
 
@@ -199,14 +201,53 @@ def Builtin_ROUND(expr: Expr, ctx) -> Literal:
     http://www.w3.org/TR/sparql11-query/#func-round
     """
 
-    # This used to be just math.bound
-    # but in py3k bound was changed to
-    # "round-to-even" behaviour
-    # this is an ugly work-around
     l_ = expr.arg
     v = numeric(l_)
-    v = int(Decimal(v).quantize(1, ROUND_HALF_UP if v > 0 else ROUND_HALF_DOWN))
-    return Literal(v, datatype=l_.datatype)
+    value = Decimal(v)
+    rounding = ROUND_HALF_UP if v > 0 else ROUND_HALF_DOWN
+    with localcontext() as context:
+        # Allow all integer digits plus a possible carry when rounding up.
+        context.prec = max(context.prec, value.adjusted() + 2)
+        result = int(value.quantize(1, rounding))
+    return Literal(result, datatype=l_.datatype)
+
+
+# XPath regex flags (https://www.w3.org/TR/xpath-functions/#flags) that map to
+# Python's re flags. The x flag has no exact equivalent, see _xpath_regex.
+_XPATH_REGEX_FLAGS = {"i": re.IGNORECASE, "s": re.DOTALL, "m": re.MULTILINE}
+
+
+def _xpath_regex(pattern: str, flags: Any) -> tuple[str, int]:
+    """Return the pattern and the Python re flags for XPath regex flags.
+
+    With the x flag, XPath removes whitespace from the pattern before matching,
+    except inside character class expressions. Python's re.VERBOSE is not used
+    because it also treats ``#`` as the start of a comment.
+    """
+    if isinstance(flags, SPARQLError):
+        # An argument that failed to evaluate is an error, not flag text.
+        raise flags
+    flags = str(flags) if flags else ""
+    if "x" in flags:
+        kept = []
+        depth = 0
+        escaped = False
+        for char in str(pattern):
+            if depth == 0 and char in " \t\n\r":
+                continue
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == "[":
+                depth += 1
+            elif char == "]" and depth:
+                depth -= 1
+            kept.append(char)
+        pattern = "".join(kept)
+    return str(pattern), reduce(
+        pyop.or_, (_XPATH_REGEX_FLAGS.get(f, 0) for f in flags), 0
+    )
 
 
 def Builtin_REGEX(expr: Expr, ctx) -> Literal:
@@ -219,17 +260,9 @@ def Builtin_REGEX(expr: Expr, ctx) -> Literal:
     """
 
     text = string(expr.text)
-    pattern = string(expr.pattern)
-    flags = expr.flags
+    pattern, cFlag = _xpath_regex(string(expr.pattern), expr.flags)
 
-    cFlag = 0
-    if flags:
-        # Maps XPath REGEX flags (http://www.w3.org/TR/xpath-functions/#flags)
-        # to Python's re flags
-        flagMap = dict([("i", re.IGNORECASE), ("s", re.DOTALL), ("m", re.MULTILINE)])
-        cFlag = reduce(pyop.or_, [flagMap.get(f, 0) for f in flags])
-
-    return Literal(bool(re.search(str(pattern), text, cFlag)))
+    return Literal(bool(re.search(pattern, text, cFlag)))
 
 
 def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
@@ -237,25 +270,18 @@ def Builtin_REPLACE(expr: Expr, ctx) -> Literal:
     http://www.w3.org/TR/sparql11-query/#func-substr
     """
     text = string(expr.arg)
-    pattern = string(expr.pattern)
     replacement = string(expr.replacement)
-    flags = expr.flags
 
     # python uses \1, xpath/sparql uses $1
     # type error: Incompatible types in assignment (expression has type "str", variable has type "Literal")
     replacement = re.sub("\\$([0-9]*)", r"\\\1", replacement)  # type: ignore[assignment]
 
-    cFlag = 0
-    if flags:
-        # Maps XPath REGEX flags (http://www.w3.org/TR/xpath-functions/#flags)
-        # to Python's re flags
-        flagMap = dict([("i", re.IGNORECASE), ("s", re.DOTALL), ("m", re.MULTILINE)])
-        cFlag = reduce(pyop.or_, [flagMap.get(f, 0) for f in flags])
+    pattern, cFlag = _xpath_regex(string(expr.pattern), expr.flags)
 
-        # @@FIXME@@ either datatype OR lang, NOT both
+    # @@FIXME@@ either datatype OR lang, NOT both
 
     return Literal(
-        re.sub(str(pattern), replacement, text, flags=cFlag),
+        re.sub(pattern, replacement, text, flags=cFlag),
         datatype=text.datatype,
         lang=text.language,
     )
@@ -275,7 +301,7 @@ def Builtin_STRLANG(expr: Expr, ctx) -> Literal:
     """
 
     s = string(expr.arg1)
-    if s.language or s.datatype:
+    if s.language:
         raise SPARQLError("STRLANG expects a simple literal")
 
     # TODO: normalisation of lang tag to lower-case
@@ -290,18 +316,14 @@ def Builtin_CONCAT(expr: Expr, ctx) -> Literal:
 
     # dt/lang passed on only if they all match
 
-    dt = set(x.datatype for x in expr.arg if isinstance(x, Literal))
-    # type error: Incompatible types in assignment (expression has type "Optional[str]", variable has type "set[Optional[str]]")
-    dt = dt.pop() if len(dt) == 1 else None  # type: ignore[assignment]
-
-    lang = set(x.language for x in expr.arg if isinstance(x, Literal))
-    # type error: error: Incompatible types in assignment (expression has type "Optional[str]", variable has type "set[Optional[str]]")
-    lang = lang.pop() if len(lang) == 1 else None  # type: ignore[assignment]
-
-    # NOTE on type errors: this is because same variable is used for two incompatibel types
-    # type error: Argument "datatype" to "Literal" has incompatible type "set[Any]"; expected "Optional[str]"  [arg-type]
-    # type error: Argument "lang" to "Literal" has incompatible type "set[Any]"; expected "Optional[str]"
-    return Literal("".join(string(x) for x in expr.arg), datatype=dt, lang=lang)  # type: ignore[arg-type]
+    datatypes = {x.datatype for x in expr.arg if isinstance(x, Literal)}
+    languages = {x.language for x in expr.arg if isinstance(x, Literal)}
+    dt = datatypes.pop() if len(datatypes) == 1 else None
+    lang = languages.pop() if len(languages) == 1 else None
+    if lang is None and dt == RDF.langString:
+        # The arguments have different languages, so the result has none.
+        dt = None
+    return Literal("".join(string(x) for x in expr.arg), datatype=dt, lang=lang)
 
 
 def _compatibleStrings(a: Literal, b: Literal) -> None:
@@ -508,8 +530,8 @@ def Builtin_TIMEZONE(e: Expr, ctx) -> Literal:
         d = 0
         neg = "-"
 
-    h = s / (60 * 60)
-    m = (s - h * 60 * 60) / 60
+    h = s // (60 * 60)
+    m = (s - h * 60 * 60) // 60
     s = s - h * 60 * 60 - m * 60
 
     tzdelta = "%sP%sT%s%s%s" % (
@@ -560,10 +582,6 @@ def Builtin_DATATYPE(e: Expr, ctx) -> str | None:
     l_ = e.arg
     if not isinstance(l_, Literal):
         raise SPARQLError("Can only get datatype of literal: %r" % l_)
-    if l_.language:
-        return RDF.langString
-    if not l_.datatype and not l_.language:
-        return XSD.string
     return l_.datatype
 
 
@@ -590,8 +608,14 @@ def Builtin_EXISTS(e: Expr, ctx: FrozenBindings) -> Literal:
 
     # type error: Incompatible types in assignment (expression has type "QueryContext", variable has type "FrozenBindings")
     ctx = ctx.ctx.thaw(ctx)  # type: ignore[assignment] # hmm
+    # translateQuery stores the translated graph pattern as the "graph" item,
+    # while translateExists alone leaves it as an attribute. Read the item
+    # with dict.__getitem__, as CompValue would try to evaluate it as a value.
+    graph = vars(e).get("graph")
+    if graph is None:
+        graph = dict.__getitem__(e, "graph")
     # type error: Argument 1 to "evalPart" has incompatible type "FrozenBindings"; expected "QueryContext"
-    for x in evalPart(ctx, e.graph):  # type: ignore[arg-type]
+    for x in evalPart(ctx, graph):  # type: ignore[arg-type]
         return Literal(exists)
     return Literal(not exists)
 
@@ -690,11 +714,11 @@ def default_cast(e: Expr, ctx: FrozenBindings) -> Literal:  # type: ignore[retur
     if not isinstance(x, Literal):
         raise SPARQLError("Can only cast Literals to non-string data-types")
 
-    if x.datatype and not x.datatype in XSD_DTs:  # noqa: E713
+    if not x.language and x.datatype not in XSD_DTs:
         raise SPARQLError("Cannot cast literal with unknown datatype: %r" % x.datatype)
 
     if e.iri == XSD.dateTime:
-        if x.datatype and x.datatype not in (XSD.dateTime, XSD.string):
+        if not x.language and x.datatype not in (XSD.dateTime, XSD.string):
             raise SPARQLError("Cannot cast %r to XSD:dateTime" % x.datatype)
         try:
             return Literal(parse_datetime(x), datatype=e.iri)
@@ -711,11 +735,9 @@ def default_cast(e: Expr, ctx: FrozenBindings) -> Literal:  # type: ignore[retur
             raise SPARQLError("Cannot interpret '%r' as float" % x)
 
     elif e.iri == XSD.decimal:
-        if "e" in x or "E" in x:  # SPARQL/XSD does not allow exponents in decimals
-            raise SPARQLError("Cannot interpret '%r' as decimal" % x)
         try:
-            return Literal(Decimal(x), datatype=e.iri)
-        except:  # noqa: E722
+            return Literal(_parse_xsd_decimal(x), datatype=e.iri)
+        except Exception:
             raise SPARQLError("Cannot interpret '%r' as decimal" % x)
 
     elif e.iri == XSD.integer:
@@ -758,23 +780,61 @@ def MultiplicativeExpression(
     # we sometimes have nothing to do
     if other is None:
         return expr
+
+    # The operands are promoted to a common type, as op:numeric-multiply and
+    # op:numeric-divide do (SPARQL 1.1, section 17.3; XPath 3.1 Functions and
+    # Operators, section 4.2), and the result has that type. As in
+    # AdditiveExpression, xsd:float values are computed in double precision.
+    res: Union[int, Decimal, float] = _number(expr)
+    dt = expr.datatype
     try:
-        res: Union[Decimal, float]
-        res = Decimal(numeric(expr))
-        for op, f in zip(e.op, other):
-            f = numeric(f)
-
-            if type(f) == float:  # noqa: E721
-                res = float(res)
-
-            if op == "*":
-                res *= f
+        for op, term in zip(e.op, other):
+            n = _number(term)
+            dt = type_promotion(dt, term.datatype)
+            if dt in (XSD.float, XSD.double):
+                res, n = _to_float(res), _to_float(n)
+                res = res * n if op == "*" else _float_divide(res, n)
+            elif op == "*":
+                res = res * n
             else:
-                res /= f
-    except (InvalidOperation, ZeroDivisionError):
+                # Dividing integers gives a decimal.
+                res = Decimal(res) / Decimal(n)
+                dt = XSD.decimal
+        return Literal(res, datatype=dt)
+    except ZeroDivisionError:
         raise SPARQLError("divide by 0")
+    except (ArithmeticError, ValueError) as error:
+        raise SPARQLError("numeric overflow or invalid operation: %r" % error)
 
-    return Literal(res)
+
+def _number(term: Literal) -> Any:
+    """The value of a numeric literal, or a type error if it is ill-typed."""
+    value = numeric(term)
+    if not isinstance(value, (int, Decimal, float)):
+        raise SPARQLTypeError("%r is not a valid %s" % (term, term.datatype))
+    return value
+
+
+def _to_float(value: Union[int, Decimal, float]) -> float:
+    """Cast to xs:double; an integer too large for a double is INF or -INF."""
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
+def _float_divide(dividend: float, divisor: float) -> float:
+    """Divide two floats as op:numeric-divide does for xs:float and xs:double.
+
+    Dividing by zero gives INF, -INF or NaN (XPath 3.1 Functions and
+    Operators, section 4.2.4), where Python raises an exception.
+    """
+    try:
+        return dividend / divisor
+    except ZeroDivisionError:
+        if dividend == 0 or math.isnan(dividend):
+            return math.nan
+        return math.copysign(math.inf, dividend) * math.copysign(1.0, divisor)
 
 
 # type error: Missing return statement
@@ -849,6 +909,9 @@ def AdditiveExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Lit
                 res -= n
 
         return Literal(res, datatype=dt)
+
+
+_NUMERIC_DATATYPES = frozenset(_NUMERIC_LITERAL_TYPES)
 
 
 def RelationalExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Literal:
@@ -930,14 +993,23 @@ def RelationalExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> L
 
     if isinstance(expr, Literal) and isinstance(other, Literal):
         if (
-            expr.datatype is not None
+            not expr.language
             and expr.datatype not in XSD_DTs
-            and other.datatype is not None
+            and not other.language
             and other.datatype not in XSD_DTs
         ):
             # in SPARQL for non-XSD DT Literals we can only do =,!=
             if op not in ("=", "!="):
                 raise SPARQLError("Can only do =,!= comparisons of non-XSD Literals")
+        # SPARQL 1.1 17.3 has no <, >, <= or >= between a number and a non-number,
+        # so `"n/a" > 26` is a type error rather than an ordering of datatype IRIs
+        if op in ("<", ">", "<=", ">=") and (expr.datatype in _NUMERIC_DATATYPES) != (
+            other.datatype in _NUMERIC_DATATYPES
+        ):
+            raise SPARQLError(
+                "Cannot compare a numeric and a non-numeric literal: %r %s %r"
+                % (expr, op, other)
+            )
 
     try:
         r = ops[op](expr, other)
@@ -1068,7 +1140,7 @@ def string(s: Literal) -> Literal:
     """
     if not isinstance(s, Literal):
         raise SPARQLError("Non-literal passes as string: %r" % s)
-    if s.datatype and s.datatype != XSD.string:
+    if not s.language and s.datatype != XSD.string:
         raise SPARQLError("Non-string datatype-literal passes as string: %r" % s)
     return s
 
@@ -1223,7 +1295,7 @@ def EBV(rt: Union[Identifier, SPARQLError, Expr]) -> bool:
         if rt.datatype == XSD.boolean:
             return rt.toPython()
 
-        elif rt.datatype == XSD.string or rt.datatype is None:
+        elif rt.datatype == XSD.string or rt.language:
             return len(rt) > 0
 
         else:
@@ -1236,6 +1308,8 @@ def EBV(rt: Union[Identifier, SPARQLError, Expr]) -> bool:
                     'Could not determine the EBV for : %r"
                     % rt
                 )
+            elif isinstance(pyRT, float) and math.isnan(pyRT):
+                return False
             else:
                 return bool(pyRT)
 
