@@ -150,7 +150,9 @@ def evalLazyJoin(
     for a in evalPart(ctx, join.p1):
         c = ctx.thaw(a)
         for b in evalPart(c, join.p2):
-            yield b.merge(a)  # merge, as some bindings may have been forgotten
+            # BIND and SELECT expressions can overwrite a binding pushed from a
+            if b.compatible(a):
+                yield b.merge(a)  # merge, as some bindings may have been forgotten
 
 
 def evalJoin(ctx: QueryContext, join: CompValue) -> Generator[FrozenDict, None, None]:
@@ -188,7 +190,7 @@ def evalLeftJoin(
         ok = False
         c = ctx.thaw(a)
         for b in evalPart(c, join.p2):
-            if _ebv(join.expr, b.forget(ctx)):
+            if b.compatible(a) and _ebv(join.expr, b.forget(ctx)):
                 ok = True
                 yield b.merge(a)
         if not ok:
@@ -198,11 +200,14 @@ def evalLeftJoin(
             # check that we would have had no OPTIONAL matches
             # even without prior bindings...
             p1_vars = join.p1._vars
-            if p1_vars is None or not any(
-                _ebv(join.expr, b)
-                for b in evalPart(ctx.thaw(a.remember(p1_vars)), join.p2)
-            ):
-                yield a
+            if p1_vars is not None:
+                a_in_scope = a.remember(p1_vars)
+                if any(
+                    b.compatible(a_in_scope) and _ebv(join.expr, b)
+                    for b in evalPart(ctx.thaw(a_in_scope), join.p2)
+                ):
+                    continue
+            yield a
 
 
 def evalFilter(
