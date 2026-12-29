@@ -113,6 +113,19 @@ def test_xsv_serialize(
         assert expected_result.match(result_lines[1])
 
 
+def test_xml_carriage_return_round_trips() -> None:
+    """
+    XML parsers turn a literal carriage return into a line feed, so it has to be
+    escaped: https://www.w3.org/TR/xml/#sec-line-ends
+    """
+    result = Graph().query(r'SELECT ?x WHERE { BIND("a < b &\r\n" AS ?x) }')
+    serialized = result.serialize(format="xml")
+    assert serialized is not None
+    assert b"a &lt; b &amp;&#13;\n" in serialized
+    parsed = Result.parse(BytesIO(serialized), format="xml")
+    assert parsed.bindings == [{Variable("x"): Literal("a < b &\r\n")}]
+
+
 def test_xml_serialize_false_literal_value() -> None:
     price = Variable("price")
     result = Result("SELECT")
