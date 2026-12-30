@@ -1068,6 +1068,43 @@ def test_queries(
             5,
             id="star-without-where-keyword",
         ),
+        pytest.param(
+            """
+            DESCRIBE * WHERE {} VALUES ?s { rdfs:Datatype }
+            """,
+            {RDFS.Datatype},
+            5,
+            id="star-values",
+        ),
+        pytest.param(
+            """
+            DESCRIBE * WHERE { ?s rdfs:subClassOf rdfs:Class } GROUP BY ?s
+            """,
+            {RDFS.Datatype},
+            5,
+            id="star-group-by",
+        ),
+        pytest.param(
+            """
+            DESCRIBE *
+            WHERE { ?s rdfs:subClassOf rdfs:Class }
+            GROUP BY (IRI(?s) AS ?x)
+            """,
+            {RDFS.Datatype},
+            5,
+            id="star-group-by-expression",
+        ),
+        pytest.param(
+            """
+            DESCRIBE ?s
+            WHERE { ?s rdfs:subClassOf ?o }
+            GROUP BY ?s
+            HAVING (?s = rdfs:Datatype)
+            """,
+            {RDFS.Datatype},
+            5,
+            id="group-by",
+        ),
         pytest.param("DESCRIBE *", set(), 0, id="star-without-where-clause"),
         pytest.param("DESCRIBE ?s", set(), 0, id="empty"),
     ],
