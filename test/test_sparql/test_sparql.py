@@ -1557,3 +1557,30 @@ def test_exists_graph_pattern_evaluation(
     assert result.vars is not None
     assert set(result.vars) == set(expected[0])
     assert_bindings_collections_equal(result.bindings, expected)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * WHERE { ?s a rdfs:Class } VALUES (?s ?n) { (rdfs:Class 1) }",
+        "SELECT ?s ?n { { SELECT * { ?s a rdfs:Class } VALUES (?s ?n) { (rdfs:Class 1) } } }",
+    ],
+    ids=["select", "subselect"],
+)
+def test_select_star_has_trailing_values_variables(query: str) -> None:
+    """The variables of a trailing VALUES clause are in the solutions of SELECT *."""
+    graph = Graph()
+    graph.add((RDFS.Class, RDF.type, RDFS.Class))
+    result = graph.query(query)
+    assert set(result.vars or ()) == {Variable("s"), Variable("n")}
+    assert result.bindings == [{Variable("s"): RDFS.Class, Variable("n"): Literal(1)}]
+
+
+def test_construct_uses_trailing_values_variables() -> None:
+    """A CONSTRUCT template can use the variables of a trailing VALUES clause."""
+    graph = Graph()
+    graph.add((RDFS.Class, RDF.type, RDFS.Class))
+    result = graph.query(
+        "CONSTRUCT { ?s rdfs:label ?n } WHERE { ?s a rdfs:Class } VALUES ?n { 1 }"
+    )
+    assert set(result) == {(RDFS.Class, RDFS.label, Literal(1))}

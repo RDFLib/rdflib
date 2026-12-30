@@ -869,6 +869,9 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
 
     else:
         traverse(q.where, functools.partial(_findVars, res=VS))
+        # The variables of a trailing VALUES clause are in scope too.
+        if q.valuesClause:
+            VS.update(q.valuesClause.var or ())
 
     # depth-first recursive generation of mapped query tree
     M = translateGroupGraphPattern(q.where)
