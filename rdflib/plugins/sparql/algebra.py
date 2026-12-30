@@ -857,7 +857,11 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
         # If there is no WHERE clause, vars should be explicit IRIs to describe.
         # If there is a WHERE clause, vars can be any combination of explicit IRIs
         # and variables.
-        VS = set(q.var)
+        if q.var:
+            VS = set(q.var)
+        else:
+            # DESCRIBE * describes every variable in the WHERE clause.
+            traverse(q.where, functools.partial(_findVars, res=VS))
 
         # If there is no WHERE clause, just return the vars projected
         if q.where is None:

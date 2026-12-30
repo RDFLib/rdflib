@@ -1047,6 +1047,28 @@ def test_queries(
             10,
             id="2-var-1-projected-1-explicit",
         ),
+        pytest.param(
+            """
+            DESCRIBE *
+            WHERE {
+                ?s a rdfs:Class ;
+                   rdfs:subClassOf ?super .
+                FILTER(?s = rdfs:Datatype)
+            }
+            """,
+            {RDFS.Datatype, RDFS.Class},
+            10,
+            id="star",
+        ),
+        pytest.param(
+            """
+            DESCRIBE * { ?s rdfs:subClassOf rdfs:Class } LIMIT 1
+            """,
+            {RDFS.Datatype},
+            5,
+            id="star-without-where-keyword",
+        ),
+        pytest.param("DESCRIBE *", set(), 0, id="star-without-where-clause"),
         pytest.param("DESCRIBE ?s", set(), 0, id="empty"),
     ],
 )
