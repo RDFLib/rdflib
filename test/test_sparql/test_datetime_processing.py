@@ -260,3 +260,22 @@ def test_datetime_datetime_subs():
 
     eq_(list(result1)[0][0], expected1)
     eq_(list(result1)[1][0], expected2)
+
+
+def test_datetime_minus_two_datetimes_is_an_error():
+    """`?a - ?b - ?c` is not defined for dateTimes, so it leaves ?x unbound."""
+    result = Graph().query("""
+    PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+    SELECT ?a ?x
+    WHERE {
+        VALUES (?a ?b) {
+            ("2016-01-03T00:00:00Z"^^xsd:dateTime "2016-01-02T00:00:00Z"^^xsd:dateTime)
+            ("2016-01-03"^^xsd:date "2016-01-02"^^xsd:date)
+        }
+        BIND(?a - ?b - ?b AS ?x)
+    }
+    """)
+
+    rows = list(result)
+    eq_(len(rows), 2)
+    eq_([row.x for row in rows], [None, None])
