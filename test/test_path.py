@@ -192,3 +192,59 @@ def test_eval_path_replaces_legacy_alias() -> None:
     assert not hasattr(paths, "evalPath")
     path = RDF.type / RDFS.subClassOf
     assert list(paths.eval_path(graph, (subject, path, None))) == [(subject, target)]
+
+
+_P, _Q = URIRef("urn:p"), URIRef("urn:q")
+
+
+@pytest.mark.parametrize("node", [Literal(0), Literal(""), Literal(False)])
+@pytest.mark.parametrize(
+    ["path", "zero_length"],
+    [(_P * OneOrMore, False), (_P * ZeroOrMore, True), (_P * ZeroOrOne, True)],
+)
+def test_mul_path_to_falsy_literal(
+    path: MulPath, zero_length: bool, node: Literal
+) -> None:
+    """A literal such as 0 or "" is falsy, but it is not an unbound end."""
+    graph = Graph()
+    graph.add((URIRef("urn:a"), _P, node))
+    graph.add((URIRef("urn:b"), _P, Literal(1)))
+
+    expected = {(URIRef("urn:a"), node)} | ({(node, node)} if zero_length else set())
+    assert set(path.eval(graph, None, node)) == expected
+    assert set(path.eval(graph, URIRef("urn:b"), node)) == set()
+    assert set(path.eval(graph, node, None)) == (
+        {(node, node)} if zero_length else set()
+    )
+
+
+def test_sequence_path_from_falsy_literal() -> None:
+    graph = Graph()
+    graph.add((URIRef("urn:a"), _P, Literal(0)))
+    graph.add((URIRef("urn:a"), _Q, Literal("x")))
+    graph.add((URIRef("urn:b"), _P, Literal(1)))
+    graph.add((URIRef("urn:b"), _Q, Literal("y")))
+
+    pairs = set(SequencePath(~_P, _Q).eval(graph, Literal(0), None))
+    assert pairs == {(Literal(0), Literal("x"))}
+
+
+def test_nested_zero_or_one_path_with_falsy_literal() -> None:
+    graph = Graph()
+    graph.add((URIRef("urn:a"), _P, Literal("")))
+
+    result = graph.query("SELECT * { ?s (<urn:p>?)* ?o }")
+    assert {(row.s, row.o) for row in result} == {  # type: ignore[union-attr]
+        (URIRef("urn:a"), URIRef("urn:a")),
+        (URIRef("urn:a"), Literal("")),
+        (Literal(""), Literal("")),
+    }
+
+
+def test_sparql_path_to_falsy_literal() -> None:
+    graph = Graph()
+    graph.add((URIRef("urn:a"), _P, Literal(0)))
+    graph.add((URIRef("urn:b"), _P, Literal(1)))
+
+    result = graph.query("SELECT ?s { ?s <urn:p>+ 0 }")
+    assert list(result) == [(URIRef("urn:a"),)]
