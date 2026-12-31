@@ -47,6 +47,7 @@ from rdflib.plugins.sparql.evalutils import (
 from rdflib.plugins.sparql.parserutils import CompValue, value
 from rdflib.plugins.sparql.sparql import (
     AlreadyBound,
+    Bindings,
     FrozenBindings,
     FrozenDict,
     Prologue,
@@ -177,6 +178,9 @@ def evalUnion(ctx: QueryContext, union: CompValue) -> list[Any]:
 def evalMinus(ctx: QueryContext, minus: CompValue) -> Generator[FrozenDict, None, None]:
     a = evalPart(ctx, minus.p1)
     b = set(evalPart(ctx, minus.p2))
+    if minus.p2.name == "ToMultiSet" and minus.p2.p.PV is not None:
+        # Only the variables that a subquery projects can be shared with p1
+        b = {x.project(minus.p2.p.PV) for x in b}
     return _minus(a, b)
 
 
@@ -271,7 +275,43 @@ def evalMultiset(ctx: QueryContext, part: CompValue):
     if part.p.name == "values":
         return evalValues(ctx, part)
 
-    return evalPart(ctx, part.p)
+    return evalSubSelect(ctx, part.p)
+
+
+def evalSubSelect(
+    ctx: QueryContext, query: CompValue
+) -> Generator[FrozenBindings, None, None]:
+    """
+    Evaluate a subquery on its own, then join it with the bindings in ctx
+
+    Subqueries are evaluated before the query around them, so they can't see
+    the bindings that a lazy join or OPTIONAL has already put in ctx, see
+    https://www.w3.org/TR/sparql11-query/#subqueries
+    """
+    push_vars = query._pushVars
+    init = ctx.initBindings or {}
+    outer = {k: v for k, v in ctx.bindings.items() if k not in init}
+    if push_vars is None or outer.keys() <= push_vars:
+        yield from evalPart(ctx, query)
+        return
+
+    sub = ctx.clone()
+    sub.bindings = Bindings(
+        d=((k, v) for k, v in ctx.bindings.items() if k in init or k in push_vars)
+    )
+    if outer.keys().isdisjoint(push_vars):
+        # The results are the same for every solution they are joined with
+        key = (id(query), ctx.graph_name)
+        if key not in ctx.subquery_results:
+            ctx.subquery_results[key] = list(evalPart(sub, query))
+        res = ctx.subquery_results[key]
+    else:
+        res = evalPart(sub, query)
+    for row in res:
+        if row.compatible(outer):
+            # Keep the outer bindings, like the solutions of a BGP do, as they
+            # are needed by what is evaluated after this in the same group
+            yield FrozenBindings(ctx, row.merge(outer).items())
 
 
 def evalPart(ctx: QueryContext, part: CompValue) -> Any:
@@ -570,7 +610,9 @@ def evalAggregateJoin(
 
     # all rows are done; yield aggregated values
     for aggregator in res.values():
-        yield FrozenBindings(ctx, aggregator.get_bindings())
+        # A GROUP BY variable that is not bound in the group has the value None
+        bindings = aggregator.get_bindings().items()
+        yield FrozenBindings(ctx, ((k, v) for k, v in bindings if v is not None))
 
 
 def _order_key(v: Any) -> tuple[Any, ...]:

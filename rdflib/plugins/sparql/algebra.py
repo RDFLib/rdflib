@@ -264,6 +264,13 @@ def translateExists(
                 if n.graph.name == "Filter":
                     # filters inside (NOT) EXISTS can see vars bound outside
                     n.graph.no_isolated_scope = True
+                traverse(n.graph, visitPre=_keepOuterBindings)
+
+    def _keepOuterBindings(n):
+        # EXISTS substitutes the current solution into its pattern, rather
+        # than joining with it, so there subqueries do see its values
+        if isinstance(n, CompValue):
+            n.pop("_pushVars", None)
 
     e = traverse(e, visitPost=_c)
 
@@ -394,6 +401,39 @@ def _inScopeVars(part: CompValue) -> set[Variable]:
         if inner._inScope is not None:
             return set(inner.PV or ()) & inner._inScope
         return set(inner.PV or ())
+    return set()
+
+
+def _alwaysBoundVars(part: Any) -> set[Variable]:
+    """
+    Variables that every solution of a translated graph pattern binds. Leaves
+    out the variables of patterns it can't tell this for.
+    """
+    if not isinstance(part, CompValue):
+        return set()
+    name = part.name
+    if name == "BGP":
+        return {t for triple in part.triples for t in triple if isinstance(t, Variable)}
+    if name == "Join":
+        return _alwaysBoundVars(part.p1) | _alwaysBoundVars(part.p2)
+    if name == "Union":
+        return _alwaysBoundVars(part.p1) & _alwaysBoundVars(part.p2)
+    if name in ("LeftJoin", "Minus"):
+        return _alwaysBoundVars(part.p1)
+    if name in ("Filter", "Extend"):
+        return _alwaysBoundVars(part.p)
+    if name == "Graph":
+        res = _alwaysBoundVars(part.p)
+        if isinstance(part.term, Variable):
+            res.add(part.term)
+        return res
+    if name == "ToMultiSet" and isinstance(part.p, CompValue):
+        return set(part.p._pushVars or ())
+    if name == "ServiceGraphPattern":
+        # The endpoint gets the values already known, and does the join
+        res = set()
+        traverse(part, functools.partial(_findVars, res=res))
+        return res
     return set()
 
 
@@ -873,6 +913,7 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
     # depth-first recursive generation of mapped query tree
     M = translateGroupGraphPattern(q.where)
     where_scope = _inScopeVars(M)
+    always_bound = _alwaysBoundVars(M)
 
     for clause in (q.projection, q.groupby, q.having, q.orderby):
         _checkNestedQueries(clause)
@@ -1002,6 +1043,20 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
             )
         else:
             M = CompValue("Slice", p=M, start=offset)
+
+    if q.name == "SubSelect":
+        # The variables whose values can be passed into the subquery before it
+        # is evaluated, without changing what joining its results would give.
+        # LIMIT and OFFSET count all solutions, and aggregates all solutions
+        # of a group.
+        push_vars: set[Variable] = set()
+        if not q.limitoffset:
+            push_vars = always_bound.intersection(PV)
+            if aggregate:
+                push_vars &= {c for c in conditions if isinstance(c, Variable)}
+        M["_pushVars"] = push_vars
+        # Distinct, Reduced and Slice don't have it yet
+        M["PV"] = PV
 
     return M, PV
 

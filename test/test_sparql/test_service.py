@@ -678,6 +678,28 @@ def test_service_query_declares_prefixes_and_base(
     assert [record.getMessage() for record in caplog.records] == []
 
 
+def test_service_in_subquery_gets_outer_values(
+    function_httpmock: ServedBaseHTTPServerMock,
+) -> None:
+    # Without the value of ?s, the endpoint would return all it knows.
+    query = f"""
+    SELECT ?s ?var WHERE {{
+        VALUES ?s {{ <http://example.org/a> }}
+        {{ SELECT ?s ?var WHERE {{
+            SERVICE <{function_httpmock.url}/sparql> {{ ?s ?p ?var }}
+        }} }}
+    }}
+    """
+    function_httpmock.responses[MethodName.GET].append(
+        make_select_response({"var": "x"})
+    )
+
+    assert len(Graph().query(query)) == 1
+    (request,) = function_httpmock.requests[MethodName.GET]
+    (service_query,) = request.path_query["query"]
+    assert service_query.endswith("VALUES (?s) {(<http://example.org/a>)}")
+
+
 def find_service_patterns(query: str) -> list[CompValue]:
     """Get the SERVICE patterns in the algebra of a query."""
     patterns: list[CompValue] = []
