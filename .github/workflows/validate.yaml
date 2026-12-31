@@ -130,7 +130,7 @@ jobs:
     if: *full-validation
     permissions:
       contents: read
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -179,7 +179,7 @@ jobs:
   extra-tasks:
     permissions:
       contents: read
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     strategy:
       fail-fast: false
       matrix:
@@ -241,7 +241,7 @@ jobs:
     needs: [validate, web-tests]
     outputs:
       artifact_id: ${{ steps.stage.outputs.artifact-id }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -290,7 +290,7 @@ jobs:
     if: ${{ always() }}
     needs: [core, validate, web-tests, extra-tasks, coverage, docker-build]
     permissions: {}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
       - name: Reject cancelled workflows
         if: ${{ cancelled() }}
@@ -337,7 +337,7 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
       - uses: actions/checkout@v7
         with:
