@@ -11,9 +11,6 @@ on:
 
 env:
   FORCE_COLOR: 1
-  XDG_CACHE_HOME: ${{ github.workspace }}/.var/cache
-  UV_CACHE_DIR: ${{ github.workspace }}/.var/cache/uv
-  PIP_CACHE_DIR: ${{ github.workspace }}/.var/cache/pip
 
 concurrency:
   # Supersede older PR and push runs, but keep queue and manual runs independent.
@@ -61,22 +58,12 @@ jobs:
             TOXENV_SUFFIX: "-docs"
     steps: &validation-steps
       - uses: actions/checkout@v7
-      - name: Cache XDG_CACHE_HOME
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.XDG_CACHE_HOME }}
-          # Core on main shares the standard Linux key. Variants can restore
-          # standard dependencies but save their own cache under a distinct key.
-          key: validation-v2-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.python-version }}${{ matrix.suffix }}-deps-${{ hashFiles('pyproject.toml', 'uv.lock', 'tox.ini', 'devtools/constraints.min') }}
-          restore-keys: |
-            validation-v2-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.python-version }}-deps-
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - uses: astral-sh/setup-uv@v7
         with:
-          # The dependency cache above already includes uv.
           enable-cache: false
       - name: Install Task
         uses: go-task/setup-task@v2
@@ -161,21 +148,12 @@ jobs:
             python-version: "3.11"
     steps:
       - uses: actions/checkout@v7
-      - name: Cache XDG_CACHE_HOME
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.XDG_CACHE_HOME }}
-          key: ${{ github.job }}-xdg-v1-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('**/pyproject.toml', '**/uv.lock', '**/*requirements*.txt', '**/*requirements*.in') }}
-          restore-keys: |
-            ${{ github.job }}-xdg-v1-${{ runner.os }}-${{ matrix.python-version }}-
-            ${{ github.job }}-xdg-v1-${{ runner.os }}-
       - name: Set up Python ${{env.DEFAULT_PYTHON}}
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - uses: astral-sh/setup-uv@v7
         with:
-          # The dependency cache above already includes uv.
           enable-cache: false
       - name: Install Task
         uses: go-task/setup-task@v2
@@ -224,6 +202,8 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
       - name: Install coverage tools
         run: |
           uv sync --frozen --only-group coverage --no-install-project
@@ -321,6 +301,8 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.coverage.outputs.artifact_id }}
