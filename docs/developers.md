@@ -361,7 +361,7 @@ Please do *not* commit tests you know will fail, even if you're just pointing ou
 The advisory `Performance` workflow runs on pull requests to `main` that touch
 RDFLib, the benchmarks or their tests, the project dependencies or the
 workflow itself. It compares GitHub's test merge commit with its first parent,
-the revision of `main` used for that merge. Both run on one `ubuntu-latest`
+the revision of `main` used for that merge. Both run on one `blacksmith-4vcpu-ubuntu-2604`
 runner using Python 3.12. The runner label matches core validation. The
 workflow runs independently of `CI passed`. A manual run compares the selected
 revision with itself to measure noise.
@@ -507,25 +507,9 @@ the tested merge group SHA, which may differ from the final squash commit.
 Other uploads keep their original refs. To refresh coverage for the exact
 commit on `main`, run `Validate` manually on `main` from the Actions tab.
 
-Full runs request one GitHub-hosted macOS runner for all Python versions.
-The first step records `runner_started`. If the job returns `failure`,
-`cancelled` or `abandoned` without reporting the marker, an active workflow
-can retry once on Avrea. GitHub can report `abandoned` when no runner was
-allocated, even if the Actions UI shows the job as cancelled.
-Both runners use tox's automatic parallelism. A failure after the marker is
-reported blocks the merge, as does a failed retry. A missing marker can
-also mean the runner stopped before it could send its outputs.
-
-After a recovery, the original attempt can still appear red. Check the
-`CI passed` log for the two results and the recovery notice. Coverage uses
-only the successful macOS job. A pending allocation has no result yet and
-cannot trigger a retry until GitHub concludes the job.
-
-Before queueing the rollout, confirm that the Avrea app can serve this
-repository and has available credit. Check the first merge group's SHA,
-coverage and required check. Runner labels live in `validate.yaml`.
-To roll back the fallback independently, revert the macOS changes while
-keeping the event selection and full validation requirement intact.
+GitHub Actions jobs run on Blacksmith. Full validation runs each supported
+Python version in a separate job on Ubuntu, Windows and macOS. Each matrix
+job uploads its own test reports and coverage data.
 
 Keep the pull request trigger free of path filters so GitHub can report the
 check for every change. GitHub can still defer or skip a workflow for reasons
