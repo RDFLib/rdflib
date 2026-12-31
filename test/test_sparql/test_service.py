@@ -37,7 +37,7 @@ _CAPTION = Literal("John Lilburne")
 
 
 @pytest.fixture(scope="module")
-def service_endpoint(fuseki_dataset: str) -> Iterator[str]:
+def seeded_service_endpoint(fuseki_dataset: str) -> Iterator[str]:
     """Seed the shared default graph and remove only these triples afterwards."""
     connector = SPARQLConnector(update_endpoint=f"{fuseki_dataset}/update", timeout=30)
     data = """
@@ -56,8 +56,15 @@ def service_endpoint(fuseki_dataset: str) -> Iterator[str]:
         connector.update("DELETE DATA {" + data + "}")
 
 
+@pytest.fixture
+def service_endpoint(seeded_service_endpoint: str, network_timeout: None) -> str:
+    return seeded_service_endpoint
+
+
 @pytest.mark.testcontainer
 def test_service(service_endpoint: str) -> None:
+    # SERVICE uses the process socket timeout for its HTTP requests.
+    assert socket.getdefaulttimeout() is not None
     g = Graph()
     q = """
         SELECT ?p ?o
