@@ -14,18 +14,21 @@ EXAMPLES_DIR = FILE_PATH.parent.parent / "examples"
 
 def generate_example_cases() -> Iterable[ParameterSet]:
     for example_file in EXAMPLES_DIR.glob("*.py"):
-        if example_file.name == "__init__.py":
-            # this is not an example ...
+        if example_file.name in {"__init__.py", "sparqlstore_example.py"}:
             continue
-        # The extensive jobs start a local Fuseki server for this example.
-        marks = (
-            ()
-            if example_file.name == "sparqlstore_example.py"
-            else (pytest.mark.webtest,)
-        )
-        yield pytest.param(example_file, id=example_file.name, marks=marks)
+        yield pytest.param(example_file, id=example_file.name)
 
 
+@pytest.mark.testcontainer
+def test_sparqlstore_example(fuseki_dataset: str) -> None:
+    subprocess.run(
+        [sys.executable, str(EXAMPLES_DIR / "sparqlstore_example.py"), fuseki_dataset],
+        check=True,
+        timeout=120,
+    )
+
+
+@pytest.mark.webtest
 @pytest.mark.parametrize(["example_file"], list(generate_example_cases()))
 def test_example(example_file: Path) -> None:
     """

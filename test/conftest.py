@@ -20,7 +20,7 @@ from .data import TEST_DATA_DIR
 from .utils.earl import EARLReporter
 from .utils.httpservermock import ServedBaseHTTPServerMock
 
-pytest_plugins = [EARLReporter.__module__]
+pytest_plugins = [EARLReporter.__module__, "test.utils.fuseki"]
 
 
 @pytest.fixture(scope="session")

@@ -137,6 +137,14 @@ uv sync --group tests
 uv run pytest
 ```
 
+Tests marked `testcontainer` require Docker. To run without Docker, use
+`uv run pytest -m "not testcontainer"`.
+
+The Fuseki tests build a shared image and start servers on dynamically
+assigned ports as needed. The dataset tests and SPARQLStore example use
+an in-memory dataset. The ConjunctiveGraph tests use TDB2 with a union
+default graph. No local Java installation or running Fuseki server is required.
+
 By default, tests of `SPARQLStore` against remote public endpoints are skipped.
 To enable them, add the flag:
 
