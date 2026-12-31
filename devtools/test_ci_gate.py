@@ -92,6 +92,19 @@ class CIGateTest(unittest.TestCase):
         minimum = min(versions, key=lambda v: tuple(map(int, v.split("."))))
         self.assertEqual(core["python-version"], minimum)
 
+    def test_validation_does_not_persist_dependency_caches(self) -> None:
+        workflow = load_workflow(WORKFLOW)
+        for variable in ("XDG_CACHE_HOME", "PIP_CACHE_DIR"):
+            with self.subTest(variable=variable):
+                self.assertNotIn(variable, workflow.get("env", {}))
+        for name, job in workflow["jobs"].items():
+            for step in job.get("steps", []):
+                action = step.get("uses", "").partition("@")[0]
+                with self.subTest(job=name, action=action):
+                    self.assertNotEqual(action.split("/")[:2], ["actions", "cache"])
+                    if action == "astral-sh/setup-uv":
+                        self.assertIs(step.get("with", {}).get("enable-cache"), False)
+
     def test_validation_runs_in_parallel_with_containers_only_on_linux(self) -> None:
         jobs = load_workflow(WORKFLOW)["jobs"]
         self.assertEqual(jobs["coverage"]["needs"], ["validate"])
