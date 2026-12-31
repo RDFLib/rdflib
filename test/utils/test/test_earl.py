@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,7 +12,7 @@ from test.utils.namespace import EARL
 
 
 @pytest.mark.parametrize("explicit", [False, True])
-def test_earl_worker_report(tmp_path: Path, explicit: bool) -> None:
+def test_earl_report_properties(tmp_path: Path, explicit: bool) -> None:
     identifier = URIRef("urn:test:case")
     graph = Graph().add((identifier, RDF.type, EARL.TestCase))
     manifest = Manifest(URIMapper(set()), graph, URIRef("urn:manifest"), "suite")
@@ -38,3 +40,59 @@ def test_earl_worker_report(tmp_path: Path, explicit: bool) -> None:
     expected = URIRef("urn:test:override") if explicit else identifier
     assert (None, EARL.test, expected) in result
     assert (None, EARL.outcome, EARL.passed) in result
+
+
+def test_earl_combines_worker_reports(tmp_path: Path) -> None:
+    # Run the same node ID on both workers, with a distinct EARL URI per worker.
+    case = tmp_path / "test_case.py"
+    case.write_text(
+        """\
+import os
+
+import pytest
+
+from test.utils.earl import PYTEST_PLUGIN_NAME
+
+worker = os.environ["PYTEST_XDIST_WORKER"]
+
+
+@pytest.mark.parametrize("rdf_test_uri", [f"urn:test:{worker}"], ids=["case"])
+def test_case(rdf_test_uri, pytestconfig):
+    # Make any worker write visible even if the controller writes last.
+    report = pytestconfig.pluginmanager.get_plugin(PYTEST_PLUGIN_NAME).report
+    report.output_file = report.output_file.with_name(f"{worker}.ttl")
+""",
+        encoding="utf-8",
+    )
+    output = tmp_path / "combined.ttl"
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "test.conftest",
+            "-n",
+            "2",
+            "--dist=each",
+            "--earl-output-file",
+            str(output),
+            str(case),
+        ],
+        cwd=Path(__file__).resolve().parents[3],
+        check=True,
+        timeout=60,
+    )
+
+    assert list(tmp_path.glob("*.ttl")) == [output]
+    graph = Graph().parse(output)
+    assertions = list(graph.subjects(RDF.type, EARL.Assertion))
+    assert len(assertions) == 2
+    assert {graph.value(a, EARL.test) for a in assertions} == {
+        URIRef("urn:test:gw0"),
+        URIRef("urn:test:gw1"),
+    }
+    for assertion in assertions:
+        result = graph.value(assertion, EARL.result, any=False)
+        assert result is not None
+        assert graph.value(result, EARL.outcome, any=False) == EARL.passed
