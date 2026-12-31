@@ -157,7 +157,7 @@ def collect_files(
     directory: Path, exclude_names: set[str] | None = None, pattern: str = "**/*"
 ) -> list[tuple[Path, str]]:
     result = []
-    for path in directory.glob(pattern):
+    for path in sorted(directory.glob(pattern)):
         if not path.is_file():
             continue
         if exclude_names is not None and path.name in exclude_names:
@@ -261,7 +261,7 @@ def make_cases(
 ) -> Iterable[ParameterSet]:
     if formats is None:
         formats = get_formats()
-    for testfmt in formats:
+    for testfmt in sorted(formats):
         # if testfmt == "hext":
         #     continue
         logging.debug("testfmt = %s", testfmt)

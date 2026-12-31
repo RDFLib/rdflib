@@ -64,7 +64,7 @@ def make_test_query_construct_format_cases() -> Iterable[ParameterSet]:
     ) in itertools.product(response_format_encodings, graphs):
         response_body = expected_graph.serialize(format=mime_type, encoding=encoding)
 
-        for content_type in content_types:
+        for content_type in sorted(content_types, key=str):
             if content_type is None:
                 content_type = f"{mime_type};charset={encoding}"
             response_headers: dict[str, list[str]] = {"Content-Type": [content_type]}

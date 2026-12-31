@@ -112,7 +112,7 @@ def get_cases():
             if tfile.endswith("n3")
         ]
         tfiles += files
-    for tfile in set(tfiles):
+    for tfile in sorted(set(tfiles)):
         gname = tfile.split("/swap-n3/swap/test/")[1][:-3].translate(
             str.maketrans("-/", "__")
         )
@@ -124,7 +124,7 @@ def get_cases():
         # e.skip = True
         gt = deepcopy(generictest)
         gt.__doc__ = tfile
-        yield gt, e
+        yield pytest.param(gt, e, id=gname)
 
 
 @pytest.mark.parametrize("gt, envelope", list(get_cases()))
