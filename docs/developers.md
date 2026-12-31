@@ -137,6 +137,12 @@ uv sync --group tests
 uv run pytest
 ```
 
+Local pytest runs are serial by default. To run the same test selection as
+core CI, use `uv run --extra rdf4j --extra graphdb --extra jelly pytest -n auto --dist=loadgroup -m "not webtest"`.
+The worker count follows the available CPUs. Use `-n 2` for two workers or
+omit `-n auto --dist=loadgroup` to reproduce a failure in one process.
+Grouping keeps tests that share a container on the same worker.
+
 Tests marked `testcontainer` require Docker. To run without Docker, use
 `uv run pytest -m "not testcontainer"`.
 

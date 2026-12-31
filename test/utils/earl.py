@@ -7,14 +7,13 @@ from __future__ import annotations
 import enum
 import logging
 from collections import OrderedDict
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     TypeVar,
-    cast,
 )
 
 import _pytest.config.argparsing
@@ -26,7 +25,7 @@ from rdflib.namespace import DC, DOAP, FOAF
 from rdflib.plugins.stores.memory import Memory
 from test.utils import GraphHelper
 from test.utils.dawg_manifest import ManifestEntry
-from test.utils.namespace import EARL, MF, RDFT
+from test.utils.namespace import EARL, RDFT
 
 if TYPE_CHECKING:
     from _pytest.main import Session
@@ -221,28 +220,26 @@ class TestResult(enum.Enum):
     SKIP = enum.auto()
 
 
-class TestReportHelper:
-    @classmethod
-    def get_rdf_test_uri(cls, report: TestReport) -> URIRef | None:
-        return next(
-            (
-                cast(URIRef, item[1])
-                for item in report.user_properties
-                if item[0] == RDFT.Test
-            ),
-            None,
-        )
+# xdist forwards report properties from workers to the controller. Keep both
+# keys and values plain strings rather than sending RDF terms or manifests.
+_TEST_URI = str(RDFT.Test)
+_REPORT_PREFIX = "rdflib.earl.report_prefix"
 
-    @classmethod
-    def get_manifest_entry(cls, report: TestReport) -> ManifestEntry | None:
-        return next(
-            (
-                cast(ManifestEntry, item[1])
-                for item in report.user_properties
-                if item[0] == MF.ManifestEntry
-            ),
-            None,
-        )
+
+def report_properties(params: Mapping[str, object]) -> Iterator[tuple[str, str]]:
+    """Extract the EARL metadata that must survive a worker round trip."""
+    rdf_test_uri = params.get("rdf_test_uri")
+    if rdf_test_uri is not None and not isinstance(rdf_test_uri, str):
+        logger.warning("rdf_test_uri is not a URIRef or a string, ignoring it")
+        rdf_test_uri = None
+    entry = params.get("manifest_entry")
+    if isinstance(entry, ManifestEntry):
+        if rdf_test_uri is None:
+            rdf_test_uri = entry.identifier
+        if entry.manifest.report_prefix is not None:
+            yield _REPORT_PREFIX, str(entry.manifest.report_prefix)
+    if rdf_test_uri is not None:
+        yield _TEST_URI, str(rdf_test_uri)
 
 
 @dataclass(eq=False)
@@ -318,20 +315,14 @@ class EARLReporter:
         output_file = self.output_dir / f"{report_prefix}{self.output_suffix}.ttl"
         return EARLReport(self, output_file)
 
-    def get_report_for(self, entry: ManifestEntry | None) -> EARLReport | None:
+    def get_report_for(self, prefix: str | None) -> EARLReport | None:
         if self.report:
             return self.report
-        if entry is None:
+        if prefix is None:
             return None
-        manifest = entry.manifest
-        logger.debug("manifest = %s", manifest)
-        if manifest.report_prefix is None:
-            return None
-        report = self.prefix_reports.get(manifest.report_prefix)
+        report = self.prefix_reports.get(prefix)
         if report is None:
-            report = self.prefix_reports[manifest.report_prefix] = (
-                self.make_report_with_prefix(manifest.report_prefix)
-            )
+            report = self.prefix_reports[prefix] = self.make_report_with_prefix(prefix)
         return report
 
     @pytest.hookimpl(hookwrapper=True)
@@ -345,43 +336,16 @@ class EARLReporter:
         if not hasattr(item, "callspec"):
             return
         callspec: CallSpec2 = getattr(item, "callspec")
-        rdf_test_uri = callspec.params.get("rdf_test_uri")
-        if rdf_test_uri is not None:
-            if isinstance(rdf_test_uri, str):
-                rdf_test_uri = URIRef(rdf_test_uri)
-            if isinstance(rdf_test_uri, URIRef):
-                report.user_properties.append((RDFT.Test, rdf_test_uri))
-            else:
-                logger.warning(
-                    "rdf_test_uri parameter is not a URIRef or a str, ignoring it"
-                )
-
-        manifest_entry = callspec.params.get("manifest_entry")
-        if manifest_entry is not None:
-            report.user_properties.append((MF.ManifestEntry, manifest_entry))
-
-    @classmethod
-    def get_rdf_test_uri(
-        cls, rdf_test_uri: URIRef | None, manifest_entry: ManifestEntry | None
-    ) -> URIRef | None:
-        if rdf_test_uri is not None:
-            return rdf_test_uri
-        if manifest_entry is not None:
-            return manifest_entry.identifier
-        return None
+        report.user_properties.extend(report_properties(callspec.params))
 
     def append_result(self, report: TestReport, test_result: TestResult) -> None:
-        rdf_test_uri = TestReportHelper.get_rdf_test_uri(report)
-        manifest_entry = TestReportHelper.get_manifest_entry(report)
-        rdf_test_uri = self.get_rdf_test_uri(rdf_test_uri, manifest_entry)
-        logger.debug(
-            "rdf_test_uri = %s, manifest_entry = %s", rdf_test_uri, manifest_entry
-        )
-        if rdf_test_uri is None:
-            # nothing to report with
+        properties = dict(report.user_properties)
+        test_uri = properties.get(_TEST_URI)
+        if not isinstance(test_uri, str):
             return
-        earl_report = self.get_report_for(manifest_entry)
-        logger.debug("earl_report = %s, test_result = %s", earl_report, test_result)
+        rdf_test_uri = URIRef(test_uri)
+        prefix = properties.get(_REPORT_PREFIX)
+        earl_report = self.get_report_for(prefix if isinstance(prefix, str) else None)
         if earl_report is None:
             return
         if test_result is TestResult.PASS:
@@ -420,6 +384,9 @@ class EARLReporter:
                 self.append_result(report, TestResult.ERROR)
 
     def pytest_sessionfinish(self, session: Session):
+        # Only the controller receives all the results for a distributed run.
+        if hasattr(session.config, "workerinput"):
+            return
         if self.report is not None:
             self.report.write()
         for report in self.prefix_reports.values():

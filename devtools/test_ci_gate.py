@@ -101,11 +101,13 @@ class CIGateTest(unittest.TestCase):
         self.assertIn("web-tests", jobs["coverage"]["needs"])
         commands = [step["run"] for step in web["steps"] if "run" in step]
         self.assertEqual(sum("-m webtest" in cmd for cmd in commands), 1)
+        self.assertFalse(any("-n" in cmd.split() for cmd in commands))
         for job in ("core", "validate"):
             step = next(
                 s for s in jobs[job]["steps"] if s.get("name") == "Run validation"
             )
             args = step["env"]["TOX_PYTEST_EXTRA_ARGS"]
+            self.assertIn("-n auto --dist=loadgroup", args)
             self.assertIn("not webtest", args)
             self.assertIn("not (testcontainer or webtest)", args)
 

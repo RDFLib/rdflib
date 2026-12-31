@@ -320,7 +320,7 @@ class TestNamespacePrefix:
             (None, TypeError),
             (3, TypeError),
             (URIRef("urn:example:"), TypeError),
-            (BNode(), TypeError),
+            pytest.param(BNode(), TypeError, id="bnode"),
             (Literal("rdf:type"), TypeError),
         ],
     )

@@ -61,12 +61,10 @@ def test_matmul_rmatmul_delimiters():
     assert str(classA) == "( ex:E OR ex:F OR ( ex:someProp SOME ex:D ) )"
 
 
-def test_infixowl_serialization():
-    # g1 = Graph()
-    # g2 = Graph()
-
-    # g1.bind("ex", EXNS)
-    # g2.bind("ex", EXNS)
+def test_infixowl_serialization(monkeypatch: pytest.MonkeyPatch) -> None:
+    graph = Graph(identifier=CONTEXT0)
+    graph.bind("ex", EXNS)
+    monkeypatch.setattr(Individual, "factoryGraph", graph)
 
     prop = Property(EXNS.someProp, baseType=OWL.DatatypeProperty)
 

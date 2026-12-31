@@ -695,7 +695,7 @@ def generate_create_input_source_cases() -> Iterable[ParameterSet]:
         "hext": VARIANTS_DIR / "simple_triple.hext",
         None: VARIANTS_DIR / "simple_triple.ttl",
     }
-    formats = set(input_paths.keys())
+    formats = input_paths.keys()
 
     for use_source, use_location, use_file, use_data in itertools.product(
         (True, False), (True, False), (True, False), (True, False)

@@ -101,6 +101,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Only Linux jobs other than the docs build run container tests.
           TOX_PYTEST_EXTRA_ARGS: >-
+            -n auto --dist=loadgroup
             -m '${{ matrix.os == 'ubuntu-latest' && matrix.TOXENV_SUFFIX != '-docs'
                 && 'not webtest' || 'not (testcontainer or webtest)' }}'
           TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
