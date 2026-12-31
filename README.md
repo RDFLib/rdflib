@@ -62,7 +62,7 @@ Help with maintenance of all of the RDFLib family of packages is always welcome 
     * see [Releases](https://github.com/RDFLib/rdflib/releases)
 * `6.x.y` supports Python 3.7+ only. Many improvements over 5.0.0
     * see [Releases](https://github.com/RDFLib/rdflib/releases)
-* `5.x.y` supports Python 2.7 and 3.4+ and is [mostly backwards compatible with 4.2.2](https://rdflib.readthedocs.io/en/stable/upgrade4to5.html).
+* `5.x.y` supports Python 2.7 and 3.4+ and is [mostly backwards compatible with 4.2.2](https://rdflib.readthedocs.io/en/stable/upgrade4to5/).
 
 See <https://github.com/RDFLib/rdflib/releases/> for the release details.
 
@@ -225,7 +225,7 @@ python -m http.server --directory=htmlcov
 ## Contributing
 
 RDFLib survives and grows via user contributions!
-Please read our [contributing guide](https://rdflib.readthedocs.io/en/latest/CONTRIBUTING.html) and [developers guide](https://rdflib.readthedocs.io/en/latest/developers.html) to get started.
+Please read our [contributing guide](https://rdflib.readthedocs.io/en/latest/CONTRIBUTING/) and [developers guide](https://rdflib.readthedocs.io/en/latest/developers/) to get started.
 Please consider lodging Pull Requests here:
 
 * <https://github.com/RDFLib/rdflib/pulls>
@@ -238,6 +238,10 @@ To get a development environment consider using Gitpod or Google Cloud Shell.
 You can also raise issues here:
 
 * <https://github.com/RDFLib/rdflib/issues>
+
+## Sponsors
+
+<a href="https://www.blacksmith.sh/"><img src="https://raw.githubusercontent.com/RDFLib/rdflib/dd13d7155ecc03ea3009d6399751ce680cdacdc5/.github/sponsors/blacksmith.png" alt="CI powered by Blacksmith" width="280"></a>
 
 ## Support & Contacts
 For general "how do I..." queries, please use https://stackoverflow.com and tag your question with `rdflib`.

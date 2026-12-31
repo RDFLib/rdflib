@@ -277,3 +277,26 @@ def test_bind_keeps_rows_with_ill_typed_literals() -> None:
         (Literal(1), None, Literal(2)),
         (Literal(2), Literal(2024), None),
     ]
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        pytest.param('STRDT("bar"@en, xsd:string)', id="language-tagged"),
+        pytest.param("STRDT(42, xsd:string)", id="integer"),
+        pytest.param(
+            'STRDT("2010-06-21T11:28:01Z"^^xsd:dateTime, xsd:string)', id="datetime"
+        ),
+        pytest.param("STRDT(eg:IRI, xsd:string)", id="iri"),
+        pytest.param('STRDT("123", "xsd:integer")', id="datatype-not-an-iri"),
+    ],
+)
+def test_strdt_error_leaves_result_unbound(expression: str) -> None:
+    """STRDT takes a simple literal and an IRI; anything else is an error."""
+    graph = Graph()
+    query = f"""
+    PREFIX eg: <{EG}>
+    PREFIX xsd: <{XSD}>
+    SELECT ?x ?r WHERE {{ BIND(1 AS ?x) BIND({expression} AS ?r) }}
+    """
+    assert [tuple(row) for row in graph.query(query)] == [(Literal(1), None)]  # type: ignore[arg-type]
