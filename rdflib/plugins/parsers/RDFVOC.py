@@ -1,4 +1,4 @@
-from rdflib.namespace import RDF  # noqa: N999
+from rdflib.namespace._RDF import RDF  # noqa: N999
 from rdflib.term import URIRef
 
 
