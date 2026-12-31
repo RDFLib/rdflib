@@ -206,6 +206,7 @@ class ToxInstallTest(unittest.TestCase):
         config.read(Path(__file__).resolve().parents[1] / "tox.ini", encoding="utf-8")
         shared = config["testenv"]
         self.assertIn("uv sync --active", shared["commands_pre"])
+        self.assertNotIn("--no-install-project", shared["commands_pre"])
         self.assertTrue(shared.getboolean("skip_install", fallback=False))
         self.assertNotIn("setuptools", shared.get("deps", ""))
 
