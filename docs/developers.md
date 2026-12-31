@@ -511,6 +511,10 @@ GitHub Actions jobs run on Blacksmith. Full validation runs each supported
 Python version in a separate job on Ubuntu, Windows and macOS. Each matrix
 job uploads its own test reports and coverage data.
 
+Core and matrix jobs exclude tests marked `webtest`. Full validation runs
+these tests once in a required Ubuntu job on Python 3.11, in parallel with
+the matrix. Its coverage is included in the combined report.
+
 Keep the pull request trigger free of path filters so GitHub can report the
 check for every change. GitHub can still defer or skip a workflow for reasons
 such as fork approval, merge conflicts, or a CI-skip commit message. Resolve the

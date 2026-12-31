@@ -33,6 +33,7 @@ class CoverageArtifactsTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.directory = self.root / "coverage downloads"
         self.workflow = load_workflow(WORKFLOW)
+        self.workflow["jobs"]["coverage"]["needs"] = ["validate"]
         self.workflow["jobs"]["validate"]["strategy"]["matrix"] = {
             "python-version": ["3.13"],
             "os": ["ubuntu-latest", "windows-latest"],
@@ -87,9 +88,14 @@ class CoverageArtifactsTest(unittest.TestCase):
         self.assertEqual(combine.call_args.args[0][-2:], list(map(str, paths)))
 
     def test_missing_macos_version_stops_combine(self):
+        self.assert_missing_artifact_rejected("coverage-3.13-macos-latest")
+
+    def test_missing_web_coverage_stops_combine(self):
+        self.assert_missing_artifact_rejected("coverage-web")
+
+    def assert_missing_artifact_rejected(self, missing):
         self.workflow = load_workflow(WORKFLOW)
         names = expected_artifacts(self.workflow)
-        missing = "coverage-3.13-macos-latest"
         self.assertIn(missing, names)
         self.pages = [
             {
@@ -123,7 +129,7 @@ class CoverageArtifactsTest(unittest.TestCase):
         self.pages = [{"artifacts": [{"name": remaining, "expired": False}]}]
         self.write_data(self.directory)
         missing = sorted(expected_artifacts(self.workflow) - {remaining})
-        self.assertEqual(len(missing), 17)
+        self.assertEqual(len(missing), 18)
         self.assert_rejected("Missing coverage artifacts: " + ", ".join(missing))
         self.assert_rejected("Rerun all jobs")
 
@@ -226,7 +232,8 @@ class MatrixTest(unittest.TestCase):
     def test_real_matrix_and_upload_template(self):
         workflow = load_workflow(WORKFLOW)
         names = expected_artifacts(workflow)
-        self.assertEqual(len(names), 18)
+        self.assertEqual(len(names), 19)
+        self.assertIn("coverage-web", names)
         self.assertIn("coverage-3.11-ubuntu-latest-extensive-min", names)
         self.assertIn("coverage-3.11-ubuntu-latest", names)
         self.assertIn("coverage-3.15-ubuntu-latest", names)
@@ -243,7 +250,7 @@ class MatrixTest(unittest.TestCase):
         )
         upload["with"]["name"] += "-new"
         self.assertIn("coverage-3.16-windows-latest-new", expected_artifacts(changed))
-        self.assertEqual(len(expected_artifacts(changed)), 21)
+        self.assertEqual(len(expected_artifacts(changed)), 22)
 
     def test_documented_include_semantics(self):
         self.assertEqual(
