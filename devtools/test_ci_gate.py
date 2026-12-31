@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import unittest
+from configparser import ConfigParser
 from pathlib import Path
 from typing import Any
 
@@ -197,3 +198,17 @@ class CIGateTest(unittest.TestCase):
                     check=True,
                 )
                 self.assertEqual(result.stdout.strip(), expected)
+
+
+class ToxInstallTest(unittest.TestCase):
+    def test_uv_installs_project_except_in_minimum_dependency_job(self) -> None:
+        config = ConfigParser(interpolation=None)
+        config.read(Path(__file__).resolve().parents[1] / "tox.ini", encoding="utf-8")
+        shared = config["testenv"]
+        self.assertIn("uv sync --active", shared["commands_pre"])
+        self.assertTrue(shared.getboolean("skip_install", fallback=False))
+        self.assertNotIn("setuptools", shared.get("deps", ""))
+
+        minimum = config["testenv:py311-extensive-min"]
+        self.assertFalse(minimum.getboolean("skip_install", fallback=True))
+        self.assertIn("PIP_CONSTRAINT", minimum["setenv"])
