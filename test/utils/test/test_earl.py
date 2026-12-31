@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -80,6 +81,7 @@ def test_case(rdf_test_uri, pytestconfig):
             str(case),
         ],
         cwd=Path(__file__).resolve().parents[3],
+        env={**os.environ, "PYTEST_ADDOPTS": ""},
         check=True,
         timeout=60,
     )
