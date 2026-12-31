@@ -17,10 +17,15 @@ def generate_example_cases() -> Iterable[ParameterSet]:
         if example_file.name == "__init__.py":
             # this is not an example ...
             continue
-        yield pytest.param(example_file, id=f"{example_file.relative_to(EXAMPLES_DIR)}")
+        # The extensive jobs start a local Fuseki server for this example.
+        marks = (
+            ()
+            if example_file.name == "sparqlstore_example.py"
+            else (pytest.mark.webtest,)
+        )
+        yield pytest.param(example_file, id=example_file.name, marks=marks)
 
 
-@pytest.mark.webtest
 @pytest.mark.parametrize(["example_file"], list(generate_example_cases()))
 def test_example(example_file: Path) -> None:
     """
