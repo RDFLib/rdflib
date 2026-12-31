@@ -1560,6 +1560,34 @@ def test_exists_graph_pattern_evaluation(
 
 
 @pytest.mark.parametrize(
+    "aggregate, values, expected",
+    [
+        ("MIN", "<urn:ex:b> <urn:ex:a> 1", URIRef("urn:ex:a")),
+        ("MAX", "<urn:ex:a> <urn:ex:b>", URIRef("urn:ex:b")),
+        # Literals were already returned unchanged.
+        ("MIN", '"b"@en "a"@en', Literal("a", lang="en")),
+        ("MAX", "1 <urn:ex:a>", Literal(1)),
+    ],
+)
+def test_min_max_return_the_term(aggregate: str, values: str, expected) -> None:
+    """MIN and MAX return the smallest or largest term itself, so an IRI stays an IRI.
+
+    SPARQL 1.1 sections 18.5.1.5 and 18.5.1.6 order the values as ORDER BY does
+    (section 15.1), where IRIs sort before literals.
+    """
+    query = f"SELECT ({aggregate}(?o) AS ?x) {{ VALUES ?o {{ {values} }} }}"
+    value = Graph().query(query).bindings[0][Variable("x")]
+    assert (type(value), value) == (type(expected), expected)
+
+
+def test_min_max_return_a_blank_node() -> None:
+    query = "SELECT (MIN(?o) AS ?min) (MAX(?o) AS ?max) { BIND(BNODE() AS ?o) }"
+    (row,) = Graph().query(query).bindings
+    assert isinstance(row[Variable("min")], BNode)
+    assert row[Variable("min")] == row[Variable("max")]
+
+
+@pytest.mark.parametrize(
     "query",
     [
         "SELECT * WHERE { ?s a rdfs:Class } VALUES (?s ?n) { (rdfs:Class 1) }",

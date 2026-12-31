@@ -183,7 +183,11 @@ class Extremum(Accumulator):
     def set_value(self, bindings: MutableMapping[Variable, Identifier]) -> None:
         if self.value is not None:
             # simply do not set if self.value is still None
-            bindings[self.var] = Literal(self.value)
+            # An IRI or a blank node is returned as it is, not as a literal
+            value = self.value
+            bindings[self.var] = (
+                value if isinstance(value, Identifier) else Literal(value)
+            )
 
     def update(self, row: FrozenBindings, aggregator: Aggregator) -> None:
         try:

@@ -13,9 +13,6 @@ vars:
   VENV_PYTHON: "{{.RUN_PREFIX}} python"
     # The python interpreter to use.
   PYTHON: python
-  # Truthish values ("true", "1", etc.) results in java being installed as a
-  # system dependency.
-  INSTALL_SYSTEM_DEPS_JAVA: "false"
   # Truthish values ("true", "1", etc.) results in extras being installed with
   # pip.
   INSTALL_EXTRAS: "false"
@@ -25,7 +22,6 @@ vars:
   # The python version for which tox should run, empty string does not restrict
   # python versions.
   TOX_PYTHON_VERSION: ""
-  TEST_HARNESS: '{{if (and (mustFromJson .EXTENSIVE) (not (eq OS "windows")))}}./with-fuseki.sh{{end}} '
   # Truthish values ("true", "1", etc.) results in github specific things being
   # done.
   WITH_GITHUB_ACTIONS: "false"
@@ -100,7 +96,6 @@ tasks:
         {{if .TOX_PYTEST_ARGS}}TOX_PYTEST_ARGS={{shellQuote .TOX_PYTEST_ARGS}}{{end}} \
         {{if .TOX_JUNIT_XML_PREFIX}}TOX_JUNIT_XML_PREFIX={{shellQuote .TOX_JUNIT_XML_PREFIX}}{{end}} \
         {{if .COVERAGE_FILE}}COVERAGE_FILE={{shellQuote .COVERAGE_FILE}}{{end}} \
-        {{.TEST_HARNESS}} \
         tox \
           {{.CLI_ARGS}}
     env:
@@ -108,7 +103,7 @@ tasks:
   test:
     desc: Run tests
     cmds:
-      - '{{.TEST_HARNESS}}{{.RUN_PREFIX}} pytest {{if (mustFromJson .WITH_COVERAGE)}}--cov --cov-report={{end}} {{.CLI_ARGS}}'
+      - '{{.RUN_PREFIX}} pytest {{if (mustFromJson .WITH_COVERAGE)}}--cov --cov-report={{end}} {{.CLI_ARGS}}'
   ruff:
     desc: Lint Python and sort imports with Ruff
     cmds:
@@ -355,7 +350,7 @@ tasks:
     desc: Run tests without internet access
     cmds:
       - |
-        {{.TEST_HARNESS}}{{.RUN_PREFIX}} firejail --net=none -- pytest -m "not webtest" {{.CLI_ARGS}}
+        {{.RUN_PREFIX}} firejail --net=none -- pytest -m "not testcontainer" {{.CLI_ARGS}}
   _rimraf:
     # This task is a utility task for recursively removing directories, it is
     # similar to rm -rf but not identical, and it should work wherever there is
@@ -373,8 +368,8 @@ tasks:
 
   test:rdf4j:
     desc: Run fast tests against rdflib.contrib.rdf4j package
-    cmd: '{{.TEST_HARNESS}}{{.RUN_PREFIX}} pytest -m "not (testcontainer or webtest)" test/test_rdf4j'
+    cmd: '{{.RUN_PREFIX}} pytest -m "not testcontainer" test/test_rdf4j'
 
   test:rdf4j:all:
     desc: Run all tests against rdflib.contrib.rdf4j package
-    cmd: '{{.TEST_HARNESS}}{{.RUN_PREFIX}} pytest test/test_rdf4j'
+    cmd: '{{.RUN_PREFIX}} pytest test/test_rdf4j'

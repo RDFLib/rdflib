@@ -12,21 +12,6 @@ from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, Dataset, Graph, QuotedGraph
 from rdflib.store import Store
 from test.data import CHEESE, CONTEXT1, CONTEXT2, LIKES, PIZZA, TAREK
 
-# Will also run SPARQLUpdateStore tests against local SPARQL1.1 endpoint if
-# available. This assumes SPARQL1.1 query/update endpoints running locally at
-# http://localhost:3030/db/
-#
-# Testing SPARQLUpdateStore Dataset behavior needs a different endpoint behavior
-# than our ConjunctiveGraph tests in test_sparqlupdatestore.py!
-#
-# For the tests here to run, you can for example start fuseki with:
-# ./fuseki-server --mem --update /db
-
-# THIS WILL DELETE ALL DATA IN THE /db dataset
-
-HOST = "http://localhost:3030"
-DB = "/db/"
-
 pluginstores = []
 
 for s in plugin.plugins(None, Store):
@@ -37,15 +22,9 @@ for s in plugin.plugins(None, Store):
         continue
 
     if s.name == "SPARQLUpdateStore":
-        from urllib.request import urlopen
-
-        try:
-            with urlopen(HOST, timeout=5) as response:
-                assert len(response.read()) > 0
-        except Exception:
-            continue
-
-    pluginstores.append(s.name)
+        pluginstores.append(pytest.param(s.name, marks=pytest.mark.testcontainer))
+    else:
+        pluginstores.append(pytest.param(s.name))
 
 
 @pytest.fixture(
@@ -74,8 +53,8 @@ def get_dataset(request):
         except Exception:
             pass
     elif store == "SPARQLUpdateStore":
-        root = HOST + DB
-        path = root + "sparql", root + "update"
+        root = request.getfixturevalue("fuseki_dataset")
+        path = f"{root}/sparql", f"{root}/update"
     else:
         path = tempfile.mkdtemp()
 

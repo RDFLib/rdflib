@@ -14,13 +14,20 @@ EXAMPLES_DIR = FILE_PATH.parent.parent / "examples"
 
 def generate_example_cases() -> Iterable[ParameterSet]:
     for example_file in EXAMPLES_DIR.glob("*.py"):
-        if example_file.name == "__init__.py":
-            # this is not an example ...
+        if example_file.name in {"__init__.py", "sparqlstore_example.py"}:
             continue
-        yield pytest.param(example_file, id=f"{example_file.relative_to(EXAMPLES_DIR)}")
+        yield pytest.param(example_file, id=example_file.name)
 
 
-@pytest.mark.webtest
+@pytest.mark.testcontainer
+def test_sparqlstore_example(fuseki_dataset: str) -> None:
+    subprocess.run(
+        [sys.executable, str(EXAMPLES_DIR / "sparqlstore_example.py"), fuseki_dataset],
+        check=True,
+        timeout=120,
+    )
+
+
 @pytest.mark.parametrize(["example_file"], list(generate_example_cases()))
 def test_example(example_file: Path) -> None:
     """

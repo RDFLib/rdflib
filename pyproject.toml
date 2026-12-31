@@ -56,6 +56,7 @@ dev = [
 tests = [
     "pytest>=7.1.3,<10.0.0",
     "pytest-cov>=7,<8",
+    "pytest-xdist>=3.6,<4",
     "coverage[toml]>=7.10.6,<8.0.0",
     "types-setuptools>=68.0.0.3,<72.0.0.0",
     "setuptools>=68,<72",
@@ -206,7 +207,6 @@ filterwarnings = [
 ]
 markers = [
     "testcontainer: mark a test that uses testcontainer",
-    "webtest: mark a test as using the internet",
 ]
 # log_cli = true
 # log_cli_level = "DEBUG"

@@ -1,0 +1,10 @@
+@prefix : <#> .
+@prefix log: <http://www.w3.org/2000/10/swap/log#> .
+
+# A member can read the troop calendar if the roster lists them.
+{
+    <roster.n3> log:semantics ?roster .
+    ?roster log:includes { ?member :memberOf :Troop42 } .
+} => {
+    ?member :mayRead <calendar.n3> .
+} .
