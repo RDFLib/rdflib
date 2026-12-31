@@ -4,43 +4,28 @@ Simple examples showing how to use the SPARQLStore
 
 import socket
 import sys
-from urllib.request import urlopen
 
 from rdflib import Graph, Namespace, URIRef
 from rdflib.namespace import RDF, SKOS
 from rdflib.plugins.stores.sparqlstore import SPARQLStore, SPARQLUpdateStore
 from rdflib.term import Identifier, Literal
 
-# Shows examples of the useage of SPARQLStore and SPARQLUpdateStore against local SPARQL1.1 endpoint if
-# available. This assumes SPARQL1.1 query/update endpoints running locally at
-# http://localhost:3030/db/
-#
-# It uses the same endpoint as the test_dataset.py!
-#
-# For the tests here to run, you can for example start fuseki with:
-# ./fuseki-server --mem --update /db
-
-# THIS WILL ADD DATA TO THE /db dataset
-
-
-HOST = "http://localhost:3030"
+# Start a local SPARQL 1.1 endpoint with ./fuseki-server --mem --update /db
+# or pass a writable dataset URL as the first argument. This example adds data.
 
 if __name__ == "__main__":
     socket.setdefaulttimeout(30)
-    try:
-        with urlopen(HOST, timeout=5) as response:
-            assert len(response.read()) > 0
-    except Exception:
-        print(f"{HOST} is unavailable.")
-        sys.exit(126)
+    dataset = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3030/db"
+    query_endpoint = f"{dataset}/sparql"
+    update_endpoint = f"{dataset}/update"
 
     dbo = Namespace("http://dbpedia.org/ontology/")
     dbr = Namespace("http://dbpedia.org/resource/")
 
     # EXAMPLE Update Store:
     update_store = SPARQLUpdateStore(
-        query_endpoint="http://localhost:3030/db/sparql",
-        update_endpoint="http://localhost:3030/db/update",
+        query_endpoint=query_endpoint,
+        update_endpoint=update_endpoint,
     )
     graph = Graph(store=update_store, identifier="http://dbpedia.org")
     graph.add((dbr.Berlin, dbo.populationTotal, Literal(3)))
@@ -51,7 +36,7 @@ if __name__ == "__main__":
 
     # EXAMPLE Store 1: using a Graph with the Store type string set to "SPARQLStore"
     graph = Graph("SPARQLStore", identifier="http://dbpedia.org")
-    graph.open("http://localhost:3030/db/sparql")
+    graph.open(query_endpoint)
 
     pop = graph.value(URIRef("http://dbpedia.org/resource/Berlin"), dbo.populationTotal)
     assert isinstance(pop, Identifier)
@@ -64,7 +49,7 @@ if __name__ == "__main__":
     print()
 
     # EXAMPLE Query 2: using a SPARQLStore object directly
-    st = SPARQLStore(query_endpoint="http://localhost:3030/db/sparql")
+    st = SPARQLStore(query_endpoint=query_endpoint)
 
     for p in st.objects(
         URIRef("http://dbpedia.org/resource/Brisbane"), dbo.populationTotal
@@ -76,7 +61,7 @@ if __name__ == "__main__":
     # EXAMPLE Query 3: doing RDFlib triple navigation using SPARQLStore as a Graph()
     print("Triple navigation using SPARQLStore as a Graph():")
     graph = Graph("SPARQLStore", identifier="http://dbpedia.org")
-    graph.open("http://localhost:3030/db/sparql")
+    graph.open(query_endpoint)
     # we are asking DBPedia for 3 skos:Concept instances
     count = 0
 
@@ -88,7 +73,7 @@ if __name__ == "__main__":
 
     # EXAMPLE Query 4: doing RDFlib triple navigation using a Graph() with a SPARQLStore backend
     print("Triple navigation using a Graph() with a SPARQLStore backend:")
-    st = SPARQLStore(query_endpoint="http://localhost:3030/db/sparql")
+    st = SPARQLStore(query_endpoint=query_endpoint)
     graph = Graph(store=st)
     # we are asking DBPedia for 3 skos:Concept instances
     count = 0
