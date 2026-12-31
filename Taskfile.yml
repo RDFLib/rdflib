@@ -350,7 +350,7 @@ tasks:
     desc: Run tests without internet access
     cmds:
       - |
-        {{.RUN_PREFIX}} firejail --net=none -- pytest -m "not (testcontainer or webtest)" {{.CLI_ARGS}}
+        {{.RUN_PREFIX}} firejail --net=none -- pytest -m "not testcontainer" {{.CLI_ARGS}}
   _rimraf:
     # This task is a utility task for recursively removing directories, it is
     # similar to rm -rf but not identical, and it should work wherever there is
@@ -368,7 +368,7 @@ tasks:
 
   test:rdf4j:
     desc: Run fast tests against rdflib.contrib.rdf4j package
-    cmd: '{{.RUN_PREFIX}} pytest -m "not (testcontainer or webtest)" test/test_rdf4j'
+    cmd: '{{.RUN_PREFIX}} pytest -m "not testcontainer" test/test_rdf4j'
 
   test:rdf4j:all:
     desc: Run all tests against rdflib.contrib.rdf4j package

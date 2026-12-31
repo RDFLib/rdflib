@@ -61,28 +61,27 @@ def expand_matrix(matrix: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def expected_artifacts(workflow: dict[str, Any]) -> set[str]:
-    """Require a distinct coverage artifact from each contributing job."""
+    """Require a distinct coverage artifact from each validation matrix row."""
     expected: set[str] = set()
-    for job_id in workflow["jobs"]["coverage"]["needs"]:
-        job = workflow["jobs"][job_id]
-        upload = next(
-            step for step in job["steps"] if step.get("name") == "Upload coverage data"
+    job = workflow["jobs"]["validate"]
+    upload = next(
+        step for step in job["steps"] if step.get("name") == "Upload coverage data"
+    )
+    template = upload["with"]["name"]
+    rows = expand_matrix(job["strategy"]["matrix"])
+    if not rows:
+        raise ValueError("Empty coverage matrix")
+    for row in rows:
+        name = re.sub(
+            r"\$\{\{\s*matrix\.([\w-]+)\s*\}\}",
+            lambda match: str(row.get(match[1], "")),
+            template,
         )
-        template = upload["with"]["name"]
-        rows = expand_matrix(job["strategy"]["matrix"]) if "strategy" in job else [{}]
-        if not rows:
-            raise ValueError("Empty coverage matrix")
-        for row in rows:
-            name = re.sub(
-                r"\$\{\{\s*matrix\.([\w-]+)\s*\}\}",
-                lambda match: str(row.get(match[1], "")),
-                template,
-            )
-            if "${{" in name:
-                raise ValueError("Unsupported expression in coverage artifact name")
-            if name in expected:
-                raise ValueError("Coverage jobs must produce distinct artifact names")
-            expected.add(name)
+        if "${{" in name:
+            raise ValueError("Unsupported expression in coverage artifact name")
+        if name in expected:
+            raise ValueError("Coverage jobs must produce distinct artifact names")
+        expected.add(name)
     return expected
 
 

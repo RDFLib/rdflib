@@ -78,7 +78,7 @@ def test_infixowl_serialization(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-@pytest.mark.webtest
+@pytest.mark.usefixtures("example_documents")
 def test_infix_owl_example1():
     g = Graph(identifier=CONTEXT0)
     g.bind("ex", EXNS)

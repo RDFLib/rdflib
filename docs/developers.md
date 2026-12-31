@@ -138,7 +138,7 @@ uv run pytest
 ```
 
 Local pytest runs are serial by default. To run the same test selection as
-core CI, use `uv run --extra rdf4j --extra graphdb --extra jelly pytest -n auto --dist=loadgroup -m "not webtest"`.
+core CI, use `uv run --extra rdf4j --extra graphdb --extra jelly pytest -n auto --dist=loadgroup`.
 The worker count follows the available CPUs. Use `-n 2` for two workers or
 omit `-n auto --dist=loadgroup` to reproduce a failure in one process.
 Grouping keeps tests that share a container on the same worker.
@@ -147,7 +147,7 @@ Tests marked `testcontainer` require Docker. To run without Docker, use
 `uv run pytest -m "not testcontainer"`.
 
 The Fuseki tests build a shared image and start servers on dynamically
-assigned ports as needed. The dataset tests and SPARQLStore example use
+assigned ports as needed. The dataset tests, SPARQL SERVICE tests and SPARQLStore example use
 an in-memory dataset. The ConjunctiveGraph tests use TDB2 with a union
 default graph. No local Java installation or running Fuseki server is required.
 
@@ -525,9 +525,10 @@ GitHub Actions jobs run on Blacksmith. Full validation runs each supported
 Python version in a separate job on Ubuntu, Windows and macOS. Each matrix
 job uploads its own test reports and coverage data.
 
-Core and matrix jobs exclude tests marked `webtest`. Full validation runs
-these tests once in a required Ubuntu job on Python 3.11, in parallel with
-the matrix. Its coverage is included in the combined report.
+Core and matrix jobs run the JSON-LD conformance tests, examples and
+doctests with local test data. Tests against public SPARQL endpoints
+require an explicit `--public-endpoints` flag and stay skipped in CI.
+Only Linux validation jobs with Docker run the Testcontainers tests.
 
 Keep the pull request trigger free of path filters so GitHub can report the
 check for every change. GitHub can still defer or skip a workflow for reasons

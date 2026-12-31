@@ -207,7 +207,6 @@ filterwarnings = [
 ]
 markers = [
     "testcontainer: mark a test that uses testcontainer",
-    "webtest: mark a test as using the internet",
 ]
 # log_cli = true
 # log_cli_level = "DEBUG"

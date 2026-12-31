@@ -24,7 +24,7 @@ concurrency:
 jobs:
   # Only main has a mandatory merge queue. Keep other PR targets fully tested.
   validate:
-    if: &full-validation ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
+    if: ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
     permissions:
       contents: read
     runs-on: >-
@@ -102,8 +102,8 @@ jobs:
           # Only Linux jobs other than the docs build run container tests.
           TOX_PYTEST_EXTRA_ARGS: >-
             -n auto --dist=loadgroup
-            -m '${{ matrix.os == 'ubuntu-latest' && matrix.TOXENV_SUFFIX != '-docs'
-                && 'not webtest' || 'not (testcontainer or webtest)' }}'
+            ${{ (matrix.os != 'ubuntu-latest' || matrix.TOXENV_SUFFIX == '-docs')
+                && '-m "not testcontainer"' || '' }}
           TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
       - name: Upload coverage data
         if: ${{ github.job == 'validate' }}
@@ -125,38 +125,6 @@ jobs:
         with:
           name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-pytest-junit-xml
           path: test_reports/*-pytest-junit.xml
-
-  web-tests:
-    if: *full-validation
-    permissions:
-      contents: read
-    runs-on: blacksmith-2vcpu-ubuntu-2604
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-      - uses: astral-sh/setup-uv@v7
-      - name: Run external web tests
-        env:
-          COVERAGE_FILE: .coverage.web
-        run: >-
-          uv run --frozen --extra rdf4j --extra graphdb --extra jelly
-          python -m pytest -ra -m webtest --cov --cov-report=
-          --junit-xml=test_reports/web-pytest-junit.xml
-      - name: Upload coverage data
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-web
-          path: .coverage.web
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 31
-      - uses: actions/upload-artifact@v7
-        if: ${{ success() || failure() }}
-        with:
-          name: web-pytest-junit-xml
-          path: test_reports/web-pytest-junit.xml
 
   core:
     if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
@@ -238,7 +206,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    needs: [validate, web-tests]
+    needs: [validate]
     outputs:
       artifact_id: ${{ steps.stage.outputs.artifact-id }}
     runs-on: blacksmith-2vcpu-ubuntu-2604
@@ -288,7 +256,7 @@ jobs:
   ci-passed:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'CI passed' || 'Validation summary' }}
     if: ${{ always() }}
-    needs: [core, validate, web-tests, extra-tasks, coverage, docker-build]
+    needs: [core, validate, extra-tasks, coverage, docker-build]
     permissions: {}
     runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
@@ -300,7 +268,6 @@ jobs:
         env:
           CORE_RESULT: ${{ needs.core.result }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
-          WEB_TESTS_RESULT: ${{ needs.web-tests.result }}
           EXTRA_TASKS_RESULT: ${{ needs.extra-tasks.result }}
           COVERAGE_RESULT: ${{ needs.coverage.result }}
           DOCKER_BUILD_RESULT: ${{ needs.docker-build.result }}
@@ -319,11 +286,11 @@ jobs:
           fi
 
           echo "core: $CORE_RESULT (expected $expected_core)"
-          echo "validate: $VALIDATE_RESULT, web-tests: $WEB_TESTS_RESULT, coverage: $COVERAGE_RESULT (expected $expected_full)"
+          echo "validate: $VALIDATE_RESULT, coverage: $COVERAGE_RESULT (expected $expected_full)"
           echo "extra-tasks: $EXTRA_TASKS_RESULT, docker-build: $DOCKER_BUILD_RESULT (expected $expected_docker)"
 
           if [[ "$CORE_RESULT" != "$expected_core" || "$VALIDATE_RESULT" != "$expected_full" ||
-                "$WEB_TESTS_RESULT" != "$expected_full" || "$COVERAGE_RESULT" != "$expected_full" ||
+                "$COVERAGE_RESULT" != "$expected_full" ||
                 "$EXTRA_TASKS_RESULT" != success || "$DOCKER_BUILD_RESULT" != "$expected_docker" ]]; then
             echo '::error::Unexpected CI job results.'
             exit 1
