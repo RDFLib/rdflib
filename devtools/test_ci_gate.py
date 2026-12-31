@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import configparser
 import subprocess
 import unittest
 from pathlib import Path
@@ -104,6 +105,48 @@ class CIGateTest(unittest.TestCase):
             self.assertIn("matrix.os != 'ubuntu-latest'", args)
             self.assertIn("matrix.TOXENV_SUFFIX == '-docs'", args)
             self.assertIn("""&& '-m "not testcontainer"' || ''""", args)
+
+    def test_tox_uses_the_cached_uv_directory(self) -> None:
+        workflow = load_workflow(WORKFLOW)
+        env = workflow["env"]
+        self.assertEqual(env.get("UV_CACHE_DIR"), env["XDG_CACHE_HOME"] + "/uv")
+        config = configparser.ConfigParser(interpolation=None)
+        config.read(WORKFLOW.parents[2] / "tox.ini")
+        self.assertIn("UV_CACHE_DIR", config["testenv"]["passenv"].splitlines())
+
+    def test_validation_cache_keys(self) -> None:
+        jobs = load_workflow(WORKFLOW)["jobs"]
+
+        def keys(job: str, row: dict[str, Any]) -> tuple[str, str]:
+            cache = next(
+                s["with"]
+                for s in jobs[job]["steps"]
+                if s.get("name") == "Cache XDG_CACHE_HOME"
+            )
+            self.assertEqual(cache["path"], "${{ env.XDG_CACHE_HOME }}")
+
+            def render(template: str) -> str:
+                result = template.replace("${{ github.job }}", job)
+                for axis in ("os", "python-version", "suffix"):
+                    result = result.replace("${{ matrix." + axis + " }}", row[axis])
+                return result.strip()
+
+            return render(cache["key"]), render(cache["restore-keys"])
+
+        (core,) = expand_matrix(jobs["core"]["strategy"]["matrix"])
+        rows = expand_matrix(jobs["validate"]["strategy"]["matrix"])
+        matrix = {keys("validate", row)[0]: row for row in rows}
+        self.assertEqual(len(matrix), len(rows))
+        self.assertIn(keys("core", core)[0], matrix)
+
+        # Each fallback matches only the standard row for that OS and Python.
+        for row in rows:
+            _, prefix = keys("validate", row)
+            matches = [r for k, r in matrix.items() if k.startswith(prefix)]
+            self.assertEqual(len(matches), 1, prefix)
+            self.assertEqual(matches[0]["suffix"], "")
+            for axis in ("os", "python-version"):
+                self.assertEqual(row[axis], matches[0][axis])
 
     def test_extensive_jobs_refresh_apt_before_installing_dependencies(self) -> None:
         job = load_workflow(WORKFLOW)["jobs"]["validate"]
