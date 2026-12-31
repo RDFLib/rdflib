@@ -92,6 +92,23 @@ class CIGateTest(unittest.TestCase):
         minimum = min(versions, key=lambda v: tuple(map(int, v.split("."))))
         self.assertEqual(core["python-version"], minimum)
 
+    def test_extensive_jobs_refresh_apt_before_installing_dependencies(self) -> None:
+        job = load_workflow(WORKFLOW)["jobs"]["validate"]
+        rows = expand_matrix(job["strategy"]["matrix"])
+        self.assertCountEqual(
+            [(row["os"], row["suffix"]) for row in rows if row.get("extensive-tests")],
+            [("ubuntu-latest", "-extensive"), ("ubuntu-latest", "-extensive-min")],
+        )
+        # Preparation installs XML headers, then gha:validate installs libdb-dev.
+        steps = job["steps"]
+        commands = [step.get("run") for step in steps]
+        self.assertIn("sudo apt-get update", commands)
+        update = commands.index("sudo apt-get update")
+        self.assertEqual(steps[update]["if"], "${{ matrix.extensive-tests }}")
+        names = [step.get("name") for step in steps]
+        self.assertLess(update, names.index("Run preparation"))
+        self.assertLess(update, names.index("Run validation"))
+
     def test_gate_requires_exactly_the_jobs_for_each_event(self) -> None:
         for event, base, core, docker in (
             ("pull_request", "main", True, True),

@@ -47,7 +47,7 @@ jobs:
           - python-version: "3.11"
             os: ubuntu-latest
             extensive-tests: true
-            PREPARATION: "sudo apt-get install -y libxml2-dev libxslt-dev"
+            PREPARATION: "sudo apt-get install -y libxml2-dev libxslt1-dev"
             suffix: "-extensive-min"
             TOXENV_SUFFIX: "-min"
           - python-version: "3.11"
@@ -84,6 +84,9 @@ jobs:
         with:
           # An exact version skips setup-task's GitHub API lookup.
           version: 3.54.0
+      - name: Refresh APT package lists
+        if: ${{ matrix.extensive-tests }}
+        run: sudo apt-get update
       - name: Run preparation
         if: ${{ matrix.PREPARATION }}
         shell: bash
