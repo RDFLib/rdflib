@@ -361,7 +361,7 @@ Please do *not* commit tests you know will fail, even if you're just pointing ou
 The advisory `Performance` workflow runs on pull requests to `main` that touch
 RDFLib, the benchmarks or their tests, the project dependencies or the
 workflow itself. It compares GitHub's test merge commit with its first parent,
-the revision of `main` used for that merge. Both run on one `blacksmith-4vcpu-ubuntu-2404`
+the revision of `main` used for that merge. Both run on one `blacksmith-4vcpu-ubuntu-2604`
 runner using Python 3.12. The runner label matches core validation. The
 workflow runs independently of `CI passed`. A manual run compares the selected
 revision with itself to measure noise.
@@ -507,11 +507,9 @@ the tested merge group SHA, which may differ from the final squash commit.
 Other uploads keep their original refs. To refresh coverage for the exact
 commit on `main`, run `Validate` manually on `main` from the Actions tab.
 
-GitHub Actions jobs run on Blacksmith. Full validation runs all supported
-Python versions on one macOS runner using tox's automatic parallelism.
-Coverage requires a result for each version. If the macOS job fails or
-cannot start, the required check blocks the merge. Re-run the failed jobs
-once the problem is resolved.
+GitHub Actions jobs run on Blacksmith. Full validation runs each supported
+Python version in a separate job on Ubuntu, Windows and macOS. Each matrix
+job uploads its own test reports and coverage data.
 
 Keep the pull request trigger free of path filters so GitHub can report the
 check for every change. GitHub can still defer or skip a workflow for reasons

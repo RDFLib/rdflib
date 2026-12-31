@@ -241,7 +241,7 @@ You can also raise issues here:
 
 ## Sponsors
 
-<a href="https://www.blacksmith.sh/"><img src=".github/sponsors/blacksmith.png" alt="CI powered by Blacksmith" width="280"></a>
+<a href="https://www.blacksmith.sh/"><img src="https://raw.githubusercontent.com/RDFLib/rdflib/dd13d7155ecc03ea3009d6399751ce680cdacdc5/.github/sponsors/blacksmith.png" alt="CI powered by Blacksmith" width="280"></a>
 
 ## Support & Contacts
 For general "how do I..." queries, please use https://stackoverflow.com and tag your question with `rdflib`.

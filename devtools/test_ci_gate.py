@@ -104,7 +104,6 @@ class CIGateTest(unittest.TestCase):
             expected = {
                 "core": "success" if core else "skipped",
                 "validate": "skipped" if core else "success",
-                "macos": "skipped" if core else "success",
                 "extra-tasks": "success",
                 "coverage": "skipped" if core else "success",
                 "docker-build": "success" if docker else "skipped",

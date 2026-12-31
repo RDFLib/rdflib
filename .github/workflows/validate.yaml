@@ -24,15 +24,18 @@ concurrency:
 jobs:
   # Only main has a mandatory merge queue. Keep other PR targets fully tested.
   validate:
-    if: &full-validation ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
+    if: ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
     permissions:
       contents: read
-    runs-on: ${{ matrix.os == 'windows-latest' && 'blacksmith-4vcpu-windows-2025' || 'blacksmith-4vcpu-ubuntu-2404' }}
+    runs-on: >-
+      ${{ matrix.os == 'macos-latest' && 'blacksmith-6vcpu-macos-latest' ||
+          matrix.os == 'windows-latest' && 'blacksmith-4vcpu-windows-2025' ||
+          'blacksmith-4vcpu-ubuntu-2604' }}
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         # This is used for injecting additional tests for a specific python
         # version and OS.
         suffix: [""]
@@ -76,8 +79,7 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "21"
-      - &install-task
-        name: Install Task
+      - name: Install Task
         uses: go-task/setup-task@v2
         with:
           # An exact version skips setup-task's GitHub API lookup.
@@ -134,7 +136,7 @@ jobs:
     if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     permissions:
       contents: read
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     strategy:
       matrix:
         # Supply the standard defaults for the shared validation steps.
@@ -149,81 +151,10 @@ jobs:
             TOX_EXTRA_COMMAND: ""
     steps: *validation-steps
 
-  macos:
-    name: validate (macOS)
-    if: *full-validation
-    runs-on: blacksmith-6vcpu-macos-latest
-    permissions:
-      contents: read
-    env:
-      VERSIONS: |-
-        3.11
-        3.12
-        3.13
-        3.14
-        3.15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Cache XDG_CACHE_HOME
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.XDG_CACHE_HOME }}
-          key: ${{ github.job }}-xdg-v1-${{ hashFiles('**/pyproject.toml', '**/uv.lock', '**/*requirements*.txt', '**/*requirements*.in') }}
-          restore-keys: ${{ github.job }}-xdg-v1-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.VERSIONS }}
-      - uses: astral-sh/setup-uv@v7
-      - *install-task
-      - name: Run macOS validation
-        shell: bash
-        env:
-          TOX_JUNIT_XML_PREFIX: "{envname}-"
-          TOX_PYTEST_EXTRA_ARGS: >-
-            -m 'not testcontainer' --earl-output-dir={envdir}/earl -o cache_dir={envdir}/pytest-cache
-        run: |
-          task install:tox
-          envs=()
-          for version in $VERSIONS; do
-            envs+=("py${version/./}")
-          done
-          IFS=,
-          tox run-parallel -p auto -e "${envs[*]}" --skip-missing-interpreters false
-
-          # A single artifact now contains the results of every macOS environment.
-          for env in "${envs[@]}"; do
-            for file in ".coverage.$env" "test_reports/$env-"{mypy,pytest}-junit.xml; do
-              if [[ ! -s "$file" ]]; then
-                echo "::error::Missing or empty $file"
-                exit 1
-              fi
-            done
-          done
-      - name: Upload coverage data
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-all-${{ github.job }}
-          path: .coverage.*
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 31
-      - uses: actions/upload-artifact@v7
-        if: ${{ success() || failure() }}
-        with:
-          name: all-${{ github.job }}-mypy-junit-xml
-          path: test_reports/*-mypy-junit.xml
-      - uses: actions/upload-artifact@v7
-        if: ${{ success() || failure() }}
-        with:
-          name: all-${{ github.job }}-pytest-junit-xml
-          path: test_reports/*-pytest-junit.xml
-
   extra-tasks:
     permissions:
       contents: read
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     strategy:
       fail-fast: false
       matrix:
@@ -282,10 +213,10 @@ jobs:
     permissions:
       contents: read
       actions: read
-    needs: [validate, macos]
+    needs: validate
     outputs:
       artifact_id: ${{ steps.stage.outputs.artifact-id }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -332,9 +263,9 @@ jobs:
   ci-passed:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'CI passed' || 'Validation summary' }}
     if: ${{ always() }}
-    needs: [core, validate, macos, extra-tasks, coverage, docker-build]
+    needs: [core, validate, extra-tasks, coverage, docker-build]
     permissions: {}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - name: Reject cancelled workflows
         if: ${{ cancelled() }}
@@ -342,7 +273,6 @@ jobs:
       - name: Check dependency results
         shell: bash
         env:
-          MACOS_RESULT: ${{ needs.macos.result }}
           CORE_RESULT: ${{ needs.core.result }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           EXTRA_TASKS_RESULT: ${{ needs.extra-tasks.result }}
@@ -363,11 +293,10 @@ jobs:
           fi
 
           echo "core: $CORE_RESULT (expected $expected_core)"
-          echo "validate: $VALIDATE_RESULT, macos: $MACOS_RESULT, coverage: $COVERAGE_RESULT (expected $expected_full)"
+          echo "validate: $VALIDATE_RESULT, coverage: $COVERAGE_RESULT (expected $expected_full)"
           echo "extra-tasks: $EXTRA_TASKS_RESULT, docker-build: $DOCKER_BUILD_RESULT (expected $expected_docker)"
 
           if [[ "$CORE_RESULT" != "$expected_core" || "$VALIDATE_RESULT" != "$expected_full" ||
-                "$MACOS_RESULT" != "$expected_full" ||
                 "$EXTRA_TASKS_RESULT" != success || "$COVERAGE_RESULT" != "$expected_full" ||
                 "$DOCKER_BUILD_RESULT" != "$expected_docker" ]]; then
             echo '::error::Unexpected CI job results.'
@@ -382,7 +311,7 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - uses: actions/checkout@v7
         with:
