@@ -5,10 +5,13 @@ import os
 import re
 from os import chdir, environ, getcwd
 from os import path as p
+from pathlib import Path
 
 import pytest
 
 from rdflib.term import URIRef
+from test.utils.iri import URIMapper
+from test.utils.urlopen import context_urlopener
 
 from . import runner
 
@@ -42,12 +45,8 @@ known_bugs: tuple[str, ...] = (
     "toRdf/0130-in",
     "toRdf/0131-in",
     "toRdf/0132-in",
-    # TODO: Odd context lookup bug with scoped context (v1.1 bug)
-    "toRdf/c013-in",
     # Type with @context of null should fall back to @vocab (I think), not baseuri
     "toRdf/c014-in",
-    # <http://example/typed-base#subject-reference-id> != <http://example/base-base#subject-reference-id>
-    "toRdf/c015-in",
     # context null clears vocab from parent context?
     "toRdf/c018-in",
     # TODO: Bug with resolving relative context url from top-level context which is not doc_root
@@ -57,8 +56,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/di10-in",
     "toRdf/di11-in",
     "toRdf/di12-in",
-    # TODO: empty list inside a list is represented wrong?
-    "toRdf/e004-in",
     # Trying to use BNode as predicate, RDFLIB doesn't support
     "toRdf/e075-in",
     # TODO: relative-iri keeps . on end of IRI?
@@ -96,7 +93,6 @@ known_bugs: tuple[str, ...] = (
     "toRdf/li09-in",
     "toRdf/li10-in",
     "toRdf/li11-in",
-    "toRdf/li14-in",
     # Bad URI?
     "toRdf/li12-in",
     # cannot use property-index to add property to graph object?
@@ -105,8 +101,6 @@ known_bugs: tuple[str, ...] = (
     # Investigate property issues:
     "toRdf/pr38-in",
     "toRdf/pr39-in",
-    # Property scope with @propagate not working
-    "toRdf/so06-in",
     # Expand string as value gives wrong number representation
     "toRdf/tn02-in",
     # TODO: Rdflib should silently reject bad predicate URIs
@@ -215,16 +209,17 @@ def get_test_suite_cases():
 
 @pytest.fixture(scope="module", autouse=True)
 def global_state():
+    # Resolve nested contexts from the suite while retaining the original base IRI.
+    mapper = URIMapper.from_mappings((TC_BASE, Path(test_dir).resolve().as_uri() + "/"))
     old_cwd = getcwd()
     chdir(test_dir)
-    yield
-    chdir(old_cwd)
+    try:
+        with context_urlopener(mapper.opener()):
+            yield
+    finally:
+        chdir(old_cwd)
 
 
-@pytest.mark.webtest
-# TODO: apply webtest marker to individual tests
-# Marking this whole function as webtest is too broad, as many tests don't
-# require the web, but making it narrower requires more refactoring.
 @pytest.mark.parametrize(
     "rdf_test_uri, func, suite_base, cat, num, inputpath, expectedpath, context, options",
     list(get_test_suite_cases()),

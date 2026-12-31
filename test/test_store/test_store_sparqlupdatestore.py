@@ -1,43 +1,22 @@
 import re
-from urllib.request import urlopen
 
 import pytest
 
 from rdflib import BNode, ConjunctiveGraph, Graph, Literal, URIRef
 from test.data import BOB, CHEESE, HATES, LIKES, MICHEL, PIZZA, TAREK
 
-HOST = "http://localhost:3031"
-DB = "/db/"
-
-# this assumes SPARQL1.1 query/update endpoints running locally at
-# http://localhost:3031/db/
-#
-# The ConjunctiveGraph tests below require that the SPARQL endpoint renders its
-# default graph as the union of all known graphs! This is incompatible with the
-# endpoint behavior required by our Dataset tests in test_dataset.py, so you
-# need to run a second SPARQL endpoint on a non standard port,
-# e.g. Fuseki started with a TDB2 assembler configuration containing:
-# tdb2:unionDefaultGraph true
-
-# THIS WILL DELETE ALL DATA IN THE /db dataset
+pytestmark = pytest.mark.testcontainer
 
 graphuri = URIRef("urn:example:graph")
 othergraphuri = URIRef("urn:example:othergraph")
 
-try:
-    with urlopen(HOST, timeout=5) as response:
-        assert len(response.read()) > 0
-except Exception:
-    pytest.skip(f"{HOST} is unavailable.", allow_module_level=True)
-
 
 @pytest.fixture
-def get_graph(network_timeout):
+def get_graph(network_timeout, fuseki_union):
     longMessage = True  # noqa: F841
     graph = ConjunctiveGraph("SPARQLUpdateStore")
 
-    root = HOST + DB
-    graph.open((root + "sparql", root + "update"))
+    graph.open((f"{fuseki_union}/sparql", f"{fuseki_union}/update"))
 
     # clean out the store
     for c in graph.contexts():

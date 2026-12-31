@@ -27,11 +27,12 @@ base_triples = {
             BNode("GMeng4V7"),
             "https://rdflib.github.io/.well-known/genid/rdflib/GMeng4V7",
         ),
-        (
+        pytest.param(
             BNode(),
             re.compile(
                 "^" + re.escape("https://rdflib.github.io/.well-known/genid/rdflib/")
             ),
+            id="generated-bnode",
         ),
     ],
 )

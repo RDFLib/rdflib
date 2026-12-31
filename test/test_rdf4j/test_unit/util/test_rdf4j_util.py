@@ -85,6 +85,7 @@ def test_build_sparql_query_accept_header(monkeypatch: pytest.MonkeyPatch):
         [None, None, None, BNode()],
         [None, None, None, [BNode(), URIRef("http://example.com/graph")]],
     ],
+    ids=["subject", "predicate", "object", "graph", "graph-list"],
 )
 def test_validate_no_bnodes(
     subj: URIRef | None,

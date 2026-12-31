@@ -1,8 +1,11 @@
 """Network test configuration shared by the test suite and library doctests."""
 
 import socket
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Iterator
+from email.message import Message
 from pathlib import Path
+from urllib.request import Request
+from urllib.response import addinfourl
 
 import pytest
 
@@ -17,41 +20,31 @@ def network_timeout() -> Iterator[None]:
         socket.setdefaulttimeout(previous)
 
 
+@pytest.fixture
+def example_documents(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the examples' original URLs and parse local RDF/XML responses."""
+    documents = {
+        "http://www.w3.org/2000/10/swap/test/meet/blue.rdf": "blue.rdf",
+        "http://www.w3.org/2002/07/owl": "owl.rdf",
+    }
+
+    def open_document(request: Request) -> addinfourl:
+        url = request.full_url
+        path = Path(__file__).parent / "test/data/offline" / documents[url]
+        headers = Message()
+        headers["Content-Type"] = "application/rdf+xml"
+        return addinfourl(path.open("rb"), headers, url, 200)
+
+    monkeypatch.setattr("rdflib.parser.urlopen", open_document)
+
+
 @pytest.fixture(autouse=True)
-def webtest_timeout(request: pytest.FixtureRequest) -> None:
-    if request.node.get_closest_marker("webtest") or {
+def configure_network(request: pytest.FixtureRequest) -> None:
+    if request.node.name in {"rdflib", "rdflib.extras.infixowl"}:
+        request.getfixturevalue("example_documents")
+    if request.node.get_closest_marker("public_endpoints") or {
         "function_httpmock",
         "function_httpmocks",
         "http_file_server",
     }.intersection(request.fixturenames):
         request.getfixturevalue("network_timeout")
-
-
-EXTRA_MARKERS: dict[tuple[str | None, str], Collection[pytest.MarkDecorator | str]] = {
-    ("rdflib/__init__.py", "rdflib"): [pytest.mark.webtest],
-    ("rdflib/term.py", "rdflib.term.Literal.normalize"): [pytest.mark.webtest],
-    ("rdflib/extras/infixowl.py", "rdflib.extras.infixowl"): [pytest.mark.webtest],
-    (
-        "rdflib/plugins/stores/sparqlstore.py",
-        "rdflib.plugins.stores.sparqlstore.SPARQLStore",
-    ): [pytest.mark.webtest],
-}
-
-
-PROJECT_ROOT = Path(__file__).parent
-
-
-@pytest.hookimpl(tryfirst=True)
-def pytest_collection_modifyitems(config: pytest.Config, items: Iterable[pytest.Item]):
-    for item in items:
-        parent_name = (
-            Path(item.parent.module.__file__).relative_to(PROJECT_ROOT).as_posix()
-            if item.parent is not None
-            and isinstance(item.parent, pytest.Module)
-            and item.parent.module is not None
-            else None
-        )
-        if (parent_name, item.name) in EXTRA_MARKERS:
-            extra_markers = EXTRA_MARKERS[(parent_name, item.name)]
-            for extra_marker in extra_markers:
-                item.add_marker(extra_marker)

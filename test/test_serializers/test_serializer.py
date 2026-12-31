@@ -9,6 +9,7 @@ from collections.abc import Callable, Generator
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from functools import lru_cache
+from operator import attrgetter
 from pathlib import Path, PosixPath, PurePath
 from textwrap import dedent
 from typing import (
@@ -406,7 +407,7 @@ SerializeResultType = Union[bytes, str, Graph]
 
 @pytest.mark.parametrize(
     ["args"],
-    list(make_serialize_parse_tests()),
+    sorted(make_serialize_parse_tests(), key=attrgetter("id")),
 )
 def test_serialize_parse(
     tmp_path: Path,
@@ -540,12 +541,12 @@ file_serialize_functions: list[FileSerializeFunctionType] = [
             for bytes_serialize_function in bytes_serialize_functions
         ],
         *itertools.product(
-            {
+            (
                 DestinationType.BINARY_IO,
                 DestinationType.PATH,
                 DestinationType.PURE_PATH,
                 DestinationType.STR_PATH,
-            },
+            ),
             file_serialize_functions,
         ),
     ],
@@ -577,10 +578,10 @@ def test_serialize_overloads(
 
 
 def make_test_serialize_to_strdest_tests() -> Generator[ParameterSet, None, None]:
-    destination_types: set[DestinationType] = {
+    destination_types = (
         DestinationType.FILE_URI,
         DestinationType.STR_PATH,
-    }
+    )
     name_prefixes = [
         r"a_b-",
         r"a%b-",

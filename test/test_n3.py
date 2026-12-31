@@ -1,6 +1,6 @@
 import itertools
 import os
-from urllib.error import URLError
+from pathlib import Path
 
 import pytest
 
@@ -279,16 +279,17 @@ foo-bar:Ex foo-bar:name "Test" . """
         g.parse(data=test_data, format="n3")
         g.serialize(format="n3")
 
-    @pytest.mark.webtest
     def test_parse(self):
         g = Dataset()
-        try:
-            g.parse(
-                "http://groups.csail.mit.edu/dig/2005/09/rein/examples/troop42-policy.n3",
-                format="n3",
-            )
-        except (URLError, TimeoutError):
-            pytest.skip("No network to retrieve the information, skipping test")
+        g.parse(
+            Path(TEST_DIR) / "data/offline/troop-policy.n3",
+            publicID="http://groups.csail.mit.edu/dig/2005/09/rein/examples/troop42-policy.n3",
+            format="n3",
+        )
+        implies = URIRef("http://www.w3.org/2000/10/swap/log#implies")
+        (rule,) = g.default_graph.triples((None, implies, None))
+        assert isinstance(rule[0], Graph)
+        assert isinstance(rule[2], Graph)
 
     def test_single_quoted_literals(self):
         test_data = [

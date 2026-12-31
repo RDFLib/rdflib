@@ -1,4 +1,4 @@
-"""Check matrix coverage artifacts before combining either download layout."""
+"""Check validation coverage artifacts before combining either download layout."""
 
 from __future__ import annotations
 
@@ -60,15 +60,17 @@ def expand_matrix(matrix: dict[str, Any]) -> list[dict[str, Any]]:
     return rows + additions
 
 
-def expected_artifacts(workflow: dict[str, Any]) -> dict[str, set[str]]:
-    """Map artifact names to required filenames for grouped environments."""
+def expected_artifacts(workflow: dict[str, Any]) -> set[str]:
+    """Require a distinct coverage artifact from each validation matrix row."""
+    expected: set[str] = set()
     job = workflow["jobs"]["validate"]
     upload = next(
         step for step in job["steps"] if step.get("name") == "Upload coverage data"
     )
     template = upload["with"]["name"]
-    expected = {}
     rows = expand_matrix(job["strategy"]["matrix"])
+    if not rows:
+        raise ValueError("Empty coverage matrix")
     for row in rows:
         name = re.sub(
             r"\$\{\{\s*matrix\.([\w-]+)\s*\}\}",
@@ -77,17 +79,16 @@ def expected_artifacts(workflow: dict[str, Any]) -> dict[str, set[str]]:
         )
         if "${{" in name:
             raise ValueError("Unsupported expression in coverage artifact name")
-        expected[name] = {
-            ".coverage.py" + version.replace(".", "")
-            for version in row.get("versions", "").splitlines()
-        }
-    if not expected or len(expected) != len(rows):
-        raise ValueError("Coverage matrix must produce distinct artifact names")
+        if name in expected:
+            raise ValueError("Coverage jobs must produce distinct artifact names")
+        expected.add(name)
     return expected
 
 
 def coverage_files(
-    workflow: dict[str, Any], pages: list[dict[str, Any]], directory: Path
+    workflow: dict[str, Any],
+    pages: list[dict[str, Any]],
+    directory: Path,
 ) -> list[Path]:
     expected = expected_artifacts(workflow)
     download = next(
@@ -102,7 +103,7 @@ def coverage_files(
         if not artifact["expired"]
         and fnmatch.fnmatchcase(artifact["name"], download["with"]["pattern"])
     }
-    missing = expected.keys() - available
+    missing = expected - available
     if missing:
         raise ValueError(
             "Missing coverage artifacts: "
@@ -120,13 +121,6 @@ def coverage_files(
         if not paths:
             empty.append(name)
             continue
-        missing_files = expected[name] - {path.name for path in paths}
-        if missing_files:
-            raise ValueError(
-                f"Missing coverage data in artifact {name}: "
-                + ", ".join(sorted(missing_files))
-                + ". Rerun all jobs to regenerate the full coverage set."
-            )
         for path in paths:
             if not path.stat().st_size:
                 raise ValueError(
@@ -160,7 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         workflow = load_workflow(args.workflow)
         paths = coverage_files(
-            workflow, json.loads(args.artifacts.read_text()), args.directory
+            workflow,
+            json.loads(args.artifacts.read_text()),
+            args.directory,
         )
     except (ValueError, OSError, CoverageException) as error:
         print(f"::error::{error}", file=sys.stderr)
