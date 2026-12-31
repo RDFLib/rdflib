@@ -5,15 +5,10 @@ import logging
 import socket
 import time
 from collections.abc import Iterator, Mapping, Sequence
-from http.client import (
-    HTTPMessage,
-    HTTPResponse,
-    IncompleteRead,
-    RemoteDisconnected,
-)
+from http.client import HTTPMessage, HTTPResponse
 from io import BytesIO
 from typing import Any, Optional, Union
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import parse_qs
 from urllib.request import BaseHandler, HTTPHandler, OpenerDirector, Request, urlopen
 from urllib.response import addinfourl
@@ -26,22 +21,48 @@ from rdflib.plugins.sparql import evaluate, prepareQuery
 from rdflib.plugins.sparql.algebra import traverse
 from rdflib.plugins.sparql.parserutils import CompValue
 from rdflib.plugins.sparql.sparql import FrozenBindings, QueryContext
+from rdflib.plugins.stores.sparqlconnector import SPARQLConnector
 from rdflib.term import BNode, Identifier
-from test.utils import helper
 from test.utils.audit import AuditHookDispatcher, AuditHookType
 from test.utils.http import MethodName, MockHTTPResponse
 from test.utils.httpservermock import ServedBaseHTTPServerMock
 from test.utils.outcome import OutcomeChecker
 from test.utils.urlopen import context_urlopener
 
+_GERMAN = URIRef("http://de.dbpedia.org/resource/John_Lilburne")
+_GLOBAL = URIRef("https://global.dbpedia.org/id/4t6Fk")
+_BIRTHS = URIRef("http://dbpedia.org/resource/Category:1614_births")
+_LEVELLERS = URIRef("http://dbpedia.org/resource/Category:Levellers")
+_CAPTION = Literal("John Lilburne")
 
-@pytest.mark.webtest
-def test_service():
+
+@pytest.fixture(scope="module")
+def service_endpoint(fuseki_dataset: str) -> Iterator[str]:
+    """Seed the shared default graph and remove only these triples afterwards."""
+    connector = SPARQLConnector(update_endpoint=f"{fuseki_dataset}/update", timeout=30)
+    data = """
+        <http://dbpedia.org/resource/John_Lilburne>
+            <http://www.w3.org/2002/07/owl#sameAs>
+                <http://de.dbpedia.org/resource/John_Lilburne>, <https://global.dbpedia.org/id/4t6Fk> ;
+            <http://dbpedia.org/property/caption> "John Lilburne" ;
+            <http://purl.org/dc/terms/subject>
+                <http://dbpedia.org/resource/Category:1614_births>, <http://dbpedia.org/resource/Category:Levellers> .
+        <urn:service:other> <http://www.w3.org/2002/07/owl#sameAs> <urn:service:a>, <urn:service:b> .
+    """
+    connector.update("INSERT DATA {" + data + "}")
+    try:
+        yield f"{fuseki_dataset}/sparql"
+    finally:
+        connector.update("DELETE DATA {" + data + "}")
+
+
+@pytest.mark.testcontainer
+def test_service(service_endpoint: str) -> None:
     g = Graph()
     q = """
         SELECT ?p ?o
         WHERE {
-            SERVICE <http://DBpedia.org/sparql> {
+            SERVICE <REMOTE_URL> {
                 SELECT ?p ?o
                 WHERE {
                     <http://dbpedia.org/resource/John_Lilburne> ?p ?o
@@ -50,27 +71,22 @@ def test_service():
         }
         LIMIT 2
     """
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead):
-        pytest.skip("this test uses dbpedia which is down sometimes")
-    print(results.vars)
-    print(results.bindings)
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
     assert len(results) == 2
 
-    for r in results:
-        assert len(r) == 2
+    for row in results.bindings:
+        assert set(row) == {Variable("p"), Variable("o")}
 
 
-@pytest.mark.webtest
-def test_service_with_bind():
+@pytest.mark.testcontainer
+def test_service_with_bind(service_endpoint: str) -> None:
     g = Graph()
     q = """
         PREFIX dbp:	<http://dbpedia.org/property/>
         SELECT ?sameAs ?dbpComment ?subject
         WHERE {
         BIND(<http://dbpedia.org/resource/Category:1614_births> AS ?subject)
-        SERVICE <http://DBpedia.org/sparql> {
+        SERVICE <REMOTE_URL> {
             SELECT ?sameAs ?dbpComment ?subject
             WHERE {
                 <http://dbpedia.org/resource/John_Lilburne>
@@ -82,18 +98,14 @@ def test_service_with_bind():
         }
         LIMIT 2
     """
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead):
-        pytest.skip("this test uses dbpedia which is down sometimes")
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
     assert len(results) == 2
 
-    for r in results:
-        assert len(r) == 3
+    assert set(results) == {(_GERMAN, _CAPTION, _BIRTHS), (_GLOBAL, _CAPTION, _BIRTHS)}
 
 
-@pytest.mark.webtest
-def test_service_with_bound_solutions():
+@pytest.mark.testcontainer
+def test_service_with_bound_solutions(service_endpoint: str) -> None:
     g = Graph()
     g.update("""
         INSERT DATA {
@@ -110,7 +122,7 @@ def test_service_with_bound_solutions():
                 <http://www.w3.org/2002/07/owl#sameAs> ?sameAs ;
                 <http://purl.org/dc/terms/subject> ?subject .
 
-            SERVICE <http://DBpedia.org/sparql> {
+            SERVICE <REMOTE_URL> {
                 SELECT ?sameAs ?dbpComment ?subject
                 WHERE {
                     <http://dbpedia.org/resource/John_Lilburne>
@@ -122,18 +134,14 @@ def test_service_with_bound_solutions():
             }
             LIMIT 2
         """
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead):
-        pytest.skip("this test uses dbpedia which is down sometimes")
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
     assert len(results) == 1
 
-    for r in results:
-        assert len(r) == 3
+    assert set(results) == {(_GERMAN, _CAPTION, _BIRTHS)}
 
 
-@pytest.mark.webtest
-def test_service_with_values():
+@pytest.mark.testcontainer
+def test_service_with_values(service_endpoint: str) -> None:
     g = Graph()
     q = """
         PREFIX dbp:	<http://dbpedia.org/property/>
@@ -142,7 +150,7 @@ def test_service_with_values():
             VALUES (?sameAs ?subject) {
                 (<http://de.dbpedia.org/resource/John_Lilburne> <http://dbpedia.org/resource/Category:1614_births>) (<https://global.dbpedia.org/id/4t6Fk> <http://dbpedia.org/resource/Category:Levellers>)
             }
-            SERVICE <http://DBpedia.org/sparql> {
+            SERVICE <REMOTE_URL> {
                 SELECT ?sameAs ?dbpComment ?subject
                 WHERE {
                     <http://dbpedia.org/resource/John_Lilburne>
@@ -154,93 +162,86 @@ def test_service_with_values():
         }
         LIMIT 2
     """
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead, URLError):
-        pytest.skip("this test uses dbpedia which is sometimes unavailable")
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
     assert len(results) == 2
 
-    for r in results:
-        assert len(r) == 3
+    assert set(results) == {
+        (_GERMAN, _CAPTION, _BIRTHS),
+        (_GLOBAL, _CAPTION, _LEVELLERS),
+    }
 
 
-@pytest.mark.webtest
-def test_service_with_implicit_select():
+@pytest.mark.testcontainer
+def test_service_with_implicit_select(service_endpoint: str) -> None:
     g = Graph()
     q = """select ?s ?p ?o
     where
     {
-      service <https://DBpedia.org/sparql>
+      service <REMOTE_URL>
     {
       values (?s ?p ?o) {(<http://example.org/a> <http://example.org/b> 1) (<http://example.org/a> <http://example.org/b> 2)}
     }} limit 2"""
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead):
-        pytest.skip("this test uses dbpedia which is down sometimes")
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
     assert len(results) == 2
 
-    for r in results:
-        assert len(r) == 3
+    assert set(results) == {
+        (URIRef("http://example.org/a"), URIRef("http://example.org/b"), Literal(i))
+        for i in (1, 2)
+    }
 
 
-@pytest.mark.webtest
-def test_service_with_implicit_select_and_prefix():
+@pytest.mark.testcontainer
+def test_service_with_implicit_select_and_prefix(service_endpoint: str) -> None:
     g = Graph()
     q = """prefix ex:<http://example.org/>
     select ?s ?p ?o
     where
     {
-      service <https://DBpedia.org/sparql>
+      service <REMOTE_URL>
     {
       values (?s ?p ?o) {(ex:a ex:b 1) (<http://example.org/a> <http://example.org/b> 2)}
     }} limit 2"""
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead):
-        pytest.skip("this test uses dbpedia which is down sometimes")
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
     assert len(results) == 2
 
-    for r in results:
-        assert len(r) == 3
+    assert set(results) == {
+        (URIRef("http://example.org/a"), URIRef("http://example.org/b"), Literal(i))
+        for i in (1, 2)
+    }
 
 
-@pytest.mark.webtest
-def test_service_with_implicit_select_and_base():
+@pytest.mark.testcontainer
+def test_service_with_implicit_select_and_base(service_endpoint: str) -> None:
     g = Graph()
     q = """base <http://example.org/>
     select ?s ?p ?o
     where
     {
-      service <https://DBpedia.org/sparql>
+      service <REMOTE_URL>
     {
       values (?s ?p ?o) {(<a> <b> 1) (<a> <b> 2)}
     }} limit 2"""
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead):
-        pytest.skip("this test uses dbpedia which is down sometimes")
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
     assert len(results) == 2
 
-    for r in results:
-        assert len(r) == 3
+    assert set(results) == {
+        (URIRef("http://example.org/a"), URIRef("http://example.org/b"), Literal(i))
+        for i in (1, 2)
+    }
 
 
-@pytest.mark.webtest
-def test_service_with_implicit_select_and_allcaps():
+@pytest.mark.testcontainer
+def test_service_with_implicit_select_and_allcaps(service_endpoint: str) -> None:
     g = Graph()
     q = """SELECT ?s
     WHERE
     {
-      SERVICE <https://dbpedia.org/sparql>
+      SERVICE <REMOTE_URL>
       {
         ?s <http://www.w3.org/2002/07/owl#sameAs> ?sameAs .
       }
     } LIMIT 3"""
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead):
-        pytest.skip("this test uses dbpedia which is down sometimes")
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
     assert len(results) == 3
 
 
@@ -253,8 +254,8 @@ def freeze_bindings(
     return frozenset(result)
 
 
-@pytest.mark.webtest
-def test_simple_not_null():
+@pytest.mark.testcontainer
+def test_simple_not_null(service_endpoint: str) -> None:
     """Test service returns simple literals not as NULL.
 
     Issue: https://github.com/RDFLib/rdflib/issues/1278
@@ -263,19 +264,16 @@ def test_simple_not_null():
     g = Graph()
     q = """SELECT ?s ?p ?o
 WHERE {
-    SERVICE <https://DBpedia.org/sparql> {
+    SERVICE <REMOTE_URL> {
         VALUES (?s ?p ?o) {(<http://example.org/a> <http://example.org/b> "c")}
     }
 }"""
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead):
-        pytest.skip("this test uses dbpedia which is down sometimes")
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
     assert results.bindings[0].get(Variable("o")) == Literal("c")
 
 
-@pytest.mark.webtest
-def test_service_node_types():
+@pytest.mark.testcontainer
+def test_service_node_types(service_endpoint: str) -> None:
     """Test if SERVICE properly returns different types of nodes:
     - URI;
     - Simple Literal;
@@ -285,34 +283,27 @@ def test_service_node_types():
 
     g = Graph()
     q = """
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 SELECT ?o
 WHERE {
-    SERVICE <https://dbpedia.org/sparql> {
+    SERVICE <REMOTE_URL> {
         VALUES (?s ?p ?o) {
             (<http://example.org/a> <http://example.org/uri> <http://example.org/URI>)
             (<http://example.org/a> <http://example.org/simpleLiteral> "Simple Literal")
-            (<http://example.org/a> <http://example.org/dataType> "String Literal"^^xsd:string)
+            (<http://example.org/a> <http://example.org/dataType> "42"^^xsd:integer)
             (<http://example.org/a> <http://example.org/language> "String Language"@en)
             (<http://example.org/a> <http://example.org/language> "String Language"@en)
         }
     }
-    FILTER( ?o IN (<http://example.org/URI>, "Simple Literal", "String Literal"^^xsd:string, "String Language"@en) )
+    FILTER( ?o IN (<http://example.org/URI>, "Simple Literal", "42"^^xsd:integer, "String Language"@en) )
 }"""
-    try:
-        results = helper.query_with_retry(g, q)
-    except (RemoteDisconnected, IncompleteRead):
-        pytest.skip("this test uses dbpedia which is down sometimes")
+    results = g.query(q.replace("REMOTE_URL", service_endpoint))
 
     expected = freeze_bindings(
         [
             {Variable("o"): URIRef("http://example.org/URI")},
             {Variable("o"): Literal("Simple Literal")},
-            {
-                Variable("o"): Literal(
-                    "String Literal",
-                    datatype=URIRef("http://www.w3.org/2001/XMLSchema#string"),
-                )
-            },
+            {Variable("o"): Literal(42)},
             {Variable("o"): Literal("String Language", lang="en")},
         ]
     )
@@ -1263,14 +1254,3 @@ def test_service_pattern_without_text_raises() -> None:
 
     with pytest.raises(ValueError, match="no usable service_string"):
         next(evaluate.evalServiceQuery(QueryContext(Graph()), part))
-
-
-if __name__ == "__main__":
-    test_service()
-    test_service_with_bind()
-    test_service_with_bound_solutions()
-    test_service_with_values()
-    test_service_with_implicit_select()
-    test_service_with_implicit_select_and_prefix()
-    test_service_with_implicit_select_and_base()
-    test_service_node_types()
