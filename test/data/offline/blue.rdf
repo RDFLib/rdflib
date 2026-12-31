@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:meeting="http://www.example.org/meeting_organization#"
+         xmlns:person="http://www.example.org/personal_details#">
+  <rdf:Description rdf:about="http://meetings.example.com/cal#m1">
+    <meeting:homePage rdf:resource="http://meetings.example.com/m1/hp"/>
+  </rdf:Description>
+  <rdf:Description rdf:about="http://www.example.org/people#fred">
+    <meeting:attending rdf:resource="http://meetings.example.com/cal#m1"/>
+    <person:GivenName>Fred</person:GivenName>
+    <person:hasEmail rdf:resource="mailto:fred@example.com"/>
+  </rdf:Description>
+</rdf:RDF>

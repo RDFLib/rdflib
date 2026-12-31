@@ -28,7 +28,6 @@ def test_sparqlstore_example(fuseki_dataset: str) -> None:
     )
 
 
-@pytest.mark.webtest
 @pytest.mark.parametrize(["example_file"], list(generate_example_cases()))
 def test_example(example_file: Path) -> None:
     """

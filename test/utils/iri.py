@@ -201,3 +201,5 @@ class URIMapperHTTPHandler(BaseHandler):
             % (mtype or "text/plain", size, modified)
         )
         return addinfourl(local_path.open("rb"), headers, url, http.client.OK)
+
+    https_open = http_open
