@@ -116,3 +116,5 @@ jobs:
           name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-pytest-junit-xml
           retention-days: 2
           path: test_reports/*-pytest-junit.xml
+
+# Repeat on fresh runners after the first pass has saved caches.
