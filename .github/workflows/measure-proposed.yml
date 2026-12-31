@@ -1,0 +1,123 @@
+name: Matrix benchmark proposed
+on:
+  push:
+    branches: [bench/full-matrix-cache-3986]
+    paths: ['.github/workflows/measure-proposed.yml']
+env:
+  FORCE_COLOR: 1
+  XDG_CACHE_HOME: ${{ github.workspace }}/.var/cache
+  UV_CACHE_DIR: ${{ github.workspace }}/.var/cache/uv
+  PIP_CACHE_DIR: ${{ github.workspace }}/.var/cache/pip
+
+
+jobs:
+  validate:
+    permissions:
+      contents: read
+    runs-on: >-
+      ${{ matrix.os == 'macos-latest' && 'blacksmith-6vcpu-macos-latest' ||
+          matrix.os == 'windows-latest' && 'blacksmith-4vcpu-windows-2025' ||
+          'blacksmith-4vcpu-ubuntu-2604' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # This is used for injecting additional tests for a specific python
+        # version and OS.
+        suffix: [""]
+        include:
+          - python-version: "3.11"
+            os: ubuntu-latest
+            extensive-tests: true
+            suffix: "-extensive"
+          - python-version: "3.11"
+            os: ubuntu-latest
+            extensive-tests: true
+            PREPARATION: "sudo apt-get install -y libxml2-dev libxslt1-dev"
+            suffix: "-extensive-min"
+            TOXENV_SUFFIX: "-min"
+          - python-version: "3.11"
+            os: ubuntu-latest
+            TOX_EXTRA_COMMAND: "ruff format --check --diff ./rdflib"
+            suffix: "-lxml"
+            TOXENV_SUFFIX: "-lxml"
+          - python-version: "3.11"
+            os: ubuntu-latest
+            TOXENV_SUFFIX: "-docs"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 1af8d2ac5003b5e29e286b82feec812d8edffce8
+          persist-credentials: false
+      - name: Cache XDG_CACHE_HOME
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.XDG_CACHE_HOME }}
+          # Core on main shares the standard Linux key. Variants can restore
+          # standard dependencies but save their own cache under a distinct key.
+          key: validation-v2-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.python-version }}${{ matrix.suffix }}-deps-${{ hashFiles('pyproject.toml', 'uv.lock', 'tox.ini', 'devtools/constraints.min') }}
+          restore-keys: |
+            validation-v2-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.python-version }}-deps-
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          # The dependency cache above already includes uv.
+          enable-cache: false
+      - name: Install Task
+        uses: go-task/setup-task@v2
+        with:
+          # An exact version skips setup-task's GitHub API lookup.
+          version: 3.54.0
+      - name: Refresh APT package lists
+        if: ${{ matrix.extensive-tests }}
+        run: sudo apt-get update
+      - name: Run preparation
+        if: ${{ matrix.PREPARATION }}
+        shell: bash
+        run: |
+          ${{ matrix.PREPARATION }}
+      - name: Run validation
+        shell: bash
+        run: |
+          task \
+            OS=${{ matrix.os }} \
+            MATRIX_SUFFIX=${{ matrix.suffix }} \
+            EXTENSIVE=${{ matrix.extensive-tests || 'false' }} \
+            TOX_PYTHON_VERSION=${{ matrix.python-version }} \
+            TOXENV_SUFFIX=${{ matrix.TOXENV_SUFFIX }} \
+            TOX_JUNIT_XML_PREFIX=${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}- \
+            gha:validate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Only Linux jobs other than the docs build run container tests.
+          TOX_PYTEST_EXTRA_ARGS: >-
+            -n auto --dist=loadgroup
+            ${{ (matrix.os != 'ubuntu-latest' || matrix.TOXENV_SUFFIX == '-docs')
+                && '-m "not testcontainer"' || '' }}
+          TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
+      - name: Upload coverage data
+        if: ${{ github.job == 'validate' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.python-version }}-${{ matrix.os }}${{ matrix.suffix }}
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+          # Cover GitHub's 30-day workflow rerun window plus a one-day buffer.
+          retention-days: 2
+      - uses: actions/upload-artifact@v7
+        if: ${{ (success() || failure()) }}
+        with:
+          name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-mypy-junit-xml
+          retention-days: 2
+          path: test_reports/*-mypy-junit.xml
+      - uses: actions/upload-artifact@v7
+        if: ${{ (success() || failure()) }}
+        with:
+          name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-pytest-junit-xml
+          retention-days: 2
+          path: test_reports/*-pytest-junit.xml
