@@ -239,6 +239,10 @@ You can also raise issues here:
 
 * <https://github.com/RDFLib/rdflib/issues>
 
+## Sponsors
+
+<a href="https://www.blacksmith.sh/"><img src=".github/sponsors/blacksmith.png" alt="CI powered by Blacksmith" width="280"></a>
+
 ## Support & Contacts
 For general "how do I..." queries, please use https://stackoverflow.com and tag your question with `rdflib`.
 Existing questions:

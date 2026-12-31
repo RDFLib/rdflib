@@ -60,9 +60,7 @@ def expand_matrix(matrix: dict[str, Any]) -> list[dict[str, Any]]:
     return rows + additions
 
 
-def expected_artifacts(
-    workflow: dict[str, Any], macos_job: str = "macos"
-) -> dict[str, set[str]]:
+def expected_artifacts(workflow: dict[str, Any]) -> dict[str, set[str]]:
     """Map artifact names to required filenames for grouped environments."""
     job = workflow["jobs"]["validate"]
     upload = next(
@@ -84,11 +82,11 @@ def expected_artifacts(
         raise ValueError("Coverage matrix must produce distinct artifact names")
     # A rerun can leave artifacts from both providers. Only use the successful job.
     if "macos" in workflow["jobs"]:
-        mac = workflow["jobs"][macos_job]
+        mac = workflow["jobs"]["macos"]
         upload = next(
             step for step in mac["steps"] if step.get("name") == "Upload coverage data"
         )
-        name = upload["with"]["name"].replace("${{ github.job }}", macos_job)
+        name = upload["with"]["name"].replace("${{ github.job }}", "macos")
         if name in expected or "${{" in name:
             raise ValueError("Invalid macOS coverage artifact name")
         expected[name] = {
@@ -102,9 +100,8 @@ def coverage_files(
     workflow: dict[str, Any],
     pages: list[dict[str, Any]],
     directory: Path,
-    macos_job: str = "macos",
 ) -> list[Path]:
-    expected = expected_artifacts(workflow, macos_job)
+    expected = expected_artifacts(workflow)
     download = next(
         step
         for step in workflow["jobs"]["coverage"]["steps"]
@@ -168,7 +165,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifacts", type=Path, help="paginated gh api --slurp JSON")
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--macos-job", choices=("macos", "avrea"), default="macos")
     parser.add_argument(
         "--workflow", type=Path, default=Path(".github/workflows/validate.yaml")
     )
@@ -179,7 +175,6 @@ def main(argv: list[str] | None = None) -> int:
             workflow,
             json.loads(args.artifacts.read_text()),
             args.directory,
-            args.macos_job,
         )
     except (ValueError, OSError, CoverageException) as error:
         print(f"::error::{error}", file=sys.stderr)

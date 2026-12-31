@@ -34,7 +34,7 @@ class CoverageArtifactsTest(unittest.TestCase):
         self.directory = self.root / "coverage downloads"
         self.workflow = load_workflow(WORKFLOW)
         # These small synthetic matrices exercise the non-macOS downloads.
-        del self.workflow["jobs"]["macos"], self.workflow["jobs"]["avrea"]
+        del self.workflow["jobs"]["macos"]
         self.workflow["jobs"]["validate"]["strategy"]["matrix"] = {
             "python-version": ["3.13"],
             "os": ["ubuntu-latest", "windows-latest"],
@@ -111,28 +111,14 @@ class CoverageArtifactsTest(unittest.TestCase):
                 paths.append(self.write_data(directory).rename(path))
             return paths
 
-        primary = write_bundle(macos)
+        bundle = write_bundle(macos)
         self.assertCountEqual(
-            coverage_files(self.workflow, self.pages, self.directory), common + primary
-        )
-
-        # Even if a failed runner left data behind, only combine the winner.
-        avrea = self.directory / "coverage-all-avrea"
-        self.pages[0]["artifacts"].append({"name": avrea.name, "expired": False})
-        with self.assertRaisesRegex(ValueError, "coverage-all-avrea"):
-            coverage_files(self.workflow, self.pages, self.directory, "avrea")
-        fallback = write_bundle(avrea)
-        self.assertCountEqual(
-            coverage_files(self.workflow, self.pages, self.directory, "avrea"),
-            common + fallback,
-        )
-        self.assertCountEqual(
-            coverage_files(self.workflow, self.pages, self.directory), common + primary
+            coverage_files(self.workflow, self.pages, self.directory), common + bundle
         )
 
         # An extra file must not hide a missing result for a supported version.
-        primary[0].rename(macos / ".coverage.unexpected")
-        self.assert_rejected(primary[0].name)
+        bundle[0].rename(macos / ".coverage.unexpected")
+        self.assert_rejected(bundle[0].name)
 
     def test_single_artifact_flat_and_nested_layouts(self):
         self.workflow["jobs"]["validate"]["strategy"]["matrix"]["os"] = [
@@ -280,11 +266,7 @@ class MatrixTest(unittest.TestCase):
     def test_macos_requires_results_for_each_version(self):
         jobs = load_workflow(WORKFLOW)["jobs"]
         versions = jobs["validate"]["strategy"]["matrix"]["python-version"]
-        for provider in ("macos", "avrea"):
-            with self.subTest(provider=provider):
-                self.check_macos_results(jobs[provider], versions)
-
-    def check_macos_results(self, job, versions):
+        job = jobs["macos"]
         step = next(s for s in job["steps"] if s.get("name") == "Run macOS validation")
         # Exercise the actual workflow checks without installing five interpreters.
         with tempfile.TemporaryDirectory() as tmp:
