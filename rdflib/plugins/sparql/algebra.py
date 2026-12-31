@@ -430,11 +430,30 @@ def _alwaysBoundVars(part: Any) -> set[Variable]:
     if name == "ToMultiSet" and isinstance(part.p, CompValue):
         return set(part.p._pushVars or ())
     if name == "ServiceGraphPattern":
-        # The endpoint gets the values already known, and does the join
-        res = set()
-        traverse(part, functools.partial(_findVars, res=res))
-        return res
+        return _alwaysBoundServiceVars(part.graph)
     return set()
+
+
+def _alwaysBoundServiceVars(group: CompValue) -> set[Variable]:
+    """
+    Like _alwaysBoundVars(), for the pattern of a SERVICE, which is not translated.
+    """
+    res: set[Variable] = set()
+    for p in group.part or ():
+        if p.name == "TriplesBlock":
+            res |= {
+                t
+                for triple in triples(p.triples)
+                for t in triple
+                if isinstance(t, Variable)
+            }
+        elif p.name == "GroupOrUnionGraphPattern":
+            res |= set.intersection(*(_alwaysBoundServiceVars(g) for g in p.graph))
+        elif p.name == "GraphGraphPattern":
+            res |= _alwaysBoundServiceVars(p.graph)
+            if isinstance(p.term, Variable):
+                res.add(p.term)
+    return res
 
 
 def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:

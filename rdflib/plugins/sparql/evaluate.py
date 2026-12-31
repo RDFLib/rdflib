@@ -20,7 +20,7 @@ import itertools
 import logging
 import re
 import sys
-from collections.abc import Generator, Iterable, Mapping
+from collections.abc import Generator, Iterable, Iterator, Mapping
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -278,6 +278,23 @@ def evalMultiset(ctx: QueryContext, part: CompValue):
     return evalSubSelect(ctx, part.p)
 
 
+def _replay(
+    rows: list[FrozenBindings], rest: Iterator[FrozenBindings]
+) -> Generator[FrozenBindings, None, None]:
+    """
+    Yield the rows read before, then the rest, which is read only as needed
+    """
+    i = 0
+    while True:
+        if i == len(rows):
+            try:
+                rows.append(next(rest))
+            except StopIteration:
+                return
+        yield rows[i]
+        i += 1
+
+
 def evalSubSelect(
     ctx: QueryContext, query: CompValue
 ) -> Generator[FrozenBindings, None, None]:
@@ -303,8 +320,8 @@ def evalSubSelect(
         # The results are the same for every solution they are joined with
         key = (id(query), ctx.graph_name)
         if key not in ctx.subquery_results:
-            ctx.subquery_results[key] = list(evalPart(sub, query))
-        res = ctx.subquery_results[key]
+            ctx.subquery_results[key] = ([], iter(evalPart(sub, query)))
+        res = _replay(*ctx.subquery_results[key])
     else:
         res = evalPart(sub, query)
     for row in res:

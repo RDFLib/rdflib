@@ -4,7 +4,14 @@ import collections
 import datetime
 import itertools
 import typing as t
-from collections.abc import Container, Generator, Iterable, Mapping, MutableMapping
+from collections.abc import (
+    Container,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+)
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -293,8 +300,11 @@ class QueryContext:
         # hashed itself
         self.graph_name: Identifier | None = None
         # Results of subqueries that don't depend on the bindings around them,
-        # by the id of the subquery and graph_name
-        self.subquery_results: dict[Any, list[FrozenBindings]] = {}
+        # by the id of the subquery and graph_name: the rows read so far, and
+        # an iterator over the rest
+        self.subquery_results: dict[
+            Any, tuple[list[FrozenBindings], Iterator[FrozenBindings]]
+        ] = {}
 
     @property
     def now(self) -> datetime.datetime:

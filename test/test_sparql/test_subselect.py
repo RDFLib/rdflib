@@ -295,6 +295,31 @@ def test_subquery_on_graph_aggregate():
     assert _rows(graph, query) == Counter(["n=3 p=a", "n=3 p=b", "n=3 p=c"])
 
 
+def test_subquery_is_read_only_as_needed():
+    class CountingGraph(Graph):
+        read = 0
+
+        def triples(self, triple):
+            for found in super().triples(triple):
+                self.read += 1
+                yield found
+
+    graph = CountingGraph()
+    for i in range(100):
+        graph.add((URIRef(f"http://example.org/{i}"), RDFS.label, Literal(i)))
+
+    subquery = "{ SELECT ?s ?o { ?s ?p ?o } }"
+    assert (
+        len(graph.query(f"SELECT * {{ VALUES ?x {{ 1 2 }} {subquery} }} LIMIT 1")) == 1
+    )
+    assert graph.read < 10
+    # The second value of ?x gets the rows read for the first one and the rest
+    query = f"SELECT * {{ VALUES ?x {{ 1 2 }} {subquery} }} LIMIT 150"
+    graph.read = 0
+    assert len(set(graph.query(query))) == 150
+    assert graph.read == 100
+
+
 def test_subquery_sees_init_bindings():
     graph = Graph().parse(data=_PEOPLE, format="turtle")
     query = (

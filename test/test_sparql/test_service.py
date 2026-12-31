@@ -4,6 +4,7 @@ import json
 import logging
 import socket
 import time
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from http.client import (
     HTTPMessage,
@@ -698,6 +699,45 @@ def test_service_in_subquery_gets_outer_values(
     (request,) = function_httpmock.requests[MethodName.GET]
     (service_query,) = request.path_query["query"]
     assert service_query.endswith("VALUES (?s) {(<http://example.org/a>)}")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "is_passed"),
+    [
+        ("?p :age ?age . ?p :friend ?f", True),
+        ("{ ?p :friend ?f } UNION { ?f :friend ?p }", True),
+        ("GRAPH ?f { ?p :age ?age }", True),
+        ("?p :age ?age OPTIONAL { ?p :friend ?f }", False),
+        ("{ ?p :friend ?f } UNION { ?p :age ?age }", False),
+    ],
+)
+def test_service_in_grouped_subquery(
+    function_httpmock: ServedBaseHTTPServerMock, pattern: str, is_passed: bool
+) -> None:
+    # A solution without ?f is in a group of its own. If the endpoint got the
+    # value of ?f, it would return that solution as one with this value.
+    query = f"""
+    PREFIX : <http://example.org/>
+    SELECT ?f ?n WHERE {{
+        VALUES ?f {{ "x" "y" }}
+        {{ SELECT ?f (COUNT(*) AS ?n) WHERE {{
+            SERVICE <{function_httpmock.url}/sparql> {{ {pattern} }}
+        }} GROUP BY ?f }}
+    }}
+    """
+    rows: list[dict[str, str]] = [{"f": "x", "p": "a"}, {"p": "b"}]
+    responses = [rows[:1], []] if is_passed else [rows]
+    function_httpmock.responses[MethodName.GET].extend(
+        make_select_response(*response) for response in responses
+    )
+
+    result = Counter((str(row.f), int(row.n)) for row in Graph().query(query))
+    expected = [("x", 1)] if is_passed else [("x", 1), ("x", 1), ("y", 1)]
+    assert result == Counter(expected)
+    requests = function_httpmock.requests[MethodName.GET]
+    assert len(requests) == len(responses)
+    for request in requests:
+        assert ("VALUES (?f)" in request.path_query["query"][0]) == is_passed
 
 
 def find_service_patterns(query: str) -> list[CompValue]:
