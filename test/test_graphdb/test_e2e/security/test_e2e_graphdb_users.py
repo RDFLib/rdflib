@@ -131,23 +131,24 @@ def test_overwrite_user_updates_admin_user(client: GraphDBClient):
         gptThreads=original_user.gptThreads,
     )
 
-    # Overwrite the user
-    client.users.overwrite("admin", updated_user)
+    try:
+        # Overwrite the user
+        client.users.overwrite("admin", updated_user)
 
-    # Verify the user was updated
-    fetched_user = client.users.get("admin")
-    assert fetched_user.appSettings.get("test_setting") == "test_value"
-
-    # Restore original user to clean up (with explicit password)
-    restore_user = User(
-        username=original_user.username,
-        password="admin",  # Must set explicitly to maintain auth
-        dateCreated=original_user.dateCreated,
-        grantedAuthorities=original_user.grantedAuthorities,
-        appSettings=original_user.appSettings,
-        gptThreads=original_user.gptThreads,
-    )
-    client.users.overwrite("admin", restore_user)
+        # Verify the user was updated
+        fetched_user = client.users.get("admin")
+        assert fetched_user.appSettings.get("test_setting") == "test_value"
+    finally:
+        # Restore original user to clean up (with explicit password)
+        restore_user = User(
+            username=original_user.username,
+            password="admin",  # Must set explicitly to maintain auth
+            dateCreated=original_user.dateCreated,
+            grantedAuthorities=original_user.grantedAuthorities,
+            appSettings=original_user.appSettings,
+            gptThreads=original_user.gptThreads,
+        )
+        client.users.overwrite("admin", restore_user)
 
 
 @pytest.mark.testcontainer
@@ -201,26 +202,17 @@ def test_create_user_creates_new_user(client: GraphDBClient):
         gptThreads=[],
     )
 
+    client.users.create(username, user)
     try:
-        # Create the user
-        client.users.create(username, user)
-
         # Verify the user was created
         fetched_user = client.users.get(username)
         assert fetched_user.username == username
     finally:
-        # Clean up: delete the user
-        try:
-            # Use overwrite with empty authorities, then delete via the management API
-            # Note: GraphDB doesn't have a delete user endpoint in the standard REST API,
-            # but the user will be orphaned if not cleaned up. In a real scenario,
-            # we'd need admin-level cleanup. For now, we leave it.
-            pass
-        except Exception:
-            pass
+        client.users.delete(username)
 
 
 @pytest.mark.testcontainer
+@pytest.mark.usefixtures("repository")
 def test_create_user_returns_user_with_correct_fields(client: GraphDBClient):
     """Test that a created user has the correct fields when retrieved."""
     username = "test_create_fields_12345"
@@ -232,9 +224,8 @@ def test_create_user_returns_user_with_correct_fields(client: GraphDBClient):
         gptThreads=[],
     )
 
+    client.users.create(username, user)
     try:
-        client.users.create(username, user)
-
         fetched_user = client.users.get(username)
 
         assert fetched_user.username == username
@@ -244,7 +235,7 @@ def test_create_user_returns_user_with_correct_fields(client: GraphDBClient):
         assert "READ_REPO_test-repo" in fetched_user.grantedAuthorities
         assert fetched_user.appSettings.get("theme") == "dark"
     finally:
-        pass
+        client.users.delete(username)
 
 
 @pytest.mark.testcontainer
@@ -259,15 +250,14 @@ def test_create_user_appears_in_users_list(client: GraphDBClient):
         gptThreads=[],
     )
 
+    client.users.create(username, user)
     try:
-        client.users.create(username, user)
-
         users = client.users.list()
         usernames = [u.username for u in users]
 
         assert username in usernames
     finally:
-        pass
+        client.users.delete(username)
 
 
 @pytest.mark.testcontainer
@@ -282,19 +272,13 @@ def test_create_user_raises_bad_request_for_duplicate_user(client: GraphDBClient
         gptThreads=[],
     )
 
+    client.users.create(username, user)
     try:
-        # Create the user first time
-        client.users.create(username, user)
-
         # Try to create the same user again - should fail
         with pytest.raises(BadRequestError):
             client.users.create(username, user)
     finally:
-        # Clean up: delete the user
-        try:
-            client.users.delete(username)
-        except Exception:
-            pass
+        client.users.delete(username)
 
 
 @pytest.mark.testcontainer
@@ -335,13 +319,11 @@ def test_delete_user_removes_from_users_list(client: GraphDBClient):
     # Create the user first
     client.users.create(username, user)
 
-    # Verify user exists in list
-    users = client.users.list()
-    usernames = [u.username for u in users]
-    assert username in usernames
-
-    # Delete the user
-    client.users.delete(username)
+    try:
+        users = client.users.list()
+        assert username in [u.username for u in users]
+    finally:
+        client.users.delete(username)
 
     # Verify user no longer in list
     users = client.users.list()
@@ -368,10 +350,8 @@ def test_update_user_updates_app_settings(client: GraphDBClient):
         gptThreads=[],
     )
 
+    client.users.create(username, user)
     try:
-        # Create the user first
-        client.users.create(username, user)
-
         # Update only the appSettings using PATCH with a dict
         user_dict = {"appSettings": {"updated_setting": "updated_value"}}
         client.users.update(username, user_dict)
@@ -380,14 +360,11 @@ def test_update_user_updates_app_settings(client: GraphDBClient):
         fetched_user = client.users.get(username)
         assert fetched_user.appSettings.get("updated_setting") == "updated_value"
     finally:
-        # Clean up
-        try:
-            client.users.delete(username)
-        except Exception:
-            pass
+        client.users.delete(username)
 
 
 @pytest.mark.testcontainer
+@pytest.mark.usefixtures("repository")
 def test_update_user_preserves_existing_fields(client: GraphDBClient):
     """Test that update via PATCH preserves fields not included in the update."""
     username = "test_update_preserve_12345"
@@ -399,10 +376,8 @@ def test_update_user_preserves_existing_fields(client: GraphDBClient):
         gptThreads=[],
     )
 
+    client.users.create(username, user)
     try:
-        # Create the user first
-        client.users.create(username, user)
-
         # Update only the appSettings using PATCH with a dict
         # Note: PATCH only affects certain properties like appSettings
         user_dict = {"appSettings": {"theme": "dark"}}
@@ -413,11 +388,7 @@ def test_update_user_preserves_existing_fields(client: GraphDBClient):
         assert "ROLE_USER" in fetched_user.grantedAuthorities
         assert "READ_REPO_test-repo" in fetched_user.grantedAuthorities
     finally:
-        # Clean up
-        try:
-            client.users.delete(username)
-        except Exception:
-            pass
+        client.users.delete(username)
 
 
 @pytest.mark.testcontainer
@@ -432,19 +403,13 @@ def test_update_user_returns_none(client: GraphDBClient):
         gptThreads=[],
     )
 
+    client.users.create(username, user)
     try:
-        # Create the user first
-        client.users.create(username, user)
-
         # Update the user with a dict
         user_dict = {"appSettings": {"key": "value"}}
         client.users.update(username, user_dict)
     finally:
-        # Clean up
-        try:
-            client.users.delete(username)
-        except Exception:
-            pass
+        client.users.delete(username)
 
 
 @pytest.mark.testcontainer
@@ -459,10 +424,8 @@ def test_update_user_with_user_update_model(client: GraphDBClient):
         gptThreads=[],
     )
 
+    client.users.create(username, user)
     try:
-        # Create the user first
-        client.users.create(username, user)
-
         # Update the user with a UserUpdate model
         user_update = UserUpdate(appSettings={"model_setting": "model_value"})
         client.users.update(username, user_update)
@@ -471,11 +434,7 @@ def test_update_user_with_user_update_model(client: GraphDBClient):
         fetched_user = client.users.get(username)
         assert fetched_user.appSettings.get("model_setting") == "model_value"
     finally:
-        # Clean up
-        try:
-            client.users.delete(username)
-        except Exception:
-            pass
+        client.users.delete(username)
 
 
 @pytest.mark.testcontainer
@@ -515,10 +474,8 @@ def test_custom_roles_for_created_user(client: GraphDBClient):
         gptThreads=[],
     )
 
+    client.users.create(username, user)
     try:
-        # Create the user
-        client.users.create(username, user)
-
         # Get custom roles for the user
         roles = client.users.custom_roles(username)
 
@@ -526,8 +483,4 @@ def test_custom_roles_for_created_user(client: GraphDBClient):
         # A newly created user without custom roles should have an empty list
         assert roles == []
     finally:
-        # Clean up
-        try:
-            client.users.delete(username)
-        except Exception:
-            pass
+        client.users.delete(username)

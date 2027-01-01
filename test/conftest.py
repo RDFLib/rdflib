@@ -21,7 +21,7 @@ from .data import TEST_DATA_DIR
 from .utils.earl import EARLReporter
 from .utils.httpservermock import ServedBaseHTTPServerMock
 
-pytest_plugins = [EARLReporter.__module__, "test.utils.fuseki"]
+pytest_plugins = [EARLReporter.__module__, "test.utils.fuseki", "test.utils.graphdb"]
 
 
 @pytest.fixture(scope="session")
@@ -96,13 +96,14 @@ def exit_stack() -> Generator[ExitStack, None, None]:
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: Iterable[pytest.Item]):
     for item in items:
-        # Keep each package's shared Docker fixtures on one worker. The quad
-        # count tests start their own servers, independent of the RDF4J package.
+        # Keep one GraphDB server per client package. Only the native RDF4J
+        # quad-count cases start a separate server.
         if "testcontainer" in item.keywords and config.pluginmanager.hasplugin("xdist"):
             package = item.path.relative_to(Path(__file__).parent).parts[0]
             if (
                 isinstance(item, pytest.Function)
                 and "quad_count_server" in item.fixturenames
+                and item.callspec.params["quad_count_server"] == "rdf4j"
             ):
                 group = "quad_count"
             elif package in {"test_graphdb", "test_rdf4j"}:

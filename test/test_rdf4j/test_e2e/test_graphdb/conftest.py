@@ -13,16 +13,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 if has_httpx and has_testcontainers:
-    from testcontainers.core.container import DockerContainer
-
     from rdflib.contrib.graphdb import GraphDBClient
 
     @pytest.fixture(scope="function")
-    def client(graphdb_container: DockerContainer):
-        port = graphdb_container.get_exposed_port(7200)
-        with GraphDBClient(
-            f"http://localhost:{port}/", auth=("admin", "admin")
-        ) as client:
+    def client(graphdb_url: str):
+        with GraphDBClient(graphdb_url, auth=("admin", "admin")) as client:
             yield client
             try:
                 client.repositories.delete("test-repo")

@@ -9,9 +9,12 @@ import pytest
 from rdflib import SH, Graph, Literal, URIRef
 from rdflib.contrib.rdf4j import has_httpx
 
-pytestmark = pytest.mark.skipif(
-    not has_httpx, reason="skipping rdf4j tests, httpx not available"
-)
+pytestmark = [
+    pytest.mark.skipif(
+        not has_httpx, reason="skipping rdf4j tests, httpx not available"
+    ),
+    pytest.mark.usefixtures("repository"),
+]
 
 if has_httpx:
     from rdflib.contrib.graphdb import GraphDBClient

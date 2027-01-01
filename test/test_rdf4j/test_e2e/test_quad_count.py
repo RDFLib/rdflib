@@ -32,7 +32,7 @@ if has_httpx and has_testcontainers:
 @pytest.fixture(scope="module", params=["rdf4j", "graphdb"])
 def quad_count_server(
     request: pytest.FixtureRequest,
-) -> Generator[tuple[str, str], None, None]:
+) -> Generator[tuple[str, str, tuple[str, str] | None], None, None]:
     if request.param == "rdf4j":
         image = "eclipse/rdf4j-workbench:5.2.2-jetty"
         port = 8080
@@ -50,11 +50,13 @@ def quad_count_server(
                  ]
                ] .
         """
+        container = DockerContainer(image).with_exposed_ports(port)
+        with start_docker_container(container):
+            wait_for_logs(container, ready_message)
+            host = container.get_container_host_ip()
+            host_port = container.get_exposed_port(port)
+            yield f"http://{host}:{host_port}{path}", configuration, None
     else:
-        image = "ontotext/graphdb:10.8.12"
-        port = 7200
-        path = "/"
-        ready_message = "Started GraphDB in workbench mode"
         configuration = (
             Path(__file__).parent / "repo-configs" / "test-graphdb-repo-config.ttl"
         ).read_text()
@@ -62,22 +64,16 @@ def quad_count_server(
             'graphdb:ruleset "empty"', 'graphdb:ruleset "rdfs-optimized"'
         )
 
-    container = DockerContainer(image).with_exposed_ports(port)
-    if request.param == "graphdb":
-        container.with_env("GDB_JAVA_OPTS", "-Xmx1g")
-    with start_docker_container(container):
-        wait_for_logs(container, ready_message)
-        host = container.get_container_host_ip()
-        host_port = container.get_exposed_port(port)
-        yield f"http://{host}:{host_port}{path}", configuration
+        yield request.getfixturevalue("graphdb_url"), configuration, ("admin", "admin")
 
 
 @pytest.mark.parametrize("measure", [len, bool], ids=["length", "truth"])
 def test_native_quad_count(
-    quad_count_server: tuple[str, str], measure: Callable[[Dataset], int]
+    quad_count_server: tuple[str, str, tuple[str, str] | None],
+    measure: Callable[[Dataset], int],
 ) -> None:
-    url, configuration = quad_count_server
-    with RDF4JClient(url) as client:
+    url, configuration, auth = quad_count_server
+    with RDF4JClient(url, auth=auth) as client:
         repo = client.repositories.create("quad-count", configuration)
         try:
             assert repo.size() == 0
@@ -97,7 +93,7 @@ def test_native_quad_count(
 
             requests: list[httpx.Request] = []
             store = RDF4JStore(
-                url, "quad-count", event_hooks={"request": [requests.append]}
+                url, "quad-count", auth=auth, event_hooks={"request": [requests.append]}
             )
             try:
                 dataset = Dataset(store)
