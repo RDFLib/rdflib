@@ -1,0 +1,90 @@
+name: uv preparation benchmark
+on:
+  push:
+    branches: [bench/windows-uv-preparation-11]
+    paths: [.github/workflows/bench-uv-preparation.yml]
+permissions:
+  contents: read
+jobs:
+  timings:
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [blacksmith-4vcpu-windows-2025]
+        rep: [1, 2, 3, 4, 5, 6]
+        include:
+          - runner: blacksmith-4vcpu-ubuntu-2604
+            rep: 1
+          - runner: blacksmith-4vcpu-ubuntu-2604
+            rep: 4
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 4fbe802007e520d725281f81fa6c3c9d098ed5b2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Prepare tox
+        shell: bash
+        run: |
+          uv --version
+          uv tool install 'tox>=4,<5'
+          tox run -e py311 --notest
+      - name: Compare cold sync and local wheel costs
+        shell: python
+        env:
+          REP: ${{ matrix.rep }}
+        run: |
+          import os,sys,subprocess,tempfile,time,tomllib,concurrent.futures,urllib.request,hashlib,io,zipfile,re
+          from pathlib import Path
+          def run(args,e):
+              t=time.perf_counter()
+              p=subprocess.run(['uv',*args],env=e,text=True,capture_output=True)
+              sec=round(time.perf_counter()-t,3)
+              if p.returncode:
+                  print(p.stderr[-800:]); p.check_returncode()
+              return sec,','.join(re.findall(r'(?:Prepared|Installed) \d+ packages in [0-9.ms]+',p.stderr))
+          root=Path(tempfile.mkdtemp())
+          win=os.name=='nt'
+          env=dict(os.environ)
+          env.pop('UV_CACHE_DIR',None)
+          base=Path('.tox/py311').resolve()
+          sync='sync --active --frozen --no-default-groups --group=dev --group=lint --group=tests --extra=rdf4j --extra=graphdb --extra=jelly'.split()
+          cases={'standard':[], 'four':[], 'skip-project':['--no-install-project'], 'no-cache':['--no-cache'], 'trim':['--no-install-package','ruff','--no-install-package','pip-tools','--no-install-package','pip'], 'workspace':[]}
+          order=list(cases)
+          idx=int(os.environ['REP'])-1
+          for name in order[idx:]+order[:idx]:
+              v=root/name
+              import shutil
+              shutil.copytree(base,v,symlinks=True)
+              e=dict(env,VIRTUAL_ENV=str(v),UV_CACHE_DIR=str((Path.cwd() if name=='workspace' else root)/('cache-'+name)))
+              if name=='four':e['UV_CONCURRENT_DOWNLOADS']='4'
+              sec,detail=run(sync+cases[name],e)
+              print('RESULT',name,sec,detail,flush=True)
+              if name=='standard':
+                  e['VIRTUAL_ENV']=str(root/'warm')
+                  shutil.copytree(base,root/'warm',symlinks=True)
+                  print('RESULT warm',*run(sync,e),flush=True)
+          lock=tomllib.loads(Path('uv.lock').read_text())
+          def fetch(pkg):
+              for w in pkg['wheels']:
+                  url=w['url']
+                  if not url.endswith(('py3-none-any.whl','py2.py3-none-any.whl','cp311-cp311-win_amd64.whl' if win else 'x86_64.whl','py3-none-win_amd64.whl' if win else 'x86_64.whl')):continue
+                  if not win and ('musllinux' in url or ('-cp' in url and '-cp311-cp311-' not in url) or 'macosx' in url):continue
+                  with urllib.request.urlopen(url,timeout=25) as resp:b=resp.read()
+                  assert 'sha256:'+hashlib.sha256(b).hexdigest()==w['hash']
+                  return url.split('/')[-1],b
+          t=time.perf_counter()
+          with concurrent.futures.ThreadPoolExecutor(8) as ex:
+              wheels=[x for x in ex.map(fetch,[p for p in lock['package'] if p['name'] in ('mypy','ruff','pygments','setuptools','pip','ast-serialize','pywin32')]) if x]
+          print('PROBE download',round(time.perf_counter()-t,3),sum(len(b) for n,b in wheels),sum(len(zipfile.ZipFile(io.BytesIO(b)).namelist()) for n,b in wheels),[n.split('-')[0] for n,b in wheels],flush=True)
+          for n,b in wheels:(root/n).write_bytes(b)
+          e=dict(env,UV_CACHE_DIR=str(root/'probe-cache'))
+          print('PROBE local',*run(['pip','install','--no-deps','--offline','--target',str(root/'probe'),*[str(root/n) for n,b in wheels]],e),flush=True)
+          print('PROBE build',*run(['build','--wheel','--out-dir',str(root/'dist')],dict(env,UV_CACHE_DIR=str(root/'build-cache'))),flush=True)
