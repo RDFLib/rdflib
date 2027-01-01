@@ -91,7 +91,8 @@ class LocalHTTPServer(HTTPServer):
         # HTTPServer calls socket.getfqdn() even for loopback addresses.
         # The bound address is enough for these tests.
         TCPServer.server_bind(self)
-        self.server_name, self.server_port = self.server_address[:2]
+        host, self.server_port = self.server_address[:2]
+        self.server_name = host if isinstance(host, str) else host.decode("ascii")
 
 
 @contextmanager
