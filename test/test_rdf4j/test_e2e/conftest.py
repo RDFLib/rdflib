@@ -8,7 +8,7 @@ from rdflib.contrib.rdf4j import has_httpx
 from rdflib.contrib.rdf4j.exceptions import RepositoryNotFoundError
 from rdflib.namespace import NamespaceManager
 from rdflib.plugins.stores.rdf4j import RDF4JStore
-from test.utils.graphdb import temporary_repository
+from test.utils.graphdb import TEST_REPO_ID, temporary_repository
 
 has_testcontainers = find_spec("testcontainers") is not None
 
@@ -29,29 +29,27 @@ if has_httpx and has_testcontainers:
             if client.http_client.is_closed:
                 return
             try:
-                client.repositories.delete("test-repo")
+                client.repositories.delete(TEST_REPO_ID)
             except RepositoryNotFoundError:
                 pass
 
-    @pytest.fixture(scope="function")
-    def repo(client: RDF4JClient):
-        config_path = (
-            pathlib.Path(__file__).parent / "repo-configs/test-repo-config.ttl"
-        )
-        with open(config_path) as file:
-            config = file.read()
+    @pytest.fixture(scope="session")
+    def rdf4j_config() -> str:
+        template = pathlib.Path(__file__).parent / "repo-configs/test-repo-config.ttl"
+        return template.read_text().format(repository_id=TEST_REPO_ID)
 
-        repo = client.repositories.create("test-repo", config)
-        assert repo.identifier == "test-repo"
+    @pytest.fixture(scope="function")
+    def repo(client: RDF4JClient, rdf4j_config: str):
+        repo = client.repositories.create(TEST_REPO_ID, rdf4j_config)
+        assert repo.identifier == TEST_REPO_ID
         return repo
 
     @pytest.fixture(scope="function")
-    def ds(graphdb_url: str):
+    def ds(graphdb_url: str, rdf4j_config: str):
         auth = ("admin", "admin")
-        config = pathlib.Path(__file__).parent / "repo-configs/test-repo-config.ttl"
         with RDF4JClient(graphdb_url, auth=auth) as admin:
-            with temporary_repository(admin, "test-repo", config.read_text()):
-                store = RDF4JStore(graphdb_url, "test-repo", auth=auth)
+            with temporary_repository(admin, TEST_REPO_ID, rdf4j_config) as repo:
+                store = RDF4JStore(graphdb_url, repo.identifier, auth=auth)
                 try:
                     ds = Dataset(store)
                     ds.namespace_manager = NamespaceManager(ds, "none")

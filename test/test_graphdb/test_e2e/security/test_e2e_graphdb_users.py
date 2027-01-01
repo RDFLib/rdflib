@@ -12,6 +12,7 @@ pytestmark = pytest.mark.skipif(
 
 if has_httpx:
     from rdflib.contrib.graphdb import GraphDBClient
+    from rdflib.contrib.graphdb.client import Repository
 
 
 @pytest.mark.testcontainer
@@ -212,14 +213,15 @@ def test_create_user_creates_new_user(client: GraphDBClient):
 
 
 @pytest.mark.testcontainer
-@pytest.mark.usefixtures("repository")
-def test_create_user_returns_user_with_correct_fields(client: GraphDBClient):
+def test_create_user_returns_user_with_correct_fields(
+    client: GraphDBClient, repository: Repository
+):
     """Test that a created user has the correct fields when retrieved."""
     username = "test_create_fields_12345"
     user = UserCreate(
         username=username,
         password="securepassword",
-        grantedAuthorities=["ROLE_USER", "READ_REPO_test-repo"],
+        grantedAuthorities=["ROLE_USER", f"READ_REPO_{repository.identifier}"],
         appSettings={"theme": "dark"},
         gptThreads=[],
     )
@@ -232,7 +234,7 @@ def test_create_user_returns_user_with_correct_fields(client: GraphDBClient):
         assert isinstance(fetched_user.password, str)  # Password is hashed/empty
         assert isinstance(fetched_user.dateCreated, int)
         assert "ROLE_USER" in fetched_user.grantedAuthorities
-        assert "READ_REPO_test-repo" in fetched_user.grantedAuthorities
+        assert f"READ_REPO_{repository.identifier}" in fetched_user.grantedAuthorities
         assert fetched_user.appSettings.get("theme") == "dark"
     finally:
         client.users.delete(username)
@@ -364,14 +366,15 @@ def test_update_user_updates_app_settings(client: GraphDBClient):
 
 
 @pytest.mark.testcontainer
-@pytest.mark.usefixtures("repository")
-def test_update_user_preserves_existing_fields(client: GraphDBClient):
+def test_update_user_preserves_existing_fields(
+    client: GraphDBClient, repository: Repository
+):
     """Test that update via PATCH preserves fields not included in the update."""
     username = "test_update_preserve_12345"
     user = UserCreate(
         username=username,
         password="password123",
-        grantedAuthorities=["ROLE_USER", "READ_REPO_test-repo"],
+        grantedAuthorities=["ROLE_USER", f"READ_REPO_{repository.identifier}"],
         appSettings={"existing_setting": "existing_value"},
         gptThreads=[],
     )
@@ -386,7 +389,7 @@ def test_update_user_preserves_existing_fields(client: GraphDBClient):
         # Verify the role is preserved (authorities are not affected by PATCH)
         fetched_user = client.users.get(username)
         assert "ROLE_USER" in fetched_user.grantedAuthorities
-        assert "READ_REPO_test-repo" in fetched_user.grantedAuthorities
+        assert f"READ_REPO_{repository.identifier}" in fetched_user.grantedAuthorities
     finally:
         client.users.delete(username)
 

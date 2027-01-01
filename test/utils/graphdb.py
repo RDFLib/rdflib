@@ -17,6 +17,18 @@ if TYPE_CHECKING:
     from rdflib.contrib.rdf4j.client import Repository
 
 
+TEST_REPO_ID = "test-repo"
+
+
+def graphdb_repository_config(name: str) -> str:
+    """Render the GraphDB test configuration with the requested repository ID."""
+    template = (
+        Path(__file__).resolve().parents[1]
+        / "test_graphdb/test_e2e/repo-configs/test-graphdb-repo-config.ttl"
+    )
+    return template.read_text().format(repository_id=name)
+
+
 @contextmanager
 def temporary_repository(
     client: RDF4JClient, name: str, configuration: str

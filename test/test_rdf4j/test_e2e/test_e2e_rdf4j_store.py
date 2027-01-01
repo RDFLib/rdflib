@@ -7,6 +7,7 @@ import pytest
 from rdflib import RDF, SKOS, BNode, Dataset, Graph, Literal, URIRef, Variable
 from rdflib.contrib.rdf4j import has_httpx
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, _TripleChoiceType
+from test.utils.graphdb import TEST_REPO_ID
 
 pytestmark = pytest.mark.skipif(
     not has_httpx, reason="skipping rdf4j tests, httpx not available"
@@ -22,9 +23,9 @@ def test_store_creates_missing_repository(graphdb_url: str, client: RDF4JClient)
 
     # The client fixture owns cleanup even if store initialization fails.
     assert client.repositories.list() == []
-    store = RDF4JStore(graphdb_url, "test-repo", auth=("admin", "admin"), create=True)
+    store = RDF4JStore(graphdb_url, TEST_REPO_ID, auth=("admin", "admin"), create=True)
     try:
-        assert client.repositories.get("test-repo").identifier == "test-repo"
+        assert client.repositories.get(TEST_REPO_ID).identifier == TEST_REPO_ID
     finally:
         store.close()
 

@@ -12,16 +12,15 @@ import time
 import pytest
 
 from rdflib.contrib.rdf4j import has_httpx
+from test.utils.graphdb import graphdb_repository_config
 
-pytestmark = [
-    pytest.mark.skipif(
-        not has_httpx, reason="skipping graphdb tests, httpx not available"
-    ),
-    pytest.mark.usefixtures("repository"),
-]
+pytestmark = pytest.mark.skipif(
+    not has_httpx, reason="skipping graphdb tests, httpx not available"
+)
 
 if has_httpx:
     from rdflib.contrib.graphdb import GraphDBClient
+    from rdflib.contrib.graphdb.client import Repository
     from rdflib.contrib.rdf4j.exceptions import RepositoryNotFoundError
 
 
@@ -49,20 +48,21 @@ def _wait_for(
 
 
 @pytest.mark.testcontainer
-def test_restore_bytes_roundtrips_repository_data(client: GraphDBClient):
-    repo_id = "test-repo"
-    repo = client.repositories.get(repo_id)
+def test_restore_bytes_roundtrips_repository_data(
+    client: GraphDBClient, repository: Repository
+):
+    repo_id = repository.identifier
 
     ask_query = 'ASK { <http://example/s> <http://example/p> "o" }'
-    repo.update('INSERT DATA { <http://example/s> <http://example/p> "o" . }')
-    assert repo.size() >= 1
-    assert repo.query(ask_query).askAnswer is True
+    repository.update('INSERT DATA { <http://example/s> <http://example/p> "o" . }')
+    assert repository.size() >= 1
+    assert repository.query(ask_query).askAnswer is True
 
     backup_bytes = client.recovery.backup(repositories=[repo_id])
 
-    repo.update("CLEAR ALL")
-    _wait_for(lambda: repo.size() == 0, description="repository to be cleared")
-    assert repo.query(ask_query).askAnswer is False
+    repository.update("CLEAR ALL")
+    _wait_for(lambda: repository.size() == 0, description="repository to be cleared")
+    assert repository.query(ask_query).askAnswer is False
 
     client.recovery.restore(backup_bytes, repositories=[repo_id])
 
@@ -79,22 +79,22 @@ def test_restore_bytes_roundtrips_repository_data(client: GraphDBClient):
 @pytest.mark.testcontainer
 def test_restore_path_roundtrips_repository_data(
     client: GraphDBClient,
+    repository: Repository,
     tmp_path: pathlib.Path,
 ):
-    repo_id = "test-repo"
-    repo = client.repositories.get(repo_id)
+    repo_id = repository.identifier
 
     ask_query = 'ASK { <http://example/s2> <http://example/p2> "o2" }'
-    repo.update('INSERT DATA { <http://example/s2> <http://example/p2> "o2" . }')
-    assert repo.query(ask_query).askAnswer is True
+    repository.update('INSERT DATA { <http://example/s2> <http://example/p2> "o2" . }')
+    assert repository.query(ask_query).askAnswer is True
 
     backup_bytes = client.recovery.backup(repositories=[repo_id])
     backup_path = tmp_path / "backup.tar"
     backup_path.write_bytes(backup_bytes)
 
-    repo.update("CLEAR ALL")
-    _wait_for(lambda: repo.size() == 0, description="repository to be cleared")
-    assert repo.query(ask_query).askAnswer is False
+    repository.update("CLEAR ALL")
+    _wait_for(lambda: repository.size() == 0, description="repository to be cleared")
+    assert repository.query(ask_query).askAnswer is False
 
     client.recovery.restore(backup_path, repositories=[repo_id])
 
@@ -108,15 +108,11 @@ def test_restore_path_roundtrips_repository_data(
 @pytest.mark.testcontainer
 def test_restore_remove_stale_repositories_removes_unrestored_repo(
     client: GraphDBClient,
+    repository: Repository,
 ):
-    repo_id = "test-repo"
-    extra_repo_id = "test-repo-stale"
-    config_path = (
-        pathlib.Path(__file__).parent.parent
-        / "repo-configs"
-        / "test-graphdb-repo-config.ttl"
-    )
-    ttl_config = config_path.read_text().replace(repo_id, extra_repo_id)
+    repo_id = repository.identifier
+    extra_repo_id = f"{repo_id}-stale"
+    ttl_config = graphdb_repository_config(extra_repo_id)
 
     try:
         client.repositories.create(extra_repo_id, ttl_config)

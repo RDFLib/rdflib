@@ -4,6 +4,7 @@ import pytest
 
 from rdflib.contrib.rdf4j import has_httpx
 from rdflib.contrib.rdf4j.exceptions import RepositoryNotFoundError
+from test.utils.graphdb import TEST_REPO_ID
 
 has_testcontainers = find_spec("testcontainers") is not None
 
@@ -20,6 +21,6 @@ if has_httpx and has_testcontainers:
         with GraphDBClient(graphdb_url, auth=("admin", "admin")) as client:
             yield client
             try:
-                client.repositories.delete("test-repo")
+                client.repositories.delete(TEST_REPO_ID)
             except (RepositoryNotFoundError, RuntimeError):
                 pass

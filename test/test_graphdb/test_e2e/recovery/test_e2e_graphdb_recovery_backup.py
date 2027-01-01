@@ -32,6 +32,7 @@ pytestmark = [
 
 if has_httpx:
     from rdflib.contrib.graphdb import GraphDBClient
+    from rdflib.contrib.graphdb.client import Repository
 
 
 @pytest.mark.testcontainer
@@ -55,17 +56,18 @@ def test_backup_returns_valid_tar_archive(client: GraphDBClient):
 
 
 @pytest.mark.testcontainer
-def test_backup_with_repositories_returns_repo_data(client: GraphDBClient):
+def test_backup_with_repositories_returns_repo_data(
+    client: GraphDBClient, readonly_repository: Repository
+):
     """Test that backup with specific repository includes that repo's data."""
-    result = client.recovery.backup(repositories=["test-repo"])
+    result = client.recovery.backup(repositories=[readonly_repository.identifier])
 
     assert isinstance(result, bytes)
 
     with tarfile.open(fileobj=io.BytesIO(result), mode="r:*") as tar:
         members = tar.getnames()
-        # Check that test-repo data is included
-        repo_files = [m for m in members if "test-repo" in m]
-        assert len(repo_files) > 0, "Archive should contain test-repo data"
+        repo_files = [m for m in members if readonly_repository.identifier in m]
+        assert len(repo_files) > 0, "Archive should contain repository data"
 
 
 @pytest.mark.testcontainer
@@ -93,10 +95,12 @@ def test_backup_without_system_data_excludes_users(client: GraphDBClient):
 
 
 @pytest.mark.testcontainer
-def test_backup_with_all_options_returns_complete_archive(client: GraphDBClient):
+def test_backup_with_all_options_returns_complete_archive(
+    client: GraphDBClient, readonly_repository: Repository
+):
     """Test that backup with all options returns complete archive."""
     result = client.recovery.backup(
-        repositories=["test-repo"],
+        repositories=[readonly_repository.identifier],
         backup_system_data=True,
     )
 
@@ -107,7 +111,7 @@ def test_backup_with_all_options_returns_complete_archive(client: GraphDBClient)
 
         # Verify expected contents
         assert any("snapshot-metadata" in m for m in members)
-        assert any("test-repo" in m for m in members)
+        assert any(readonly_repository.identifier in m for m in members)
 
 
 @pytest.mark.testcontainer
@@ -180,12 +184,14 @@ def test_backup_streams_to_directory_with_string_path(client: GraphDBClient, tmp
 
 
 @pytest.mark.testcontainer
-def test_backup_streams_with_all_options(client: GraphDBClient, tmp_path):
+def test_backup_streams_with_all_options(
+    client: GraphDBClient, readonly_repository: Repository, tmp_path
+):
     """Test that backup streams correctly with all options."""
     dest_file = tmp_path / "backup.tar"
 
     result = client.recovery.backup(
-        repositories=["test-repo"],
+        repositories=[readonly_repository.identifier],
         backup_system_data=True,
         dest=dest_file,
     )
@@ -195,7 +201,7 @@ def test_backup_streams_with_all_options(client: GraphDBClient, tmp_path):
     with tarfile.open(result, mode="r:*") as tar:
         members = tar.getnames()
         # Verify expected contents
-        assert any("test-repo" in m for m in members)
+        assert any(readonly_repository.identifier in m for m in members)
 
 
 @pytest.mark.testcontainer
@@ -215,10 +221,10 @@ def test_backup_directory_vs_file_path_both_work(client: GraphDBClient, tmp_path
 
 @pytest.mark.testcontainer
 def test_backup_bytes_and_stream_produce_same_structure(
-    client: GraphDBClient, tmp_path
+    client: GraphDBClient, readonly_repository: Repository, tmp_path
 ):
     """Test that bytes and streaming modes produce archives with same structure."""
-    repo_id = "test-repo"
+    repo_id = readonly_repository.identifier
     # Get backup as bytes
     bytes_result = client.recovery.backup(repositories=[repo_id])
 

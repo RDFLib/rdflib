@@ -8,16 +8,15 @@ import pytest
 
 from rdflib import SH, Graph, Literal, URIRef
 from rdflib.contrib.rdf4j import has_httpx
+from test.utils.graphdb import graphdb_repository_config
 
-pytestmark = [
-    pytest.mark.skipif(
-        not has_httpx, reason="skipping rdf4j tests, httpx not available"
-    ),
-    pytest.mark.usefixtures("repository"),
-]
+pytestmark = pytest.mark.skipif(
+    not has_httpx, reason="skipping rdf4j tests, httpx not available"
+)
 
 if has_httpx:
     from rdflib.contrib.graphdb import GraphDBClient
+    from rdflib.contrib.graphdb.client import Repository
     from rdflib.contrib.graphdb.exceptions import RepositoryNotFoundError
     from rdflib.contrib.graphdb.models import (
         RepositoryConfigBean,
@@ -26,33 +25,35 @@ if has_httpx:
 
 
 @pytest.mark.testcontainer
-def test_graphdb_repository_get_config(client: GraphDBClient):
-    config = client.graphdb_repositories.get("test-repo")
+def test_graphdb_repository_get_config(client: GraphDBClient, repository: Repository):
+    config = client.graphdb_repositories.get(repository.identifier)
     assert isinstance(config, RepositoryConfigBean)
-    assert config.id == "test-repo"
+    assert config.id == repository.identifier
 
 
 @pytest.mark.testcontainer
-def test_graph_repository_get_config_graph(client: GraphDBClient):
+def test_graph_repository_get_config_graph(
+    client: GraphDBClient, repository: Repository
+):
     config_graph = client.graphdb_repositories.get(
-        "test-repo", content_type="text/turtle"
+        repository.identifier, content_type="text/turtle"
     )
     assert isinstance(config_graph, Graph)
     assert len(config_graph)
     predicate_object_values = set(config_graph.predicate_objects(unique=True))
     assert (
         URIRef("http://www.openrdf.org/config/repository#repositoryID"),
-        Literal("test-repo"),
+        Literal(repository.identifier),
     ) in predicate_object_values
 
 
 @pytest.mark.testcontainer
-def test_graphdb_repository_edit_config(client: GraphDBClient):
+def test_graphdb_repository_edit_config(client: GraphDBClient, repository: Repository):
     """Test editing a repository configuration."""
     # Get the current config
-    original_config = client.graphdb_repositories.get("test-repo")
+    original_config = client.graphdb_repositories.get(repository.identifier)
     assert isinstance(original_config, RepositoryConfigBean)
-    assert original_config.id == "test-repo"
+    assert original_config.id == repository.identifier
 
     # Create a modified config with a new title
     new_title = "Updated Test Repository"
@@ -66,12 +67,12 @@ def test_graphdb_repository_edit_config(client: GraphDBClient):
     )
 
     # Edit the repository configuration
-    client.graphdb_repositories.edit("test-repo", updated_config)
+    client.graphdb_repositories.edit(repository.identifier, updated_config)
 
     # Verify the change was applied
-    modified_config = client.graphdb_repositories.get("test-repo")
+    modified_config = client.graphdb_repositories.get(repository.identifier)
     assert isinstance(modified_config, RepositoryConfigBean)
-    assert modified_config.id == "test-repo"
+    assert modified_config.id == repository.identifier
     assert modified_config.title == new_title
     assert modified_config.type == original_config.type
     assert modified_config.sesameType == original_config.sesameType
@@ -79,10 +80,10 @@ def test_graphdb_repository_edit_config(client: GraphDBClient):
 
 
 @pytest.mark.testcontainer
-def test_graphdb_repository_create_json(client: GraphDBClient):
+def test_graphdb_repository_create_json(client: GraphDBClient, repository: Repository):
     """Create a repository via JSON config and verify it exists."""
-    base_config = client.graphdb_repositories.get("test-repo")
-    repo_id = f"test-repo-create-json-{uuid.uuid4().hex[:8]}"
+    base_config = client.graphdb_repositories.get(repository.identifier)
+    repo_id = f"repo-create-json-{uuid.uuid4().hex[:8]}"
     new_config = RepositoryConfigBeanCreate(
         id=repo_id,
         title=f"Repo {repo_id}",
@@ -107,13 +108,8 @@ def test_graphdb_repository_create_json(client: GraphDBClient):
 @pytest.mark.testcontainer
 def test_graphdb_repository_create_multipart(client: GraphDBClient):
     """Create a repository via multipart Turtle config (with an extra file) and verify it exists."""
-    repo_id = f"test-repo-create-ttl-{uuid.uuid4().hex[:8]}"
-    config_path = (
-        pathlib.Path(__file__).parent.parent
-        / "repo-configs"
-        / "test-graphdb-repo-config.ttl"
-    )
-    ttl_config = config_path.read_text().replace("test-repo", repo_id)
+    repo_id = f"repo-create-ttl-{uuid.uuid4().hex[:8]}"
+    ttl_config = graphdb_repository_config(repo_id)
 
     try:
         client.graphdb_repositories.create(
@@ -130,29 +126,30 @@ def test_graphdb_repository_create_multipart(client: GraphDBClient):
 
 
 @pytest.mark.testcontainer
-def test_graphdb_repository_delete(client: GraphDBClient):
+def test_graphdb_repository_delete(client: GraphDBClient, repository: Repository):
     """Test deleting a repository configuration."""
-    repo_id = "test-repo"
+    repo_id = repository.identifier
     client.graphdb_repositories.delete(repo_id)
     with pytest.raises(RepositoryNotFoundError):
         client.graphdb_repositories.get(repo_id)
 
 
 @pytest.mark.testcontainer
-def test_graphdb_repository_list(client: GraphDBClient):
+def test_graphdb_repository_list(client: GraphDBClient, repository: Repository):
     """Test listing repository configurations."""
     repos = client.graphdb_repositories.list()
     identifiers = {repo.id for repo in repos}
-    assert "test-repo" in identifiers
+    assert repository.identifier in identifiers
 
 
 @pytest.mark.testcontainer
-def test_graphdb_repository_validate_reports(client: GraphDBClient):
+def test_graphdb_repository_validate_reports(
+    client: GraphDBClient, repository: Repository
+):
     """Validate repository data with SHACL shapes and inspect conform/non-conform reports."""
-    repo = client.repositories.get("test-repo")
     data_path = pathlib.Path(__file__).parent.parent.parent / "data" / "quads-1.nq"
     with open(data_path, "rb") as file:
-        repo.overwrite(file)
+        repository.overwrite(file)
 
     iri_shape = """
         PREFIX sh: <http://www.w3.org/ns/shacl#>
@@ -166,7 +163,7 @@ def test_graphdb_repository_validate_reports(client: GraphDBClient):
         ] .
     """
     iri_report_text = client.graphdb_repositories.validate(
-        "test-repo", content_type="text/turtle", content=iri_shape
+        repository.identifier, content_type="text/turtle", content=iri_shape
     )
     iri_report_graph = Graph().parse(data=iri_report_text, format="turtle")
     iri_conforms: list[Literal | URIRef] = [
@@ -189,7 +186,7 @@ def test_graphdb_repository_validate_reports(client: GraphDBClient):
         ] .
     """
     literal_report_text = client.graphdb_repositories.validate(
-        "test-repo", content_type="text/turtle", content=literal_shape
+        repository.identifier, content_type="text/turtle", content=literal_shape
     )
     literal_report_graph = Graph().parse(data=literal_report_text, format="turtle")
     literal_conforms: list[Literal | URIRef] = [
@@ -201,12 +198,13 @@ def test_graphdb_repository_validate_reports(client: GraphDBClient):
 
 
 @pytest.mark.testcontainer
-def test_graphdb_repository_validate_reports_from_file(client: GraphDBClient):
+def test_graphdb_repository_validate_reports_from_file(
+    client: GraphDBClient, repository: Repository
+):
     """Validate repository data using SHACL shapes provided as file-like object."""
-    repo = client.repositories.get("test-repo")
     data_path = pathlib.Path(__file__).parent.parent.parent / "data" / "quads-1.nq"
     with open(data_path, "rb") as file:
-        repo.overwrite(file)
+        repository.overwrite(file)
 
     iri_shape = b"""
         PREFIX sh: <http://www.w3.org/ns/shacl#>
@@ -221,7 +219,7 @@ def test_graphdb_repository_validate_reports_from_file(client: GraphDBClient):
     """
     with io.BytesIO(iri_shape) as shape_file:
         iri_report_text = client.graphdb_repositories.validate(
-            "test-repo", content=shape_file
+            repository.identifier, content=shape_file
         )
 
     iri_report_graph = Graph().parse(data=iri_report_text, format="turtle")
@@ -246,7 +244,7 @@ def test_graphdb_repository_validate_reports_from_file(client: GraphDBClient):
     """
     with io.BytesIO(literal_shape) as shape_file:
         literal_report_text = client.graphdb_repositories.validate(
-            "test-repo", content=shape_file
+            repository.identifier, content=shape_file
         )
 
     literal_report_graph = Graph().parse(data=literal_report_text, format="turtle")
@@ -259,15 +257,16 @@ def test_graphdb_repository_validate_reports_from_file(client: GraphDBClient):
 
 
 @pytest.mark.testcontainer
-def test_graphdb_repository_validate_with_shapes_repository(client: GraphDBClient):
+def test_graphdb_repository_validate_with_shapes_repository(
+    client: GraphDBClient, repository: Repository
+):
     """Validate using shapes stored in a separate repository."""
-    data_repo = client.repositories.get("test-repo")
     data_path = pathlib.Path(__file__).parent.parent.parent / "data" / "quads-1.nq"
     with open(data_path, "rb") as file:
-        data_repo.overwrite(file)
+        repository.overwrite(file)
 
     shapes_repo_id = f"shapes-repo-{uuid.uuid4().hex[:8]}"
-    base_config = client.graphdb_repositories.get("test-repo")
+    base_config = client.graphdb_repositories.get(repository.identifier)
     shapes_config = RepositoryConfigBeanCreate(
         id=shapes_repo_id,
         title=f"Shapes {shapes_repo_id}",
@@ -297,7 +296,7 @@ def test_graphdb_repository_validate_with_shapes_repository(client: GraphDBClien
             shapes_repo.overwrite(shapes_file, content_type="text/turtle")
 
         report_text = client.graphdb_repositories.validate(
-            "test-repo", shapes_repository_id=shapes_repo_id
+            repository.identifier, shapes_repository_id=shapes_repo_id
         )
         report_graph = Graph().parse(data=report_text, format="turtle")
         conforms_values: list[Literal | URIRef] = [
