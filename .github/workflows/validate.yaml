@@ -2,6 +2,7 @@ name: Validate
 
 on:
   pull_request:
+    branches: ["main", "next"]
     types: [opened, synchronize, reopened]
   merge_group:
     types: [checks_requested]
@@ -18,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Only main has a mandatory merge queue. Keep other PR targets fully tested.
+  # Only main has a mandatory merge queue. Run full validation for PRs to next.
   validate:
     if: ${{ github.event_name != 'pull_request' || github.base_ref != 'main' }}
     permissions:

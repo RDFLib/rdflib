@@ -67,11 +67,13 @@ class CIGateTest(unittest.TestCase):
             ["pull_request", "merge_group", "workflow_dispatch"],
         )
 
-    def test_pull_request_triggers_exclude_edits(self) -> None:
+    def test_pull_request_targets_and_activity_types(self) -> None:
         # PyYAML reads the unquoted "on" key as True.
         workflow: dict[Any, Any] = load_workflow(WORKFLOW)
+        trigger = (workflow.get("on") or workflow[True])["pull_request"]
+        self.assertCountEqual(trigger.get("branches", []), ["main", "next"])
         self.assertCountEqual(
-            (workflow.get("on") or workflow[True])["pull_request"]["types"],
+            trigger["types"],
             ["opened", "synchronize", "reopened"],
         )
 
