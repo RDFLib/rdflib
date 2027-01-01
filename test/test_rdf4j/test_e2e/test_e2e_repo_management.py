@@ -184,28 +184,24 @@ def test_repo_not_healthy(repo: Repository, monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.mark.testcontainer
-@pytest.mark.xfail(
-    reason="RDF4J REST API does not support referencing blank nodes directly."
-)
 def test_repo_delete_statement_with_bnode(repo: Repository):
     assert repo.health()
-    with open(pathlib.Path(__file__).parent.parent / "data/quads-2.nq", "rb") as file:
+    with open(pathlib.Path(__file__).parent.parent / "data/quads-3.nq", "rb") as file:
         repo.overwrite(file)
 
     assert repo.size() == 1
-    repo.delete(subj=BNode("b-test"))  # type: ignore[arg-type]
-    assert repo.size() == 0
+    with pytest.raises(ValueError, match="BNode"):
+        repo.delete(subj=BNode("b-test"))  # type: ignore[arg-type]
+    assert repo.size() == 1
 
 
 @pytest.mark.testcontainer
-@pytest.mark.xfail(
-    reason="RDF4J REST API does not support referencing blank nodes directly."
-)
 def test_repo_delete_statement_with_bnode_graph(repo: Repository):
     assert repo.health()
     with open(pathlib.Path(__file__).parent.parent / "data/quads-3.nq", "rb") as file:
         repo.overwrite(file)
 
     assert repo.size() == 1
-    repo.delete(subj=BNode("graph"))  # type: ignore[arg-type]
-    assert repo.size() == 0
+    with pytest.raises(ValueError, match="BNode"):
+        repo.delete(graph_name=BNode("graph"))
+    assert repo.size() == 1
