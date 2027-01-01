@@ -1,0 +1,104 @@
+name: GraphDB memory measurement
+on:
+  push:
+    branches: [bench/graphdb-worker-memory]
+    paths: ['.github/workflows/measure-graphdb-memory.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python-version: ["3.11","3.12"]
+        mode: [one, two, free]
+        include:
+          - python-version: "3.11"
+            extensive-tests: true
+            suffix: "-extensive"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 6af3c0ed00035059931fb5bb568ee0ba5e5777df
+          persist-credentials: false
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Install Task
+        uses: go-task/setup-task@v2
+        with:
+          # An exact version skips setup-task's GitHub API lookup.
+          version: 3.54.0
+      - name: Refresh APT package lists
+        if: ${{ matrix.extensive-tests }}
+        run: sudo apt-get update
+      - name: Run preparation
+        if: ${{ matrix.PREPARATION }}
+        shell: bash
+        run: |
+          ${{ matrix.PREPARATION }}
+      - name: Run validation
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          mode = "${{ matrix.mode }}"
+          p = Path('test/conftest.py')
+          s = p.read_text()
+          if mode == "free":
+              s = s.replace("            item.add_marker(pytest.mark.xdist_group(group))", '            if group != "test_graphdb":\n                item.add_marker(pytest.mark.xdist_group(group))')
+          elif mode == "two":
+              s = s.replace('                group = package\n', '                group = package\n                if package == "test_graphdb" and item.path.parent.name in {"security", "recovery"}:\n                    group = "graphdb_b"\n')
+          assert mode == "one" or s != p.read_text()
+          p.write_text(s)
+          p = Path('test/test_graphdb/test_e2e/conftest.py')
+          s = p.read_text().replace('                wait_for_logs(container, "Started GraphDB")', '''                worker = __import__("os").environ["PYTEST_XDIST_WORKER"]
+                          flag = pathlib.Path("/tmp/gdb-active-" + worker)
+                          flag.touch()
+                          pathlib.Path("/tmp/gdb-used-" + worker).touch()
+                          wait_for_logs(container, "Started GraphDB")''').replace("                yield container", "                yield container\n                flag.unlink()")
+          assert 'flag.unlink()' in s
+          p.write_text(s)
+          PY
+          grep -E 'MemTotal:|SwapTotal:|MemAvailable:' /proc/meminfo
+          cat /sys/fs/cgroup/memory.max || true
+          grep '^oom_kill ' /proc/vmstat
+          python -u - <<'PY' >/tmp/samples &
+          import time, glob
+          while True:
+              m = {x.split()[0]:int(x.split()[1]) for x in open('/proc/meminfo')}
+              print(m['MemAvailable:'],m['SwapFree:'],len(glob.glob('/tmp/gdb-active-*')))
+              time.sleep(0.25)
+          PY
+          monitor=$!
+          trap 'kill "$monitor" || true' EXIT
+          task \
+            OS=${{ matrix.os }} \
+            MATRIX_SUFFIX=${{ matrix.suffix }} \
+            EXTENSIVE=${{ matrix.extensive-tests || 'false' }} \
+            TOX_PYTHON_VERSION=${{ matrix.python-version }} \
+            TOXENV_SUFFIX=${{ matrix.TOXENV_SUFFIX }} \
+            TOX_JUNIT_XML_PREFIX=${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}- \
+            gha:validate
+        env:
+          # Only Linux jobs other than the docs build run container tests.
+          TOX_PYTEST_EXTRA_ARGS: >-
+            -n auto --dist=loadgroup
+            ${{ (matrix.os != 'ubuntu-latest' || matrix.TOXENV_SUFFIX == '-docs')
+                && '-m "not testcontainer"' || '' }}
+          TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
+      - name: Memory results
+        if: always()
+        run: |
+          grep -E 'MemTotal:|SwapTotal:' /proc/meminfo
+          grep '^oom_kill ' /proc/vmstat
+          cat /sys/fs/cgroup/memory.events || true
+          ls /tmp/gdb-used-* || true
+          awk 'NR==1||$1<m{m=$1} NR==1||$2<s{s=$2} $3>n{n=$3} END{print "BENCH minAvailableKiB",m,"minSwapFreeKiB",s,"maxConcurrent",n,"samples",NR}' /tmp/samples
