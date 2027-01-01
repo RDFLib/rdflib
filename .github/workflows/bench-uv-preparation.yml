@@ -6,19 +6,52 @@ on:
 permissions:
   contents: read
 jobs:
-  timings:
-    timeout-minutes: 12
+  seed:
     strategy:
-      fail-fast: false
       matrix:
-        runner: [blacksmith-4vcpu-windows-2025]
-        rep: [1, 2, 3, 4, 5, 6]
-        include:
-          - runner: blacksmith-4vcpu-ubuntu-2604
-            rep: 1
-          - runner: blacksmith-4vcpu-ubuntu-2604
-            rep: 4
-    runs-on: ${{ matrix.runner }}
+        mode: [seed]
+    runs-on: blacksmith-4vcpu-windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 4fbe802007e520d725281f81fa6c3c9d098ed5b2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@v7
+        id: uv
+        with:
+          enable-cache: ${{ matrix.mode != 'cold' }}
+          cache-suffix: trial11-py311-${{ github.run_id }}
+          cache-dependency-glob: uv.lock
+          prune-cache: false
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.54.0
+      - name: Configure tox cache for cache trial
+        if: matrix.mode != 'cold'
+        shell: python
+        run: |
+          import os,pathlib
+          p=pathlib.Path('tox.ini')
+          assert os.environ.get("UV_CACHE_DIR")
+          print('RESULT hit ${{ steps.uv.outputs.cache-hit }}')
+          p.write_text(p.read_text().replace('setenv =','setenv =\n    UV_CACHE_DIR = {env:UV_CACHE_DIR}',1))
+      - name: Run validation
+        shell: bash
+        env:
+          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup -m "not testcontainer"'
+        run: |
+          task install:tox
+          TOX_MYPY_COMMAND="python --version" tox run -e py311 -- python --version
+  diagnostic:
+    strategy:
+      matrix:
+        rep: [1,2,3,4]
+    runs-on: blacksmith-4vcpu-windows-2025
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,10 +69,10 @@ jobs:
           uv --version
           uv tool install 'tox>=4,<5'
           tox run -e py311 --notest
-      - name: Compare cold sync and local wheel costs
+      - name: Early runner measurement
         shell: python
         env:
-          REP: ${{ matrix.rep }}
+          REP: ${{ matrix.rep == 4 && 2 || matrix.rep }}
         run: |
           import os,sys,subprocess,tempfile,time,tomllib,concurrent.futures,urllib.request,hashlib,io,zipfile,re
           from pathlib import Path
@@ -56,35 +89,72 @@ jobs:
           env.pop('UV_CACHE_DIR',None)
           base=Path('.tox/py311').resolve()
           sync='sync --active --frozen --no-default-groups --group=dev --group=lint --group=tests --extra=rdf4j --extra=graphdb --extra=jelly'.split()
-          cases={'standard':[], 'four':[], 'skip-project':['--no-install-project'], 'no-cache':['--no-cache'], 'trim':['--no-install-package','ruff','--no-install-package','pip-tools','--no-install-package','pip'], 'workspace':[]}
-          order=list(cases)
-          idx=int(os.environ['REP'])-1
-          for name in order[idx:]+order[:idx]:
-              v=root/name
-              import shutil
-              shutil.copytree(base,v,symlinks=True)
-              e=dict(env,VIRTUAL_ENV=str(v),UV_CACHE_DIR=str((Path.cwd() if name=='workspace' else root)/('cache-'+name)))
-              if name=='four':e['UV_CONCURRENT_DOWNLOADS']='4'
-              sec,detail=run(sync+cases[name],e)
-              print('RESULT',name,sec,detail,flush=True)
-              if name=='standard':
-                  e['VIRTUAL_ENV']=str(root/'warm')
-                  shutil.copytree(base,root/'warm',symlinks=True)
-                  print('RESULT warm',*run(sync,e),flush=True)
-          lock=tomllib.loads(Path('uv.lock').read_text())
-          def fetch(pkg):
-              for w in pkg['wheels']:
-                  url=w['url']
-                  if not url.endswith(('py3-none-any.whl','py2.py3-none-any.whl','cp311-cp311-win_amd64.whl' if win else 'x86_64.whl','py3-none-win_amd64.whl' if win else 'x86_64.whl')):continue
-                  if not win and ('musllinux' in url or ('-cp' in url and '-cp311-cp311-' not in url) or 'macosx' in url):continue
-                  with urllib.request.urlopen(url,timeout=25) as resp:b=resp.read()
-                  assert 'sha256:'+hashlib.sha256(b).hexdigest()==w['hash']
-                  return url.split('/')[-1],b
-          t=time.perf_counter()
-          with concurrent.futures.ThreadPoolExecutor(8) as ex:
-              wheels=[x for x in ex.map(fetch,[p for p in lock['package'] if p['name'] in ('mypy','ruff','pygments','setuptools','pip','ast-serialize','pywin32')]) if x]
-          print('PROBE download',round(time.perf_counter()-t,3),sum(len(b) for n,b in wheels),sum(len(zipfile.ZipFile(io.BytesIO(b)).namelist()) for n,b in wheels),[n.split('-')[0] for n,b in wheels],flush=True)
-          for n,b in wheels:(root/n).write_bytes(b)
-          e=dict(env,UV_CACHE_DIR=str(root/'probe-cache'))
-          print('PROBE local',*run(['pip','install','--no-deps','--offline','--target',str(root/'probe'),*[str(root/n) for n,b in wheels]],e),flush=True)
-          print('PROBE build',*run(['build','--wheel','--out-dir',str(root/'dist')],dict(env,UV_CACHE_DIR=str(root/'build-cache'))),flush=True)
+          import json
+          def measure(name):
+              e=dict(env,VIRTUAL_ENV=str(base),UV_CACHE_DIR=str(root/'fresh'))
+              print('RESULT',name,*run(sync,e),flush=True)
+          if int(os.environ['REP'])==2:
+              time.sleep(45)
+              measure('delayed')
+          else:
+              print('RESULT early',flush=True)
+              lock=tomllib.loads(Path('uv.lock').read_text())
+              def fetch(pkg):
+                  for w in pkg['wheels']:
+                      url=w['url']
+                      if not url.endswith(('py3-none-any.whl','py2.py3-none-any.whl','cp311-cp311-win_amd64.whl' if win else 'x86_64.whl','py3-none-win_amd64.whl' if win else 'x86_64.whl')):continue
+                      if not win and ('musllinux' in url or ('-cp' in url and '-cp311-cp311-' not in url) or 'macosx' in url):continue
+                      with urllib.request.urlopen(url,timeout=25) as resp:b=resp.read()
+                      assert 'sha256:'+hashlib.sha256(b).hexdigest()==w['hash']
+                      return url.split('/')[-1],b
+              t=time.perf_counter()
+              with concurrent.futures.ThreadPoolExecutor(8) as ex:
+                  wheels=[x for x in ex.map(fetch,[p for p in lock['package'] if p['name'] in ('mypy','ruff','pygments','setuptools','pip','ast-serialize','pywin32')]) if x]
+              print('PROBE download',round(time.perf_counter()-t,3),sum(len(b) for n,b in wheels),sum(len(zipfile.ZipFile(io.BytesIO(b)).namelist()) for n,b in wheels),[n.split('-')[0] for n,b in wheels],flush=True)
+              for n,b in wheels:(root/n).write_bytes(b)
+              e=dict(env,UV_CACHE_DIR=str(root/'probe-cache'))
+              print('PROBE local',*run(['pip','install','--no-deps','--offline','--target',str(root/'probe'),*[str(root/n) for n,b in wheels]],e),flush=True)
+              
+              measure('afterprobe')
+  trial:
+    needs: seed
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1,2,3]
+        mode: [cold, restored]
+    runs-on: blacksmith-4vcpu-windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 4fbe802007e520d725281f81fa6c3c9d098ed5b2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@v7
+        id: uv
+        with:
+          enable-cache: ${{ matrix.mode != 'cold' }}
+          cache-suffix: trial11-py311-${{ github.run_id }}
+          cache-dependency-glob: uv.lock
+          prune-cache: false
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.54.0
+      - name: Configure tox cache for cache trial
+        if: matrix.mode != 'cold'
+        shell: python
+        run: |
+          import os,pathlib
+          p=pathlib.Path('tox.ini')
+          assert os.environ.get("UV_CACHE_DIR")
+          print('RESULT hit ${{ steps.uv.outputs.cache-hit }}')
+          p.write_text(p.read_text().replace('setenv =','setenv =\n    UV_CACHE_DIR = {env:UV_CACHE_DIR}',1))
+      - name: Run validation
+        shell: bash
+        env:
+          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup -m "not testcontainer"'
+        run: |
+          task OS=windows-latest EXTENSIVE=false TOX_PYTHON_VERSION=3.11 TOX_JUNIT_XML_PREFIX=3.11-windows-latest- gha:validate
