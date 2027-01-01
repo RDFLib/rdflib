@@ -1,0 +1,78 @@
+name: Profile pytest
+on:
+  push:
+    branches: [bench/pytest-worker-timings]
+    paths: ['.github/workflows/profile-pytest.yml']
+permissions:
+  contents: read
+jobs:
+  profile:
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: blacksmith-6vcpu-macos-latest, python: "3.11", workers: auto}
+          - {runner: blacksmith-4vcpu-ubuntu-2604, python: "3.12", workers: auto}
+          - {runner: blacksmith-4vcpu-ubuntu-2604, python: "3.12", workers: 6}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: a9ecf638908bd3546f83ca695a2c126d15f90bc3
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - shell: bash
+        run: |
+          uv sync --frozen --no-default-groups --group=dev --group=lint --group=tests --extra=rdf4j --extra=graphdb --extra=jelly
+          mkdir .profiling
+          source .venv/bin/activate
+          cat > "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/profile_plugin.py" <<'PY'
+          import os, time, sys, threading, collections, pathlib, pytest
+          t0 = time.monotonic()
+          name = os.getenv("PYTEST_XDIST_WORKER","controller")
+          filename = pathlib.Path(".profiling") / name
+          def record(msg):
+              with filename.open("a") as f:
+                  print("PROFILE",name,round(time.time(),2),msg,file=f)
+          record("start")
+          samples = collections.Counter()
+          phase = "collect"
+          def sample():
+              while True:
+                  time.sleep(0.5)
+                  frame = sys._current_frames().get(threading.main_thread().ident)
+                  stack = []
+                  while frame and len(stack) < 7:
+                      stack.append(os.path.basename(frame.f_code.co_filename)+":"+str(frame.f_lineno)+":"+frame.f_code.co_name)
+                      frame=frame.f_back
+                  samples[phase," ".join(stack)] += 1
+          threading.Thread(target=sample,daemon=True).start()
+          def pytest_collection_finish(session):
+              global phase
+              phase="tests"
+              record("collection_done")
+          count=0
+          last=0
+          def pytest_runtest_logreport(report):
+              global count,last
+              if report.when=="teardown":
+                  count+=1
+                  last=time.time()
+              if report.duration>3 and name!="controller":
+                  record(f"{report.when} {report.duration:.2f} {report.nodeid[:100]}")
+          def pytest_sessionfinish(session, exitstatus):
+              record(f"end {count} last={last:.2f}")
+              for k,v in samples.copy().most_common(6):
+                  record(f"samples={v} {k[0]} {k[1]}")
+          PY
+          args=()
+          if [[ "$RUNNER_OS" == macOS ]]; then args=(-m "not testcontainer"); fi
+          pytest -p profile_plugin --tb=short --junit-xml=.profiling/results.xml --cov --cov-report= -n ${{ matrix.workers }} --dist=loadgroup "${args[@]}" --durations=12
+      - if: always()
+        run: cat .profiling/controller .profiling/gw*
