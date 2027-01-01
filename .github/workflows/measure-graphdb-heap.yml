@@ -1,0 +1,120 @@
+name: GraphDB 2 GiB comparison
+on:
+  push:
+    branches: [bench/graphdb-2g-compare]
+    paths: ['.github/workflows/measure-graphdb-heap.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        os: [ubuntu-latest]
+        trial: [1, 2, 3]
+        python-version: ["3.12","3.11"]
+        mode: [one, two, free]
+        include:
+          - python-version: "3.11"
+            extensive-tests: true
+            suffix: "-extensive"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 6af3c0ed00035059931fb5bb568ee0ba5e5777df
+          persist-credentials: false
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Install Task
+        uses: go-task/setup-task@v2
+        with:
+          # An exact version skips setup-task's GitHub API lookup.
+          version: 3.54.0
+      - name: Refresh APT package lists
+        if: ${{ matrix.extensive-tests }}
+        run: sudo apt-get update
+      - name: Run preparation
+        if: ${{ matrix.PREPARATION }}
+        shell: bash
+        run: |
+          ${{ matrix.PREPARATION }}
+      - name: Run validation
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          mode = "${{ matrix.mode }}"
+          p = Path('test/conftest.py')
+          s = p.read_text()
+          if mode == "free":
+              s = s.replace("            item.add_marker(pytest.mark.xdist_group(group))", '            if group != "test_graphdb":\n                item.add_marker(pytest.mark.xdist_group(group))')
+          elif mode == "two":
+              s = s.replace('                group = package\n', '                group = package\n                if package == "test_graphdb" and item.path.parent.name in {"security", "recovery"}:\n                    group = "graphdb_b"\n')
+          assert mode == "one" or s != p.read_text()
+          p.write_text(s)
+          for role in ['graphdb','rdf4j','quad']:
+              p = Path('test/test_'+('rdf4j' if role=='quad' else role)+'/test_e2e')/('test_quad_count.py' if role=='quad' else 'conftest.py')
+              s = p.read_text()
+              options = '-Xmx2g -XX:+PrintCommandLineFlags'
+              if role == "quad":
+                  s=s.replace('-Xmx1g',options)
+                  anchor='        wait_for_logs(container, ready_message)'
+                  extra='\n        if request.param == "graphdb":'
+                  indent=' '*12
+              else:
+                  s=s.replace('            container = DockerContainer(str(image))','            container = DockerContainer(str(image))\n            container.with_env("GDB_JAVA_OPTS", "'+options+'")')
+                  anchor='                wait_for_logs(container, "Started GraphDB")'
+                  extra=''
+                  indent=' '*16
+              assert anchor in s and options in s
+              check = """import os, re
+          wrapped = container.get_wrapped_container()
+          flags = re.findall(rb'-XX:MaxHeapSize=([0-9]+)', wrapped.logs())
+          args = re.findall(r'-Xmx[0-9]+[mgMG]', str(wrapped.top(ps_args='-eo comm,args')['Processes']))
+          with open('/tmp/gdb-heaps','a') as out:
+              print('ROLE', os.environ.get('PYTEST_XDIST_WORKER'), wrapped.short_id, flags, args, file=out)""".replace('ROLE',role)
+              s=s.replace(anchor,anchor+extra+'\n'+'\n'.join(indent+l for l in check.splitlines()))
+              compile(s,str(p),'exec')
+              p.write_text(s)
+          PY
+          grep -E 'MemTotal:|SwapTotal:' /proc/meminfo
+          grep '^oom_kill ' /proc/vmstat
+          python -u - <<'PY' >/tmp/samples &
+          import time
+          while True:
+              m = {x.split()[0]:int(x.split()[1]) for x in open('/proc/meminfo')}
+              print(m['MemAvailable:'],m['SwapFree:'])
+              time.sleep(0.25)
+          PY
+          monitor=$!
+          trap 'kill "$monitor" || true' EXIT
+          task \
+            OS=${{ matrix.os }} \
+            MATRIX_SUFFIX=${{ matrix.suffix }} \
+            EXTENSIVE=${{ matrix.extensive-tests || 'false' }} \
+            TOX_PYTHON_VERSION=${{ matrix.python-version }} \
+            TOXENV_SUFFIX=${{ matrix.TOXENV_SUFFIX }} \
+            TOX_JUNIT_XML_PREFIX=${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}- \
+            gha:validate
+        env:
+          # Only Linux jobs other than the docs build run container tests.
+          TOX_PYTEST_EXTRA_ARGS: >-
+            -n auto --dist=loadgroup
+            ${{ (matrix.os != 'ubuntu-latest' || matrix.TOXENV_SUFFIX == '-docs')
+                && '-m "not testcontainer"' || '' }}
+          TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
+      - name: Memory and server results
+        if: always()
+        run: |
+          grep -E 'MemTotal:|SwapTotal:' /proc/meminfo
+          grep '^oom_kill ' /proc/vmstat
+          sed 's/^/HEAP /' /tmp/gdb-heaps || true
+          awk 'NR==1||$1<m{m=$1} NR==1||$2<s{s=$2} END{print "BENCH minAvailableKiB",m,"minSwapFreeKiB",s,"samples",NR}' /tmp/samples
