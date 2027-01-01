@@ -1,7 +1,7 @@
 PREFIX config: <tag:rdf4j.org,2023:config/>
 
 []    a config:Repository ;
-    config:rep.id "test-repo" ;
+    config:rep.id "{repository_id}" ;
     config:rep.impl
         [
             config:rep.type "openrdf:SailRepository" ;

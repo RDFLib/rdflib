@@ -32,9 +32,10 @@ def test_graphdb_free_access_update_and_restore(client: GraphDBClient):
         authorities=initial_settings.authorities,
         appSettings=initial_settings.appSettings,
     )
-    client.security.set_free_access_details(updated_settings)
+    try:
+        client.security.set_free_access_details(updated_settings)
 
-    updated_response = client.security.get_free_access_details()
-    assert updated_response.enabled == updated_settings.enabled
-
-    client.security.set_free_access_details(initial_settings)
+        updated_response = client.security.get_free_access_details()
+        assert updated_response.enabled == updated_settings.enabled
+    finally:
+        client.security.set_free_access_details(initial_settings)

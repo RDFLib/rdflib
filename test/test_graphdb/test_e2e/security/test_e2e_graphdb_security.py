@@ -25,12 +25,11 @@ def test_graphdb_security_enable(client: GraphDBClient):
     # Get initial state
     initial_state = client.security.enabled
 
-    # Enable security
-    client.security.enabled = True
-    assert client.security.enabled is True
-
-    # Restore initial state
-    client.security.enabled = initial_state
+    try:
+        client.security.enabled = True
+        assert client.security.enabled is True
+    finally:
+        client.security.enabled = initial_state
 
 
 @pytest.mark.testcontainer
@@ -39,12 +38,11 @@ def test_graphdb_security_disable(client: GraphDBClient):
     # Get initial state
     initial_state = client.security.enabled
 
-    # Disable security
-    client.security.enabled = False
-    assert client.security.enabled is False
-
-    # Restore initial state
-    client.security.enabled = initial_state
+    try:
+        client.security.enabled = False
+        assert client.security.enabled is False
+    finally:
+        client.security.enabled = initial_state
 
 
 @pytest.mark.testcontainer
@@ -53,12 +51,11 @@ def test_graphdb_security_toggle(client: GraphDBClient):
     # Get initial state
     initial_state = client.security.enabled
 
-    # Toggle to opposite state
-    client.security.enabled = not initial_state
-    assert client.security.enabled == (not initial_state)
-
-    # Toggle back to initial state
-    client.security.enabled = initial_state
+    try:
+        client.security.enabled = not initial_state
+        assert client.security.enabled == (not initial_state)
+    finally:
+        client.security.enabled = initial_state
     assert client.security.enabled == initial_state
 
 

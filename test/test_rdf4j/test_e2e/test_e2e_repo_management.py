@@ -7,6 +7,7 @@ import pytest
 from rdflib import BNode, Dataset, URIRef
 from rdflib.compare import isomorphic
 from rdflib.contrib.rdf4j import has_httpx
+from test.utils.graphdb import TEST_REPO_ID, graphdb_repository_config
 
 pytestmark = pytest.mark.skipif(
     not has_httpx, reason="skipping rdf4j tests, httpx not available"
@@ -53,27 +54,19 @@ def test_list_repo_format_error(client: RDF4JClient, monkeypatch):
 
 
 @pytest.mark.testcontainer
-def test_repo_manager_crud(client: RDF4JClient):
+def test_repo_manager_crud(client: RDF4JClient, rdf4j_config: str):
     # Empty state
     assert client.repositories.list() == []
 
     if isinstance(client, GraphDBClient):
         # Use a GraphDB repository config as non-GraphDB repositories/sails cannot call
         # the GraphDB specific health endpoint.
-        config_path = (
-            pathlib.Path(__file__).parent / "repo-configs/test-graphdb-repo-config.ttl"
-        )
-        with open(config_path) as file:
-            config = file.read()
+        config = graphdb_repository_config(TEST_REPO_ID)
     else:
-        config_path = (
-            pathlib.Path(__file__).parent / "repo-configs/test-repo-config.ttl"
-        )
-        with open(config_path) as file:
-            config = file.read()
+        config = rdf4j_config
 
-    repo = client.repositories.create("test-repo", config)
-    assert repo.identifier == "test-repo"
+    repo = client.repositories.create(TEST_REPO_ID, config)
+    assert repo.identifier == TEST_REPO_ID
     assert repo.health()
 
     # New repository created
@@ -81,7 +74,7 @@ def test_repo_manager_crud(client: RDF4JClient):
 
     # Repo already exists error
     with pytest.raises(RepositoryAlreadyExistsError):
-        client.repositories.create("test-repo", config)
+        client.repositories.create(TEST_REPO_ID, config)
 
     # Confirm repo is empty
     assert repo.size() == 0
@@ -167,12 +160,12 @@ def test_repo_manager_crud(client: RDF4JClient):
         assert any(isomorphic(graph, graph2) for graph2 in ds2.graphs())
 
     # Delete repository
-    client.repositories.delete("test-repo")
+    client.repositories.delete(repo.identifier)
     assert client.repositories.list() == []
 
     # Deleting non-existent repo
     with pytest.raises(RepositoryNotFoundError):
-        client.repositories.delete("test-repo")
+        client.repositories.delete(repo.identifier)
 
 
 @pytest.mark.testcontainer
@@ -194,13 +187,7 @@ def test_repo_not_healthy(repo: Repository, monkeypatch: pytest.MonkeyPatch):
 @pytest.mark.xfail(
     reason="RDF4J REST API does not support referencing blank nodes directly."
 )
-def test_repo_delete_statement_with_bnode(client: RDF4JClient):
-    config_path = pathlib.Path(__file__).parent / "repo-configs/test-repo-config.ttl"
-    with open(config_path) as file:
-        config = file.read()
-
-    repo = client.repositories.create("test-repo", config)
-    assert repo.identifier == "test-repo"
+def test_repo_delete_statement_with_bnode(repo: Repository):
     assert repo.health()
     with open(pathlib.Path(__file__).parent.parent / "data/quads-2.nq", "rb") as file:
         repo.overwrite(file)
@@ -214,13 +201,7 @@ def test_repo_delete_statement_with_bnode(client: RDF4JClient):
 @pytest.mark.xfail(
     reason="RDF4J REST API does not support referencing blank nodes directly."
 )
-def test_repo_delete_statement_with_bnode_graph(client: RDF4JClient):
-    config_path = pathlib.Path(__file__).parent / "repo-configs/test-repo-config.ttl"
-    with open(config_path) as file:
-        config = file.read()
-
-    repo = client.repositories.create("test-repo", config)
-    assert repo.identifier == "test-repo"
+def test_repo_delete_statement_with_bnode_graph(repo: Repository):
     assert repo.health()
     with open(pathlib.Path(__file__).parent.parent / "data/quads-3.nq", "rb") as file:
         repo.overwrite(file)

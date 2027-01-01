@@ -10,9 +10,10 @@ pytestmark = pytest.mark.skipif(
 
 if has_httpx:
     from rdflib.contrib.graphdb import GraphDBClient
+    from rdflib.contrib.graphdb.client import Repository
 
 
 @pytest.mark.testcontainer
-def test_graphdb_repository_restart(client: GraphDBClient):
-    result = client.graphdb_repositories.restart("test-repo")
+def test_graphdb_repository_restart(client: GraphDBClient, repository: Repository):
+    result = client.graphdb_repositories.restart(repository.identifier)
     assert result == ""
