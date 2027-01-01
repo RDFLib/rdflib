@@ -78,9 +78,8 @@ jobs:
               check = """import os, re
           wrapped = container.get_wrapped_container()
           flags = re.findall(rb'-XX:MaxHeapSize=([0-9]+)', wrapped.logs())
-          args = re.findall(r'-Xmx[0-9]+[mgMG]', str(wrapped.top(ps_args='-eo comm,args')['Processes']))
           with open('/tmp/gdb-heaps','a') as out:
-              print('ROLE', os.environ.get('PYTEST_XDIST_WORKER'), wrapped.short_id, flags, args, file=out)""".replace('ROLE',role)
+              print('ROLE', os.environ.get('PYTEST_XDIST_WORKER'), wrapped.short_id, flags, file=out)""".replace('ROLE',role)
               s=s.replace(anchor,anchor+extra+'\n'+'\n'.join(indent+l for l in check.splitlines()))
               compile(s,str(p),'exec')
               p.write_text(s)
