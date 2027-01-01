@@ -8,6 +8,7 @@ from rdflib.contrib.rdf4j import has_httpx
 from rdflib.contrib.rdf4j.exceptions import RepositoryNotFoundError
 from rdflib.namespace import NamespaceManager
 from rdflib.plugins.stores.rdf4j import RDF4JStore
+from test.utils.graphdb import temporary_repository
 
 has_testcontainers = find_spec("testcontainers") is not None
 
@@ -43,18 +44,14 @@ if has_httpx and has_testcontainers:
 
     @pytest.fixture(scope="function")
     def ds(graphdb_url: str):
-        store = RDF4JStore(
-            graphdb_url,
-            "test-repo",
-            auth=("admin", "admin"),
-            create=True,
-        )
-        try:
-            ds = Dataset(store)
-            ds.namespace_manager = NamespaceManager(ds, "none")
-            yield ds
-        finally:
-            try:
-                store.client.repositories.delete("test-repo")
-            finally:
-                store.close()
+        auth = ("admin", "admin")
+        config = pathlib.Path(__file__).parent / "repo-configs/test-repo-config.ttl"
+        with RDF4JClient(graphdb_url, auth=auth) as admin:
+            with temporary_repository(admin, "test-repo", config.read_text()):
+                store = RDF4JStore(graphdb_url, "test-repo", auth=auth)
+                try:
+                    ds = Dataset(store)
+                    ds.namespace_manager = NamespaceManager(ds, "none")
+                    yield ds
+                finally:
+                    store.close()

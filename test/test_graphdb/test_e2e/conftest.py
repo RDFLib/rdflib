@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import suppress
 from pathlib import Path
 
 import pytest
 
 from rdflib.contrib.rdf4j import has_httpx
-from rdflib.contrib.rdf4j.exceptions import RepositoryNotFoundError
+from test.utils.graphdb import temporary_repository
 
 if has_httpx:
     from rdflib.contrib.graphdb import GraphDBClient
@@ -21,21 +20,8 @@ def client(graphdb_url: str) -> Iterator[GraphDBClient]:
 
 def _repository(client: GraphDBClient) -> Iterator[None]:
     config = Path(__file__).parent / "repo-configs/test-graphdb-repo-config.ttl"
-    # Split create() at the PUT so cleanup covers the subsequent health check
-    # but cannot delete an existing repository if creation was rejected.
-    client.http_client.put(
-        "/repositories/test-repo",
-        headers={"Content-Type": "text/turtle"},
-        content=config.read_text(),
-    ).raise_for_status()
-    try:
-        repo = client.repositories.get("test-repo")
-        assert repo.identifier == "test-repo"
+    with temporary_repository(client, "test-repo", config.read_text()):
         yield
-    finally:
-        # The repository deletion test removes it itself.
-        with suppress(RepositoryNotFoundError):
-            client.repositories.delete("test-repo")
 
 
 @pytest.fixture

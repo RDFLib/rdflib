@@ -58,3 +58,33 @@ def test_dataset_size_with_blank_node_graph(measure: Callable[[Dataset], int]) -
         assert not requests[0].url.params
     finally:
         store.close()
+
+
+def test_store_creates_missing_repository() -> None:
+    """Exercise create=True explicitly now that dataset fixtures provision the repo."""
+    created = False
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        nonlocal created
+        if request.url.path == "/protocol":
+            return httpx.Response(200, text="12")
+        assert request.url.path == "/repositories/test-repo"
+        if request.method == "PUT":
+            assert not created
+            assert b'config:rep.id "test-repo"' in request.content
+            created = True
+            return httpx.Response(204)
+        assert request.method == "POST"
+        return httpx.Response(200 if created else 404)
+
+    store = RDF4JStore(
+        "http://rdf4j.invalid/",
+        "test-repo",
+        create=True,
+        transport=httpx.MockTransport(respond),
+    )
+    try:
+        assert created
+        assert store.repo.identifier == "test-repo"
+    finally:
+        store.close()

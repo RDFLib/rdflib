@@ -1,11 +1,41 @@
 """One GraphDB server per pytest worker, shared by the two client suites."""
 
+from __future__ import annotations
+
 from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
+from rdflib.contrib.rdf4j.exceptions import RepositoryNotFoundError
 from test.utils.docker import DOCKER_REQUEST_TIMEOUT, start_docker_container
+
+if TYPE_CHECKING:
+    from rdflib.contrib.rdf4j import RDF4JClient
+    from rdflib.contrib.rdf4j.client import Repository
+
+
+@contextmanager
+def temporary_repository(
+    client: RDF4JClient, name: str, configuration: str
+) -> Iterator[Repository]:
+    """Own the repository only after a successful PUT, including during health checks."""
+    # create() performs both steps, so it can fail after creating the repository.
+    client.http_client.put(
+        f"/repositories/{name}",
+        headers={"Content-Type": "text/turtle"},
+        content=configuration,
+    ).raise_for_status()
+    try:
+        repo = client.repositories.get(name)
+        assert repo.identifier == name
+        yield repo
+    finally:
+        # The repository deletion test removes it itself.
+        with suppress(RepositoryNotFoundError):
+            client.repositories.delete(name)
 
 
 @pytest.fixture(scope="session")

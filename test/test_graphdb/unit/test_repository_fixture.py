@@ -6,7 +6,7 @@ import pytest
 
 from rdflib.contrib.rdf4j import has_httpx
 from rdflib.contrib.rdf4j.exceptions import RepositoryNotHealthyError
-from test.test_graphdb.test_e2e.conftest import _repository
+from test.utils.graphdb import temporary_repository
 
 pytestmark = pytest.mark.skipif(not has_httpx, reason="httpx not available")
 
@@ -17,7 +17,9 @@ if has_httpx:
     from rdflib.contrib.rdf4j import RDF4JClient
 
 
+@pytest.mark.parametrize("name", ["test-repo", "quad-count"])
 def test_failed_health_check_releases_repository(
+    name: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     exists = False
@@ -25,7 +27,7 @@ def test_failed_health_check_releases_repository(
 
     def respond(request: httpx.Request) -> httpx.Response:
         nonlocal exists
-        assert request.url.path == "/repositories/test-repo"
+        assert request.url.path == f"/repositories/{name}"
         if request.method == "PUT":
             if exists:
                 return httpx.Response(409)
@@ -39,15 +41,18 @@ def test_failed_health_check_releases_repository(
 
     monkeypatch.setattr(RDF4JClient, "protocol", 12)
     url = "http://localhost/"
-    with GraphDBClient(url, transport=httpx.MockTransport(respond)) as client:
+    client_type = GraphDBClient if name == "test-repo" else RDF4JClient
+    with client_type(url, transport=httpx.MockTransport(respond)) as client:
         with pytest.raises(RepositoryNotHealthyError):
-            next(_repository(client))
+            with temporary_repository(client, name, ""):
+                pytest.fail("Expected setup to fail")
 
         healthy = True
         with RDF4JClient(url, transport=httpx.MockTransport(respond)) as other:
-            other.repositories.create("test-repo", "")
+            other.repositories.create(name, "")
             # A conflict must leave the other client's repository alone.
             with pytest.raises(httpx.HTTPStatusError) as exc:
-                next(_repository(client))
+                with temporary_repository(client, name, ""):
+                    pytest.fail("Expected a conflict")
             assert exc.value.response.status_code == 409
             assert exists

@@ -10,6 +10,7 @@ from rdflib import Dataset
 from rdflib.contrib.rdf4j import has_httpx
 from rdflib.store import Store
 from test.utils.docker import start_docker_container
+from test.utils.graphdb import temporary_repository
 
 has_testcontainers = find_spec("testcontainers") is not None
 pytestmark = [
@@ -74,8 +75,7 @@ def test_native_quad_count(
 ) -> None:
     url, configuration, auth = quad_count_server
     with RDF4JClient(url, auth=auth) as client:
-        repo = client.repositories.create("quad-count", configuration)
-        try:
+        with temporary_repository(client, "quad-count", configuration) as repo:
             assert repo.size() == 0
             repo.upload(
                 """
@@ -108,5 +108,3 @@ def test_native_quad_count(
                 assert not requests[0].url.params
             finally:
                 store.close()
-        finally:
-            client.repositories.delete("quad-count")
