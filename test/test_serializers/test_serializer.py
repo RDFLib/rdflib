@@ -4,7 +4,6 @@ import enum
 import itertools
 import logging
 import re
-import socket
 from collections.abc import Callable, Generator
 from contextlib import ExitStack
 from dataclasses import dataclass, field
@@ -663,8 +662,8 @@ def test_serialize_to_strdest(
         ("localhost",),
         ("127.0.0.1",),
         ("example.com",),
-        (socket.gethostname(),),
-        (socket.getfqdn(),),
+        ("host",),
+        ("host.example.org",),
     ],
 )
 def test_serialize_to_fileuri_with_authortiy(

@@ -6,12 +6,18 @@ import posixpath
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urljoin, urlparse
 from uuid import uuid4
 
-from test.utils.http import HeadersT, MethodName, MockHTTPRequest, apply_headers_to
+from test.utils.http import (
+    HeadersT,
+    LocalHTTPServer,
+    MethodName,
+    MockHTTPRequest,
+    apply_headers_to,
+)
 
 __all__: list[str] = [
     "LocationType",
@@ -108,7 +114,7 @@ class HTTPFileInfo:
         return self.file.url
 
 
-class HTTPFileServer(HTTPServer):
+class HTTPFileServer(LocalHTTPServer):
     def __init__(
         self,
         server_address: tuple[str, int],

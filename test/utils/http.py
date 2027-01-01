@@ -7,6 +7,7 @@ import random
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import TCPServer
 from threading import Thread
 from typing import (
     NamedTuple,
@@ -83,13 +84,23 @@ def get_random_ip(ip_prefix: list[str] | None = None) -> str:
     return ".".join(parts)
 
 
+class LocalHTTPServer(HTTPServer):
+    """Serve local test requests without looking up the host's domain name."""
+
+    def server_bind(self) -> None:
+        # HTTPServer calls socket.getfqdn() even for loopback addresses.
+        # The bound address is enough for these tests.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 @contextmanager
 def ctx_http_handler(
     handler: type[BaseHTTPRequestHandler], host: str | None = "127.0.0.1"
 ) -> Iterator[HTTPServer]:
     host = get_random_ip() if host is None else host
-    server = HTTPServer((host, 0), handler)
-    with ctx_http_server(server) as server:
+    server = LocalHTTPServer((host, 0), handler)
+    with ctx_http_server(server):
         yield server
 
 
@@ -101,10 +112,12 @@ def ctx_http_server(server: HTTPServerT) -> Iterator[HTTPServerT]:
     server_thread = Thread(target=server.serve_forever)
     server_thread.daemon = True
     server_thread.start()
-    yield server
-    server.shutdown()
-    server.socket.close()
-    server_thread.join()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join()
 
 
 def headers_as_message(headers: HeadersT) -> email.message.Message:
