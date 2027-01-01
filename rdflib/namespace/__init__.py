@@ -276,7 +276,7 @@ class DefinedNamespaceMeta(type):
     _underscore_num: bool = False  # True means pass "_n" constructs
 
     @lru_cache(maxsize=None)
-    def __getitem__(cls, name: str, default=None) -> URIRef:
+    def __getitem__(cls, name: str, default: Any = None) -> URIRef:
         name = str(name)
 
         if name in _DFNS_RESERVED_ATTRS:
@@ -969,34 +969,93 @@ def get_longest_namespace(trie: dict[str, Any], value: str) -> str | None:
     return None
 
 
-from rdflib.namespace._BRICK import BRICK
-from rdflib.namespace._CSVW import CSVW
-from rdflib.namespace._DC import DC
-from rdflib.namespace._DCAM import DCAM
-from rdflib.namespace._DCAT import DCAT
-from rdflib.namespace._DCMITYPE import DCMITYPE
-from rdflib.namespace._DCTERMS import DCTERMS
-from rdflib.namespace._DOAP import DOAP
-from rdflib.namespace._FOAF import FOAF
-from rdflib.namespace._GEO import GEO
-from rdflib.namespace._ODRL2 import ODRL2
-from rdflib.namespace._ORG import ORG
-from rdflib.namespace._OWL import OWL
-from rdflib.namespace._PROF import PROF
-from rdflib.namespace._PROV import PROV
-from rdflib.namespace._QB import QB
-from rdflib.namespace._RDF import RDF
-from rdflib.namespace._RDFS import RDFS
-from rdflib.namespace._SDO import SDO
-from rdflib.namespace._SH import SH
-from rdflib.namespace._SKOS import SKOS
-from rdflib.namespace._SOSA import SOSA
-from rdflib.namespace._SSN import SSN
-from rdflib.namespace._TIME import TIME
-from rdflib.namespace._VANN import VANN
-from rdflib.namespace._VOID import VOID
-from rdflib.namespace._WGS import WGS
-from rdflib.namespace._XSD import XSD
+if not TYPE_CHECKING:
+    from rdflib.namespace._BRICK import BRICK
+    from rdflib.namespace._CSVW import CSVW
+    from rdflib.namespace._DC import DC
+    from rdflib.namespace._DCAM import DCAM
+    from rdflib.namespace._DCAT import DCAT
+    from rdflib.namespace._DCMITYPE import DCMITYPE
+    from rdflib.namespace._DCTERMS import DCTERMS
+    from rdflib.namespace._DOAP import DOAP
+    from rdflib.namespace._FOAF import FOAF
+    from rdflib.namespace._GEO import GEO
+    from rdflib.namespace._ODRL2 import ODRL2
+    from rdflib.namespace._ORG import ORG
+    from rdflib.namespace._OWL import OWL
+    from rdflib.namespace._PROF import PROF
+    from rdflib.namespace._PROV import PROV
+    from rdflib.namespace._QB import QB
+    from rdflib.namespace._RDF import RDF
+    from rdflib.namespace._RDFS import RDFS
+    from rdflib.namespace._SDO import SDO
+    from rdflib.namespace._SH import SH
+    from rdflib.namespace._SKOS import SKOS
+    from rdflib.namespace._SOSA import SOSA
+    from rdflib.namespace._SSN import SSN
+    from rdflib.namespace._TIME import TIME
+    from rdflib.namespace._VANN import VANN
+    from rdflib.namespace._VOID import VOID
+    from rdflib.namespace._WGS import WGS
+    from rdflib.namespace._XSD import XSD
+else:
+    from rdflib.namespace._BRICK import BRICK as _BRICK
+    from rdflib.namespace._CSVW import CSVW as _CSVW
+    from rdflib.namespace._DC import DC as _DC
+    from rdflib.namespace._DCAM import DCAM as _DCAM
+    from rdflib.namespace._DCAT import DCAT as _DCAT
+    from rdflib.namespace._DCMITYPE import DCMITYPE as _DCMITYPE
+    from rdflib.namespace._DCTERMS import DCTERMS as _DCTERMS
+    from rdflib.namespace._DOAP import DOAP as _DOAP
+    from rdflib.namespace._FOAF import FOAF as _FOAF
+    from rdflib.namespace._GEO import GEO as _GEO
+    from rdflib.namespace._ODRL2 import ODRL2 as _ODRL2
+    from rdflib.namespace._ORG import ORG as _ORG
+    from rdflib.namespace._OWL import OWL as _OWL
+    from rdflib.namespace._PROF import PROF as _PROF
+    from rdflib.namespace._PROV import PROV as _PROV
+    from rdflib.namespace._QB import QB as _QB
+    from rdflib.namespace._RDF import RDF as _RDF
+    from rdflib.namespace._RDFS import RDFS as _RDFS
+    from rdflib.namespace._SDO import SDO as _SDO
+    from rdflib.namespace._SH import SH as _SH
+    from rdflib.namespace._SKOS import SKOS as _SKOS
+    from rdflib.namespace._SOSA import SOSA as _SOSA
+    from rdflib.namespace._SSN import SSN as _SSN
+    from rdflib.namespace._TIME import TIME as _TIME
+    from rdflib.namespace._VANN import VANN as _VANN
+    from rdflib.namespace._VOID import VOID as _VOID
+    from rdflib.namespace._WGS import WGS as _WGS
+    from rdflib.namespace._XSD import XSD as _XSD
+
+    BRICK: type[_BRICK] = _BRICK
+    CSVW: type[_CSVW] = _CSVW
+    DC: type[_DC] = _DC
+    DCAM: type[_DCAM] = _DCAM
+    DCAT: type[_DCAT] = _DCAT
+    DCMITYPE: type[_DCMITYPE] = _DCMITYPE
+    DCTERMS: type[_DCTERMS] = _DCTERMS
+    DOAP: type[_DOAP] = _DOAP
+    FOAF: type[_FOAF] = _FOAF
+    GEO: type[_GEO] = _GEO
+    ODRL2: type[_ODRL2] = _ODRL2
+    ORG: type[_ORG] = _ORG
+    OWL: type[_OWL] = _OWL
+    PROF: type[_PROF] = _PROF
+    PROV: type[_PROV] = _PROV
+    QB: type[_QB] = _QB
+    RDF: type[_RDF] = _RDF
+    RDFS: type[_RDFS] = _RDFS
+    SDO: type[_SDO] = _SDO
+    SH: type[_SH] = _SH
+    SKOS: type[_SKOS] = _SKOS
+    SOSA: type[_SOSA] = _SOSA
+    SSN: type[_SSN] = _SSN
+    TIME: type[_TIME] = _TIME
+    VANN: type[_VANN] = _VANN
+    VOID: type[_VOID] = _VOID
+    WGS: type[_WGS] = _WGS
+    XSD: type[_XSD] = _XSD
 
 # prefixes for the core Namespaces shipped with RDFLib
 _NAMESPACE_PREFIXES_CORE = {

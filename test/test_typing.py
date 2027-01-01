@@ -19,6 +19,13 @@
 # mypy: warn_return_any, no_implicit_reexport, strict_equality
 from __future__ import annotations
 
+import sys
+
+if sys.version_info >= (3, 11):
+    from typing import assert_type
+else:
+    from typing_extensions import assert_type
+
 import rdflib
 
 # TODO Bug - rdflib.plugins.sparql.prepareQuery() will run fine if this
@@ -130,3 +137,43 @@ WHERE {
 
     python_iri: str = kb_https_uriref.toPython()
     assert python_iri == "https://example.org/kb/y"
+
+
+NS_DCTERMS = rdflib.DCTERMS
+NS_SH = rdflib.SH
+MODULE_DCTERMS_TITLE: rdflib.URIRef = NS_DCTERMS["title"]
+MODULE_SH_NOT: rdflib.URIRef = NS_SH["not"]
+
+
+def _accept_defined_namespace(
+    ns: type[rdflib.namespace.DefinedNamespace],
+) -> rdflib.URIRef:
+    return ns["not"]
+
+
+def test_rebound_defined_namespace_subscript_and_attr() -> None:
+    """
+    Regression test for issue #2450: module-level and local rebound
+    DefinedNamespace variables support subscript and attribute access under mypy --strict.
+    """
+    from rdflib import RDFS, SH
+    from rdflib.namespace import DCTERMS
+
+    local_dcterms = DCTERMS
+    local_rdfs = RDFS
+
+    uri_title_sub = assert_type(NS_DCTERMS["title"], rdflib.URIRef)
+    uri_title_attr = assert_type(NS_DCTERMS.title, rdflib.URIRef)
+    uri_alt_sub = assert_type(NS_SH["alternativePath"], rdflib.URIRef)
+    uri_alt_attr = assert_type(NS_SH.alternativePath, rdflib.URIRef)
+    uri_not_sub = assert_type(NS_SH["not"], rdflib.URIRef)
+    uri_direct_sub = assert_type(SH["not"], rdflib.URIRef)
+    uri_local_sub = assert_type(local_dcterms["title"], rdflib.URIRef)
+    uri_rdfs_sub = assert_type(local_rdfs["seeAlso"], rdflib.URIRef)
+    uri_from_helper = assert_type(_accept_defined_namespace(NS_SH), rdflib.URIRef)
+
+    assert MODULE_DCTERMS_TITLE == uri_title_sub == uri_title_attr
+    assert uri_alt_sub == uri_alt_attr
+    assert MODULE_SH_NOT == uri_not_sub == uri_direct_sub == uri_from_helper
+    assert uri_local_sub == DCTERMS.title
+    assert uri_rdfs_sub == RDFS.seeAlso
