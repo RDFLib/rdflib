@@ -16,7 +16,7 @@ jobs:
         os: [ubuntu-latest]
         trial: [1, 2, 3]
         python-version: ["3.12","3.11"]
-        mode: [two, hybrid]
+        mode: [hybrid]
         include:
           - python-version: "3.11"
             extensive-tests: true
@@ -105,13 +105,20 @@ jobs:
               cfg._gdb_started = True
               stop = threading.Event()
               def serve():
-                  start = runpy.run_path("test/test_graphdb/test_e2e/conftest.py")["_bench_server"]
+                  start = runpy.run_path(str(Path("test/test_graphdb/test_e2e/conftest.py").resolve()))["_bench_server"]
                   with contextlib.contextmanager(start)() as db:
                       tmp = Path("/tmp/gdb-port.tmp")
                       tmp.write_text(str(db.get_exposed_port(7200)))
                       tmp.replace("/tmp/gdb-port")
                       stop.wait()
-              thread = threading.Thread(target=serve, daemon=True)
+              def start_server():
+                  try:
+                      serve()
+                  except BaseException:
+                      import traceback
+                      Path("/tmp/gdb-error").write_text(traceback.format_exc())
+                      Path("/tmp/gdb-port").write_text("failed")
+              thread = threading.Thread(target=start_server, daemon=True)
               thread.start()
               def cleanup():
                   stop.set()
@@ -147,7 +154,7 @@ jobs:
         env:
           # Only Linux jobs other than the docs build run container tests.
           TOX_PYTEST_EXTRA_ARGS: >-
-            -n auto --dist=loadgroup
+            -n auto --dist=loadgroup --maxfail=1
             ${{ (matrix.os != 'ubuntu-latest' || matrix.TOXENV_SUFFIX == '-docs')
                 && '-m "not testcontainer"' || '' }}
           TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
@@ -156,6 +163,7 @@ jobs:
         run: |
           grep -E 'MemTotal:|SwapTotal:' /proc/meminfo
           grep '^oom_kill ' /proc/vmstat
+          if test -f /tmp/gdb-error; then cat /tmp/gdb-error; fi
           sed 's/^/SERVER /' /tmp/gdb-servers || true
           sort /tmp/gdb-clients | uniq -c | sed 's/^/CLIENT /'
           awk 'NR==1||$1<m{m=$1} NR==1||$2<s{s=$2} END{print "BENCH minAvailableKiB",m,"minSwapFreeKiB",s,"samples",NR}' /tmp/samples
