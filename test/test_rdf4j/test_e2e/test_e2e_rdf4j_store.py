@@ -13,7 +13,20 @@ pytestmark = pytest.mark.skipif(
 )
 
 if has_httpx and t.TYPE_CHECKING:
-    from rdflib.contrib.rdf4j.client import Repository
+    from rdflib.contrib.rdf4j.client import RDF4JClient, Repository
+
+
+@pytest.mark.testcontainer
+def test_store_creates_missing_repository(graphdb_url: str, client: RDF4JClient):
+    from rdflib.plugins.stores.rdf4j import RDF4JStore
+
+    # The client fixture owns cleanup even if store initialization fails.
+    assert client.repositories.list() == []
+    store = RDF4JStore(graphdb_url, "test-repo", auth=("admin", "admin"), create=True)
+    try:
+        assert client.repositories.get("test-repo").identifier == "test-repo"
+    finally:
+        store.close()
 
 
 @pytest.mark.testcontainer

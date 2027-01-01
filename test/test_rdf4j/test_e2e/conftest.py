@@ -25,9 +25,12 @@ if has_httpx and has_testcontainers:
     def client(graphdb_url: str, request):
         with request.param(graphdb_url, auth=("admin", "admin")) as client:
             yield client
+            # test_client_close_method closes its client without creating a repo.
+            if client.http_client.is_closed:
+                return
             try:
                 client.repositories.delete("test-repo")
-            except (RepositoryNotFoundError, RuntimeError):
+            except RepositoryNotFoundError:
                 pass
 
     @pytest.fixture(scope="function")
