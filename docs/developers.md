@@ -489,15 +489,20 @@ uv run --locked --group benchmark python -m benchmarks.run --in-process --area s
 
 ### Required CI check
 
-The `Validate` workflow reports `CI passed` on pull requests and merge groups,
-including documentation-only changes. The job runs with `always()` and checks
-that each dependency produced the result expected for that event.
+The `Validate` workflow runs automatically on pull requests targeting `main`
+or `next` and on merge groups, including documentation-only changes. The
+`CI passed` job runs with `always()` and checks that each dependency produced
+the result expected for that event.
+
+For other target branches, run `Validate` manually from the Actions tab when
+needed. Before requiring `CI passed` on another branch, add it to the
+`pull_request.branches` filter.
 
 * **Core validation** runs on pull requests targeting `main`.
   It runs the standard Ubuntu tests and mypy on the minimum supported
   Python version, plus lint, formatting, wheel smoke tests and CI helper tests.
 * **Full validation** runs on merge groups, manual dispatches and pull requests
-  targeting other branches. It runs the full platform and Python matrix,
+  targeting `next`. It runs the full platform and Python matrix,
   extra tasks and coverage aggregation.
 
 Pull requests and merge groups also require the Docker build. When adding a
@@ -545,8 +550,8 @@ on `main`. Before disabling it, restore full PR validation and require fresh
 results for open PRs so that a core run alone cannot authorise a merge.
 
 Editing a pull request's title, description, or base branch does not start a
-new `Validate` run. After changing the base branch, push a new commit to the
-pull request branch or close and reopen the pull request. Before merging,
+new `Validate` run. After changing the base branch to `main` or `next`, push a new
+commit or close and reopen the pull request. Before merging,
 confirm that the fresh run targets the new base branch and reports `CI passed`
 in the pull request's **Checks** tab.
 
