@@ -16,7 +16,7 @@ jobs:
         os: [ubuntu-latest]
         trial: [1, 2, 3]
         python-version: ["3.12","3.11"]
-        mode: [two, shared, all]
+        mode: [shared, all]
         include:
           - python-version: "3.11"
             extensive-tests: true
@@ -137,7 +137,7 @@ jobs:
               with start_docker_container(container):
                   wait_for_logs(container, ready_message)
           ''' + q[q.index('        host = container.get_container_host_ip()'):]
-              q=q.replace("    with RDF4JClient(url) as client:",'    kwargs = {} if url.endswith("/rdf4j-server/") else {"auth": ("admin","admin")}\n    with RDF4JClient(url, **kwargs) as client:').replace('url, "quad-count", event_hooks=', 'url, "quad-count", **kwargs, event_hooks=')
+              q=q.replace("    with RDF4JClient(url) as client:",'    auth = None if url.endswith("/rdf4j-server/") else ("admin","admin")\n    with RDF4JClient(url, auth=auth) as client:').replace('url, "quad-count", event_hooks=', 'url, "quad-count", auth=auth, event_hooks=')
               quad.write_text(q)
               for p in (graph,rdf,quad,common):
                   compile(p.read_text(),str(p),"exec")
