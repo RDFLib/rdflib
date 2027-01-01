@@ -21,8 +21,15 @@ def client(graphdb_url: str) -> Iterator[GraphDBClient]:
 
 def _repository(client: GraphDBClient) -> Iterator[None]:
     config = Path(__file__).parent / "repo-configs/test-graphdb-repo-config.ttl"
-    repo = client.repositories.create("test-repo", config.read_text())
+    # Split create() at the PUT so cleanup covers the subsequent health check
+    # but cannot delete an existing repository if creation was rejected.
+    client.http_client.put(
+        "/repositories/test-repo",
+        headers={"Content-Type": "text/turtle"},
+        content=config.read_text(),
+    ).raise_for_status()
     try:
+        repo = client.repositories.get("test-repo")
         assert repo.identifier == "test-repo"
         yield
     finally:
