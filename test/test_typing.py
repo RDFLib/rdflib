@@ -19,6 +19,13 @@
 # mypy: warn_return_any, no_implicit_reexport, strict_equality
 from __future__ import annotations
 
+import sys
+
+if sys.version_info >= (3, 11):
+    from typing import assert_type
+else:
+    from typing_extensions import assert_type
+
 import rdflib
 
 # TODO Bug - rdflib.plugins.sparql.prepareQuery() will run fine if this
@@ -155,15 +162,15 @@ def test_rebound_defined_namespace_subscript_and_attr() -> None:
     local_dcterms = DCTERMS
     local_rdfs = RDFS
 
-    uri_title_sub: rdflib.URIRef = NS_DCTERMS["title"]
-    uri_title_attr: rdflib.URIRef = NS_DCTERMS.title
-    uri_alt_sub: rdflib.URIRef = NS_SH["alternativePath"]
-    uri_alt_attr: rdflib.URIRef = NS_SH.alternativePath
-    uri_not_sub: rdflib.URIRef = NS_SH["not"]
-    uri_direct_sub: rdflib.URIRef = SH["not"]
-    uri_local_sub: rdflib.URIRef = local_dcterms["title"]
-    uri_rdfs_sub: rdflib.URIRef = local_rdfs["seeAlso"]
-    uri_from_helper: rdflib.URIRef = _accept_defined_namespace(NS_SH)
+    uri_title_sub = assert_type(NS_DCTERMS["title"], rdflib.URIRef)
+    uri_title_attr = assert_type(NS_DCTERMS.title, rdflib.URIRef)
+    uri_alt_sub = assert_type(NS_SH["alternativePath"], rdflib.URIRef)
+    uri_alt_attr = assert_type(NS_SH.alternativePath, rdflib.URIRef)
+    uri_not_sub = assert_type(NS_SH["not"], rdflib.URIRef)
+    uri_direct_sub = assert_type(SH["not"], rdflib.URIRef)
+    uri_local_sub = assert_type(local_dcterms["title"], rdflib.URIRef)
+    uri_rdfs_sub = assert_type(local_rdfs["seeAlso"], rdflib.URIRef)
+    uri_from_helper = assert_type(_accept_defined_namespace(NS_SH), rdflib.URIRef)
 
     assert MODULE_DCTERMS_TITLE == uri_title_sub == uri_title_attr
     assert uri_alt_sub == uri_alt_attr
