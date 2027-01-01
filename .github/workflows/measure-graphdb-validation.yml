@@ -1,0 +1,387 @@
+name: GraphDB full validation scheduling
+on:
+  push:
+    branches: [bench/graphdb-validation-scheduling]
+    paths: ['.github/workflows/measure-graphdb-validation.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: ${{ matrix.python-version }}${{ matrix.suffix }} / ${{ matrix.schedule }} / ${{ matrix.trial }}
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        include:
+          - python-version: "3.12"
+            os: ubuntu-latest
+            trial: 1
+            schedule: current
+          - python-version: "3.12"
+            os: ubuntu-latest
+            trial: 1
+            schedule: pair
+          - python-version: "3.12"
+            os: ubuntu-latest
+            trial: 1
+            schedule: free
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 1
+            schedule: current
+            suffix: "-extensive"
+            extensive-tests: true
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 1
+            schedule: pair
+            suffix: "-extensive"
+            extensive-tests: true
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 1
+            schedule: free
+            suffix: "-extensive"
+            extensive-tests: true
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 1
+            schedule: current
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 1
+            schedule: pair
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 1
+            schedule: free
+          - python-version: "3.13"
+            os: ubuntu-latest
+            trial: 1
+            schedule: current
+          - python-version: "3.13"
+            os: ubuntu-latest
+            trial: 1
+            schedule: pair
+          - python-version: "3.13"
+            os: ubuntu-latest
+            trial: 1
+            schedule: free
+          - python-version: "3.14"
+            os: ubuntu-latest
+            trial: 1
+            schedule: current
+          - python-version: "3.14"
+            os: ubuntu-latest
+            trial: 1
+            schedule: pair
+          - python-version: "3.14"
+            os: ubuntu-latest
+            trial: 1
+            schedule: free
+          - python-version: "3.15"
+            os: ubuntu-latest
+            trial: 1
+            schedule: current
+          - python-version: "3.15"
+            os: ubuntu-latest
+            trial: 1
+            schedule: pair
+          - python-version: "3.15"
+            os: ubuntu-latest
+            trial: 1
+            schedule: free
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 1
+            schedule: current
+            suffix: "-lxml"
+            TOXENV_SUFFIX: "-lxml"
+            TOX_EXTRA_COMMAND: "ruff format --check --diff ./rdflib"
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 1
+            schedule: pair
+            suffix: "-lxml"
+            TOXENV_SUFFIX: "-lxml"
+            TOX_EXTRA_COMMAND: "ruff format --check --diff ./rdflib"
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 1
+            schedule: free
+            suffix: "-lxml"
+            TOXENV_SUFFIX: "-lxml"
+            TOX_EXTRA_COMMAND: "ruff format --check --diff ./rdflib"
+          - python-version: "3.12"
+            os: ubuntu-latest
+            trial: 2
+            schedule: current
+          - python-version: "3.12"
+            os: ubuntu-latest
+            trial: 2
+            schedule: pair
+          - python-version: "3.12"
+            os: ubuntu-latest
+            trial: 2
+            schedule: free
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 2
+            schedule: current
+            suffix: "-extensive"
+            extensive-tests: true
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 2
+            schedule: pair
+            suffix: "-extensive"
+            extensive-tests: true
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 2
+            schedule: free
+            suffix: "-extensive"
+            extensive-tests: true
+          - python-version: "3.12"
+            os: ubuntu-latest
+            trial: 3
+            schedule: current
+          - python-version: "3.12"
+            os: ubuntu-latest
+            trial: 3
+            schedule: pair
+          - python-version: "3.12"
+            os: ubuntu-latest
+            trial: 3
+            schedule: free
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 3
+            schedule: current
+            suffix: "-extensive"
+            extensive-tests: true
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 3
+            schedule: pair
+            suffix: "-extensive"
+            extensive-tests: true
+          - python-version: "3.11"
+            os: ubuntu-latest
+            trial: 3
+            schedule: free
+            suffix: "-extensive"
+            extensive-tests: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 6af3c0ed00035059931fb5bb568ee0ba5e5777df
+          persist-credentials: false
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Install Task
+        uses: go-task/setup-task@v2
+        with:
+          # An exact version skips setup-task's GitHub API lookup.
+          version: 3.54.0
+      - name: Refresh APT package lists
+        if: ${{ matrix.extensive-tests }}
+        run: sudo apt-get update
+      - name: Run preparation
+        if: ${{ matrix.PREPARATION }}
+        shell: bash
+        run: |
+          ${{ matrix.PREPARATION }}
+      - name: Run validation
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          mode = "all"
+          p = Path('test/conftest.py')
+          s = p.read_text()
+          if mode in ("shared","all"):
+              s = s.replace("            item.add_marker(pytest.mark.xdist_group(group))", '            if group != "test_graphdb":\n                item.add_marker(pytest.mark.xdist_group(group))')
+          elif mode == "two":
+              s = s.replace('                group = package\n', '                group = package\n                if package == "test_graphdb" and item.path.parent.name in {"security", "recovery"}:\n                    group = "graphdb_b"\n')
+          assert mode == "one" or s != p.read_text()
+          p.write_text(s)
+          for role in ['graphdb','rdf4j','quad']:
+              p = Path('test/test_'+('rdf4j' if role=='quad' else role)+'/test_e2e')/('test_quad_count.py' if role=='quad' else 'conftest.py')
+              s = p.read_text()
+              options = '-Xmx2g -XX:+PrintCommandLineFlags'
+              if role == "quad":
+                  s=s.replace('-Xmx1g',options)
+                  anchor='        wait_for_logs(container, ready_message)'
+                  extra='\n        if request.param == "graphdb":'
+                  indent=' '*12
+              else:
+                  s=s.replace('            container = DockerContainer(str(image))','            container = DockerContainer(str(image))\n            container.with_env("GDB_JAVA_OPTS", "'+options+'")')
+                  anchor='                wait_for_logs(container, "Started GraphDB")'
+                  extra=''
+                  indent=' '*16
+              assert anchor in s and options in s
+              check = """import os, re
+          wrapped = container.get_wrapped_container()
+          flags = re.findall(rb'-XX:MaxHeapSize=([0-9]+)', wrapped.logs())
+          with open('/tmp/gdb-heaps','a') as out:
+              print('ROLE', os.environ.get('PYTEST_XDIST_WORKER'), wrapped.short_id, flags, file=out)""".replace('ROLE',role)
+              s=s.replace(anchor,anchor+extra+'\n'+'\n'.join(indent+l for l in check.splitlines()))
+              compile(s,str(p),'exec')
+              p.write_text(s)
+          if mode in ("shared","all"):
+              graph = Path("test/test_graphdb/test_e2e/conftest.py")
+              rdf = Path("test/test_rdf4j/test_e2e/conftest.py")
+              quad = rdf.with_name("test_quad_count.py")
+              common = Path("test/conftest.py")
+              a = graph.read_text()
+              start = a.index('    @pytest.fixture(scope="package")')
+              end = a.index('    @pytest.fixture(scope="function"')
+              fixture = a[start:end].replace('scope="package"','scope="session"').replace("pathlib.Path(__file__).parent /", 'Path(__file__).parent / "test_graphdb/test_e2e" /').replace("pathlib.Path(__file__).parent.parent /", 'Path(__file__).parent / "test_graphdb" /')
+              fixture = fixture.replace('        with DockerImage(','''        from testcontainers.core.container import DockerContainer
+                  from testcontainers.core.image import DockerImage
+                  from testcontainers.core.waiting_utils import wait_for_logs
+                  from test.utils.docker import DOCKER_REQUEST_TIMEOUT, start_docker_container
+                  GRAPHDB_PORT = 7200
+                  with DockerImage(''')
+              import textwrap
+              main = common.read_text() + "\n\n" + textwrap.dedent(fixture)
+              if mode=="all":
+                  main=main.replace('if group != "test_graphdb":','if group == "fuseki" or (group == "quad_count" and isinstance(item, pytest.Function) and item.callspec.params["quad_count_server"] == "rdf4j"):')
+              main+='''
+          def pytest_runtest_call(item):
+              import os
+              if not isinstance(item, pytest.Function): return
+              db = item.funcargs.get("graphdb_container")
+              if db is not None:
+                  role = "rdf4j" if "test/test_rdf4j/" in item.nodeid else "graphdb"
+              elif "quad_count_server" in item.funcargs and item.callspec.params["quad_count_server"]=="graphdb":
+                  db = item._request.getfixturevalue("graphdb_container")
+                  role = "quad"
+              else:
+                  return
+              with open("/tmp/gdb-uses","a") as out:
+                  print(os.environ.get("PYTEST_XDIST_WORKER"),db.get_wrapped_container().short_id,role,file=out)
+          '''
+              common.write_text(main)
+              for p in [graph,rdf]:
+                  a=p.read_text()
+                  p.write_text(a[:a.index('    @pytest.fixture(scope="package")')]+a[a.index('    @pytest.fixture(scope="function"'):])
+              p=graph.parent/"authentication/test_e2e_graphdb_login.py"
+              p.write_text(p.read_text().replace("        admin_client.security.enabled = True","        original = admin_client.security.enabled\n        admin_client.security.enabled = True").replace("admin_client.security.enabled = False","admin_client.security.enabled = original"))
+              q=quad.read_text()
+              q=q[:q.index('        image = "ontotext/')] + '''        container = request.getfixturevalue("graphdb_container")
+                  port = 7200
+                  path = "/"
+          ''' + q[q.index('        configuration = ('):]
+              q=q[:q.index('    container = DockerContainer(image)')] + '''        host = container.get_container_host_ip()
+                  host_port = container.get_exposed_port(port)
+                  yield f"http://{host}:{host_port}{path}", configuration
+                  return
+          
+              container = DockerContainer(image).with_exposed_ports(port)
+              with start_docker_container(container):
+                  wait_for_logs(container, ready_message)
+          ''' + q[q.index('        host = container.get_container_host_ip()'):]
+              q=q.replace("    with RDF4JClient(url) as client:",'    auth = None if url.endswith("/rdf4j-server/") else ("admin","admin")\n    with RDF4JClient(url, auth=auth) as client:').replace('url, "quad-count", event_hooks=', 'url, "quad-count", auth=auth, event_hooks=')
+              quad.write_text(q)
+              for p in (graph,rdf,quad,common):
+                  compile(p.read_text(),str(p),"exec")
+          variant = "reuse"
+          a = graph.read_text().replace("def client(graphdb_container: DockerContainer):", "def client(graphdb_container: DockerContainer, request):")
+          anchor = "            config_path = ("
+          assert a.count(anchor)==1
+          a=a.replace(anchor,'''            folder = request.node.path.parent.name
+                      module = request.node.path.name
+                      needs_permissions = request.node.originalname in {
+                          "test_create_user_returns_user_with_correct_fields",
+                          "test_update_user_preserves_existing_fields",
+                      }
+                      if (folder in {"authentication", "security"} and not needs_permissions) or (
+                          folder == "monitoring" and module != "test_e2e_graphdb_monitoring_repo_statistics.py"
+                      ):
+                          yield client
+                          return
+                      if REUSE and module in {
+                          "test_e2e_graphdb_recovery_backup.py",
+                          "test_e2e_graphdb_monitoring_repo_statistics.py",
+                      }:
+                          request.getfixturevalue("readonly_repository")
+                          yield client
+                          return
+                      config_path = ('''.replace("REUSE",str(variant=="reuse")))
+          a+='''
+              @pytest.fixture(scope="module")
+              def readonly_repository(graphdb_container: DockerContainer):
+                  port = graphdb_container.get_exposed_port(7200)
+                  with GraphDBClient(f"http://localhost:{port}/", auth=("admin", "admin")) as admin:
+                      config = (pathlib.Path(__file__).parent / "repo-configs/test-graphdb-repo-config.ttl").read_text()
+                      repo = admin.repositories.create("test-repo", config)
+                      assert repo.identifier == "test-repo"
+                      try:
+                          yield repo
+                      finally:
+                          admin.repositories.delete("test-repo")
+          '''
+          graph.write_text(a)
+          b=rdf.read_text()
+          target='        yield repo\n        client.repositories.delete("test-repo")'
+          assert b.count(target)==1
+          b=b.replace(target,'        yield repo')
+          rdf.write_text(b)
+          for file in (graph,rdf):
+              compile(file.read_text(),str(file),'exec')
+          schedule = "${{ matrix.schedule }}"
+          s=common.read_text()
+          key='            if group == "fuseki" or (group == "quad_count" and isinstance(item, pytest.Function) and item.callspec.params["quad_count_server"] == "rdf4j"):\n                item.add_marker(pytest.mark.xdist_group(group))'
+          assert s.count(key)==1
+          if schedule == "current":
+              s=s.replace(key,"            item.add_marker(pytest.mark.xdist_group(group))")
+          elif schedule=="pair":
+              s=s.replace(key,'''            if group == "quad_count" and isinstance(item, pytest.Function) and item.callspec.params["quad_count_server"] == "graphdb":
+                          group = "test_rdf4j"
+                      item.add_marker(pytest.mark.xdist_group(group))''')
+          common.write_text(s)
+          compile(s,str(common),'exec')
+          PY
+          grep -E 'MemTotal:|SwapTotal:' /proc/meminfo
+          grep '^oom_kill ' /proc/vmstat
+          python -u - <<'PY' >/tmp/samples &
+          import time
+          while True:
+              m = {x.split()[0]:int(x.split()[1]) for x in open('/proc/meminfo')}
+              print(m['MemAvailable:'],m['SwapFree:'])
+              time.sleep(0.25)
+          PY
+          monitor=$!
+          trap 'kill "$monitor" || true' EXIT
+          task \
+            OS=${{ matrix.os }} \
+            MATRIX_SUFFIX=${{ matrix.suffix }} \
+            EXTENSIVE=${{ matrix.extensive-tests || 'false' }} \
+            TOX_PYTHON_VERSION=${{ matrix.python-version }} \
+            TOXENV_SUFFIX=${{ matrix.TOXENV_SUFFIX }} \
+            TOX_JUNIT_XML_PREFIX=${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}- \
+            gha:validate
+        env:
+          # Only Linux jobs other than the docs build run container tests.
+          TOX_PYTEST_EXTRA_ARGS: >-
+            -n auto --dist=loadgroup
+            ${{ (matrix.os != 'ubuntu-latest' || matrix.TOXENV_SUFFIX == '-docs')
+                && '-m "not testcontainer"' || '' }}
+          TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
+      - name: Memory and server results
+        if: always()
+        run: |
+          grep -E 'MemTotal:|SwapTotal:' /proc/meminfo
+          grep '^oom_kill ' /proc/vmstat
+          sed 's/^/HEAP /' /tmp/gdb-heaps || true
+          if test -f /tmp/gdb-uses; then sort /tmp/gdb-uses | uniq -c | sed 's/^/USES /'; fi
+          awk 'NR==1||$1<m{m=$1} NR==1||$2<s{s=$2} END{print "BENCH minAvailableKiB",m,"minSwapFreeKiB",s,"samples",NR}' /tmp/samples
