@@ -493,8 +493,8 @@ The `Validate` workflow reports `CI passed` on pull requests and merge groups,
 including documentation-only changes. The job runs with `always()` and checks
 that each dependency produced the result expected for that event.
 
-* **Core validation** runs on pull requests targeting `main` and pushes to
-  `main`. It runs the standard Ubuntu tests and mypy on the minimum supported
+* **Core validation** runs on pull requests targeting `main`.
+  It runs the standard Ubuntu tests and mypy on the minimum supported
   Python version, plus lint, formatting, wheel smoke tests and CI helper tests.
 * **Full validation** runs on merge groups, manual dispatches and pull requests
   targeting other branches. It runs the full platform and Python matrix,
@@ -503,12 +503,14 @@ that each dependency produced the result expected for that event.
 Pull requests and merge groups also require the Docker build. When adding a
 mandatory CI job, add it to `needs` and check its result in `CI passed`.
 
-The Docker build runs through a reusable workflow. On pushes and manual runs,
-`Validate` reports `Validation summary` and expects its Docker dependency to be
-skipped because the separate `Docker Images` workflow handles those builds and
-publishes images only from `main`. `Test Report` publishes diagnostics after
-validation. That workflow and external advisory checks such as Greptile are
-outside the required check.
+The README validation badge tracks the latest merge group. Pushes to `main`
+trigger `Docker Images` to build and publish images without repeating validation.
+Manual `Validate` runs report `Validation summary` and skip the Docker build.
+Run `Docker Images` separately for a manual build. It only publishes from
+`main`.
+
+`Test Report` publishes diagnostics after validation. That workflow and
+external advisory checks such as Greptile are outside the required check.
 
 Full validation requires complete, valid coverage data. Once the required
 checks pass, a separate job publishes the combined report to Coveralls.
@@ -516,7 +518,7 @@ If saving or publishing that report fails, the workflow warns and the
 validation result stands. Core runs skip coverage.
 
 For merge groups targeting `main`, the Coveralls upload reports `main` as
-the branch because the README badge tracks that branch. The report keeps
+the branch because the Coveralls badge tracks that branch. The report keeps
 the tested merge group SHA, which may differ from the final squash commit.
 Other uploads keep their original refs. To refresh coverage for the exact
 commit on `main`, run `Validate` manually on `main` from the Actions tab.

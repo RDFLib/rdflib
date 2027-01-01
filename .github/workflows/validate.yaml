@@ -1,8 +1,6 @@
 name: Validate
 
 on:
-  push:
-    branches: ["main"]
   pull_request:
     types: [opened, synchronize, reopened]
   merge_group:
@@ -13,16 +11,16 @@ env:
   FORCE_COLOR: 1
 
 concurrency:
-  # Supersede older PR and push runs, but keep queue and manual runs independent.
+  # Supersede older PR runs, but keep queue and manual runs independent.
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{
-      (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}
+      github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   # Only main has a mandatory merge queue. Keep other PR targets fully tested.
   validate:
-    if: ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
+    if: ${{ github.event_name != 'pull_request' || github.base_ref != 'main' }}
     permissions:
       contents: read
     runs-on: >-
@@ -119,7 +117,7 @@ jobs:
           path: test_reports/*-pytest-junit.xml
 
   core:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
+    if: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
     permissions:
       contents: read
     runs-on: blacksmith-4vcpu-ubuntu-2604
@@ -262,8 +260,7 @@ jobs:
         run: |
           expected_core=skipped
           expected_full=success
-          if [[ "$GITHUB_EVENT_NAME" == push ||
-                ("$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == main) ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == main ]]; then
             expected_core=success
             expected_full=skipped
           fi
@@ -320,7 +317,7 @@ jobs:
           retry_wait_seconds: 15
           retry_on: error
           command: |
-            # The README badge tracks main. Keep the tested merge group's commit.
+            # The Coveralls badge tracks main. Keep the tested merge group's commit.
             if [[ "$GITHUB_EVENT_NAME" == merge_group && "$MERGE_GROUP_BASE_REF" == refs/heads/main ]]; then
               export GITHUB_REF=refs/heads/main
             fi

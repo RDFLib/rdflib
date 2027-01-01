@@ -60,6 +60,13 @@ class CIGateTest(unittest.TestCase):
             completed.stdout + completed.stderr,
         )
 
+    def test_validation_triggers(self) -> None:
+        workflow: dict[Any, Any] = load_workflow(WORKFLOW)
+        self.assertCountEqual(
+            workflow.get("on") or workflow[True],
+            ["pull_request", "merge_group", "workflow_dispatch"],
+        )
+
     def test_pull_request_triggers_exclude_edits(self) -> None:
         # PyYAML reads the unquoted "on" key as True.
         workflow: dict[Any, Any] = load_workflow(WORKFLOW)
@@ -140,7 +147,6 @@ class CIGateTest(unittest.TestCase):
         for event, base, core, docker in (
             ("pull_request", "main", True, True),
             ("pull_request", "next", False, True),
-            ("push", "", True, False),
             ("merge_group", "main", False, True),
             ("workflow_dispatch", "", False, False),
             ("other", "", False, False),

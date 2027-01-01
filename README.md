@@ -2,7 +2,7 @@
 
 # RDFLib
 
-[![Build Status](https://github.com/RDFLib/rdflib/actions/workflows/validate.yaml/badge.svg?branch=main)](https://github.com/RDFLib/rdflib/actions?query=branch%3Amain)
+[![Merge queue validation](https://github.com/RDFLib/rdflib/actions/workflows/validate.yaml/badge.svg?event=merge_group)](https://github.com/RDFLib/rdflib/actions/workflows/validate.yaml?query=event%3Amerge_group)
 [![Documentation Status](https://readthedocs.org/projects/rdflib/badge/?version=latest)](https://rdflib.readthedocs.io/en/latest/?badge=latest)
 [![Coveralls branch](https://img.shields.io/coveralls/RDFLib/rdflib/main.svg)](https://coveralls.io/r/RDFLib/rdflib?branch=main)
 
