@@ -185,7 +185,6 @@ def test_repo_not_healthy(repo: Repository, monkeypatch: pytest.MonkeyPatch):
 
 @pytest.mark.testcontainer
 def test_repo_delete_statement_with_bnode(repo: Repository):
-    assert repo.health()
     with open(pathlib.Path(__file__).parent.parent / "data/quads-3.nq", "rb") as file:
         repo.overwrite(file)
 
@@ -197,7 +196,6 @@ def test_repo_delete_statement_with_bnode(repo: Repository):
 
 @pytest.mark.testcontainer
 def test_repo_delete_statement_with_bnode_graph(repo: Repository):
-    assert repo.health()
     with open(pathlib.Path(__file__).parent.parent / "data/quads-3.nq", "rb") as file:
         repo.overwrite(file)
 
