@@ -140,7 +140,7 @@ jobs:
                   compile(p.read_text(),str(p),"exec")
           s=common.read_text()
           s=s.replace('    for item in items:', '''    if isinstance(items, list):
-                  items[:] = [x for x in items if getattr(getattr(x,"callspec",None),"params",{}).get("quad_count_server") != "rdf4j"]
+                  items[:] = [x for x in items if "graphdb_container" in getattr(x,"fixturenames",()) or getattr(getattr(x,"callspec",None),"params",{}).get("quad_count_server") == "graphdb"]
               for item in items:''')
           for anchor,label in [('    with DockerImage(', 'build'), ('        with start_docker_container(container):','launch'),('            yield container','ready')]:
               assert s.count(anchor)==1
@@ -172,7 +172,7 @@ jobs:
         env:
           # Only Linux jobs other than the docs build run container tests.
           TOX_PYTEST_EXTRA_ARGS: >-
-            -n ${{ matrix.workers }} --dist=loadgroup -m testcontainer test/test_graphdb/test_e2e test/test_rdf4j/test_e2e
+            -n ${{ matrix.workers }} --dist=loadgroup -o addopts=--strict-markers -m testcontainer test/test_graphdb/test_e2e test/test_rdf4j/test_e2e
             ${{ (matrix.os != 'ubuntu-latest' || matrix.TOXENV_SUFFIX == '-docs')
                 && '-m "not testcontainer"' || '' }}
           TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
