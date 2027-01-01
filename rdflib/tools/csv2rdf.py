@@ -415,8 +415,7 @@ class CSV2RDF:
                             warnings.warn(
                                 "Could not process value for column "
                                 + "%d:%s in row %d, ignoring: %s "
-                                # type error: "Exception" has no attribute "message"
-                                % (i, headers[i], rows, e.message)  # type: ignore[attr-defined]
+                                % (i, headers[i], rows, e)
                             )
 
                 rows += 1
