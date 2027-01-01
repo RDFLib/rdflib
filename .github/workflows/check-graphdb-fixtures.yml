@@ -133,5 +133,9 @@ jobs:
               grep -q '1 failed, 1 passed' /tmp/probe
               ;;
           esac
-          docker ps -q | sort >/tmp/after
+          for i in {1..15}; do
+            docker ps -q | sort >/tmp/after
+            if cmp -s /tmp/before /tmp/after; then break; fi
+            sleep 1
+          done
           diff /tmp/before /tmp/after
