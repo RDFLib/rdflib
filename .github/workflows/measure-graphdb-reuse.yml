@@ -16,7 +16,7 @@ jobs:
         os: [ubuntu-latest]
         trial: [1, 2, 3]
         python-version: ["3.12","3.11"]
-        mode: [shared, all]
+        mode: [all]
         include:
           - python-version: "3.11"
             extensive-tests: true
@@ -101,7 +101,7 @@ jobs:
               import textwrap
               main = common.read_text() + "\n\n" + textwrap.dedent(fixture)
               if mode=="all":
-                  main=main.replace('if group != "test_graphdb":','if group == "fuseki" or (group == "quad_count" and item.callspec.params["quad_count_server"] == "rdf4j"):')
+                  main=main.replace('if group != "test_graphdb":','if group == "fuseki" or (group == "quad_count" and isinstance(item, pytest.Function) and item.callspec.params["quad_count_server"] == "rdf4j"):')
               main+='''
           def pytest_runtest_call(item):
               import os
