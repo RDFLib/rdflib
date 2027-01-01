@@ -18,7 +18,7 @@ jobs:
         python-version: ["3.12"]
         workers: [1, 2, 4]
         mode: [all]
-        variant: [skip, reuse]
+        variant: [skip, reset]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -171,7 +171,7 @@ jobs:
                           request.getfixturevalue("readonly_repository")
                           yield client
                           return
-                      config_path = ('''.replace("REUSE",str(variant=="reuse")))
+                      config_path = ('''.replace("REUSE",'bool(request.node.path.name in '+repr([] if variant=="skip" else ["test_e2e_graphdb_recovery_backup.py","test_e2e_graphdb_monitoring_repo_statistics.py"])+')'))
           a+='''
               @pytest.fixture(scope="module")
               def readonly_repository(graphdb_container: DockerContainer):
@@ -190,6 +190,35 @@ jobs:
           target='        yield repo\n        client.repositories.delete("test-repo")'
           assert b.count(target)==1
           b=b.replace(target,'        yield repo')
+          if variant=="reset":
+              b=b[:b.index('    @pytest.fixture(scope="function")\n    def ds(')]+'''
+              @pytest.fixture(scope="module")
+              def dataset_repository(graphdb_container: DockerContainer):
+                  port = graphdb_container.get_exposed_port(7200)
+                  url = f"http://localhost:{port}/"
+                  owner = RDF4JStore(url, "test-repo", auth=("admin","admin"), create=True)
+                  try:
+                      yield url
+                  finally:
+                      owner.client.repositories.delete("test-repo")
+                      owner.close()
+          
+              @pytest.fixture(scope="function")
+              def ds(dataset_repository):
+                  store = RDF4JStore(dataset_repository, "test-repo", auth=("admin","admin"))
+                  ds = Dataset(store)
+                  ds.namespace_manager = NamespaceManager(ds, "none")
+                  try:
+                      assert store.repo.size() == 0
+                      assert store.repo.namespaces.list() == []
+                      yield ds
+                  finally:
+                      try:
+                          store.repo.delete()
+                          store.repo.namespaces.clear()
+                      finally:
+                          ds.close()
+          '''
           rdf.write_text(b)
           for file in (graph,rdf):
               compile(file.read_text(),str(file),'exec')
