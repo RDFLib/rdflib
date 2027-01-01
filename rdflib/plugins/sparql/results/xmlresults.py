@@ -288,9 +288,13 @@ class SPARQLXMLWriter:
                 # type error: Argument 2 to "AttributesNSImpl" has incompatible type "dict[tuple[Optional[str], str], str]"; expected "Mapping[tuple[str, str], str]"
                 AttributesNSImpl(attr_vals, attr_qnames),  # type: ignore[arg-type, unused-ignore]
             )
-            # Unlike characters(), this writes the text as it is, so the escaped
-            # carriage returns are kept.
-            self.writer.ignorableWhitespace(escape(str(val), ESCAPE_ENTITIES))
+            text = str(val)
+            if "\r" in text:
+                # characters() would escape the ampersand in &#13;. Only pass
+                # fully escaped text to this verbatim SAX output method.
+                self.writer.ignorableWhitespace(escape(text, ESCAPE_ENTITIES))
+            else:
+                self.writer.characters(text)
             self.writer.endElementNS((SPARQL_XML_NAMESPACE, "literal"), "literal")
 
         else:
