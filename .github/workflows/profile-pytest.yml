@@ -13,6 +13,9 @@ jobs:
       matrix:
         include:
           - {runner: blacksmith-6vcpu-macos-latest, python: "3.11", workers: auto}
+          - {runner: blacksmith-6vcpu-macos-latest, python: "3.12", workers: auto}
+          - {runner: blacksmith-6vcpu-macos-latest, python: "3.13", workers: auto}
+          - {runner: blacksmith-6vcpu-macos-latest, python: "3.14", workers: auto}
           - {runner: blacksmith-6vcpu-macos-latest, python: "3.15", workers: auto}
     runs-on: ${{ matrix.runner }}
     steps:
@@ -34,7 +37,7 @@ jobs:
           for path in ["test/test_serializers/test_serializer.py", "test/test_sparql/test_result.py"]:
               p=Path(path)
               p.write_text(p.read_text().replace("socket.getfqdn()", '"host.example.org"'))
-          for file in ["http", "httpservermock", "httpfileserver"]:
+          for file in ["http", "httpservermock", "httpfileserver", "../test_store/test_store_sparqlstore"]:
               p=Path(f"test/utils/{file}.py")
               s=p.read_text().replace("from http.server import BaseHTTPRequestHandler, HTTPServer", "from http.server import BaseHTTPRequestHandler\nfrom test.utils.loopback import LoopbackHTTPServer as HTTPServer")
               p.write_text(s)
@@ -44,7 +47,7 @@ jobs:
           from socketserver import TCPServer
           class LoopbackHTTPServer(HTTPServer):
               def server_bind(self):
-                  if not self.server_address[0].startswith("127."):
+                  if self.server_address[0] != "localhost" and not self.server_address[0].startswith("127."):
                       return super().server_bind()
                   TCPServer.server_bind(self)
                   self.server_name, self.server_port = self.server_address[:2]
