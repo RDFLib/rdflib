@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 3e1c4d5fd2232cfe27b968562ebffbd22e0816e0
+          ref: fc3b3d446287fdf4ae527a2deb30ef0a52873765
           persist-credentials: false
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
