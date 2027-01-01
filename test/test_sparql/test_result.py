@@ -479,3 +479,22 @@ def test_line_separators_round_trip(format: str, as_text: bool, value: str) -> N
 
     assert parsed.vars == result.vars
     assert parsed.bindings == result.bindings
+
+
+@pytest.mark.parametrize(
+    ("format", "data", "value"),
+    [
+        ("csv", 'x\r\n"a\u2028b\r\nc"\r\n', "a\u2028b\r\nc"),
+        ("tsv", '?x\n"a\u2028b"\n', "a\u2028b"),
+    ],
+)
+def test_incremental_result_reads(format: str, data: str, value: str) -> None:
+    class ShortReader(BytesIO):
+        def read(self, size: int | None = -1, /) -> bytes:
+            assert size is not None and size >= 0
+            return super().read(min(size, 1))
+
+    source = ShortReader(data.encode())
+    result = Result.parse(source, format=format)
+    assert result.bindings == [{Variable("x"): Literal(value)}]
+    assert not source.closed

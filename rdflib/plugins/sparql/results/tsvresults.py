@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import codecs
 import typing
-from io import BufferedIOBase, StringIO, TextIOBase
+from io import BufferedIOBase, TextIOBase
 from typing import IO, Optional, Union, cast
 
 from pyparsing import (
@@ -35,6 +35,7 @@ from rdflib.plugins.sparql.parser import (
     Var,
 )
 from rdflib.plugins.sparql.parserutils import Comp, CompValue, Param
+from rdflib.plugins.sparql.results import _result_text
 from rdflib.query import Result, ResultParser, ResultSerializer
 from rdflib.term import (
     BNode,
@@ -86,10 +87,7 @@ class TSVResultParser(ResultParser):
 
     # type error: Signature of "parse" incompatible with supertype "ResultParser"  [override]
     def parse(self, source: IO, content_type: typing.Optional[str] = None) -> Result:  # type: ignore[override]
-        if isinstance(source.read(0), bytes):
-            # if reading from source returns bytes do utf-8 decoding
-            # codecs.getreader would also break lines at characters like U+2028
-            source = StringIO(source.read().decode("utf-8"), newline="")
+        source = _result_text(source)
 
         r = Result("SELECT")
 

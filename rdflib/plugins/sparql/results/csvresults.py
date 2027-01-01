@@ -8,10 +8,11 @@ http://www.w3.org/TR/sparql11-results-csv-tsv/
 from __future__ import annotations
 
 import csv
-from io import BufferedIOBase, StringIO, TextIOBase
+from io import BufferedIOBase, TextIOBase
 from typing import IO, Union, cast
 
 from rdflib.plugins.sparql.processor import SPARQLResult
+from rdflib.plugins.sparql.results import _result_text
 from rdflib.query import Result, ResultParser, ResultSerializer
 from rdflib.term import BNode, Identifier, Literal, URIRef, Variable
 
@@ -26,10 +27,7 @@ class CSVResultParser(ResultParser):
     def parse(self, source: IO, content_type: str | None = None) -> Result:  # type: ignore[override]
         r = Result("SELECT")
 
-        if isinstance(source.read(0), bytes):
-            # if reading from source returns bytes do utf-8 decoding
-            # codecs.getreader would also break lines at characters like U+2028
-            source = StringIO(source.read().decode("utf-8"), newline="")
+        source = _result_text(source)
 
         reader = csv.reader(source, delimiter=self.delim)
         r.vars = [Variable(x) for x in next(reader)]
