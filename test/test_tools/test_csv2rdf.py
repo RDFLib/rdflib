@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import mkstemp
 from unittest.mock import mock_open, patch, sentinel
 
+from rdflib import RDFS, XSD, Graph, Literal, URIRef
 from rdflib.tools import csv2rdf
 from test.data import TEST_DATA_DIR
 
@@ -140,3 +141,31 @@ class TestCSV2RDFOptions:
             '<http://example.org/props/postcode> "95838"^^'
             "<http://www.w3.org/2001/XMLSchema#integer>"
         ) in completed.stdout
+
+    def test_bool_column(self, tmp_path: Path):
+        """False and 0 are false in a bool() column, and its range is xsd:boolean."""
+        csv_file = tmp_path / "members.csv"
+        csv_file.write_text("active\nTrue\nfalse\nFALSE\n1\n0\nyes\n")
+        completed = self._run(
+            "--class=http://example.org/Member",
+            "--defineclass",
+            "--col0=bool()",
+            str(csv_file),
+        )
+        assert completed.returncode == 0, completed.stderr
+        graph = Graph().parse(data=completed.stdout, format="nt")
+        active = URIRef("http://example.org/props/active")
+        values = [
+            graph.value(URIRef(f"http://example.org/instances/{row}"), active)
+            for row in range(6)
+        ]
+        expected = [True, False, False, True, False, True]
+        assert values == [Literal(value) for value in expected]
+        assert graph.value(active, RDFS.range) == XSD.boolean
+
+
+def test_bool_of_another_conversion():
+    convert = csv2rdf.column('bool(replace("no", "false"))')
+    assert [convert(x).toPython() for x in ("yes", "no")] == [True, False]
+    convert = csv2rdf.column("bool(float())")
+    assert [convert(x).toPython() for x in ("2", "0.0")] == [True, False]

@@ -197,14 +197,15 @@ class NodeInt(NodeLiteral):
 
 class NodeBool(NodeLiteral):
     def __call__(self, x):
-        if not self.f:
-            return rdflib.Literal(bool(x))
-        if callable(self.f):
-            return rdflib.Literal(bool(self.f(x)))
-        raise Exception("Function passed to bool is not callable")
+        if self.f:
+            if not callable(self.f):
+                raise Exception("Function passed to bool is not callable")
+            x = self.f(x)
+        # bool() is true for any text that is not empty, also for "False"
+        return rdflib.Literal(str(x).lower() not in ("false", "0") and bool(x))
 
     def range(self):
-        return rdflib.XSD.bool
+        return rdflib.XSD.boolean
 
 
 class NodeReplace(NodeMaker):
