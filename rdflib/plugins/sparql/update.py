@@ -149,8 +149,10 @@ def evalDeleteWhere(ctx: QueryContext, u: CompValue) -> None:
         c = ctx.pushGraph(cg)
         res = _join(res, list(evalBGP(c, u.quads[g])))
 
+    # Find every solution before deleting, as deleting for one solution can
+    # remove a triple that another one matches.
     # type error: Incompatible types in assignment (expression has type "FrozenBindings", variable has type "QueryContext")
-    for c in res:  # type: ignore[assignment]
+    for c in list(res):  # type: ignore[assignment]
         g = ctx.graph
         g -= _fillTemplate(u.triples, c)  # type: ignore[operator]
 
@@ -202,19 +204,27 @@ def evalModify(ctx: QueryContext, u: CompValue) -> None:
             g = ctx.dataset.get_context(_resolve_term(ctx, u.withClause))
             ctx = ctx.pushGraph(g)
 
-    for c in list(res):
-        # TODO: Make this more intentional and without the weird type checking logic
-        #       once ConjunctiveGraph is removed and Dataset no longer inherits from
-        #       Graph.
-        dg = ctx.graph if type(ctx.graph) is Graph else ctx.dataset.default_graph
-        if u.delete:
+    solutions = list(res)
+    if not solutions:
+        return
+
+    # TODO: Make this more intentional and without the weird type checking logic
+    #       once ConjunctiveGraph is removed and Dataset no longer inherits from
+    #       Graph.
+    dg = ctx.graph if type(ctx.graph) is Graph else ctx.dataset.default_graph
+
+    # Delete for every solution before inserting for any. Otherwise a solution
+    # could delete a triple that an earlier one inserted.
+    if u.delete:
+        for c in solutions:
             dg -= _fillTemplate(u.delete.triples, c)
 
             for g, q in u.delete.quads.items():
                 cg = ctx.dataset.get_context(c.get(g))
                 cg -= _fillTemplate(q, c)
 
-        if u.insert:
+    if u.insert:
+        for c in solutions:
             dg += _fillTemplate(u.insert.triples, c)
 
             for g, q in u.insert.quads.items():

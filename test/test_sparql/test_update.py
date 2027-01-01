@@ -134,6 +134,95 @@ def test_reevaluation_between_updates_modify() -> None:
     assert values == {Literal(4), Literal(14)}
 
 
+@pytest.mark.parametrize("graph_factory", [Graph, Dataset])
+@pytest.mark.parametrize(
+    ("data", "update", "expected"),
+    [
+        pytest.param(
+            "ex:a ex:knows ex:b . ex:b ex:knows ex:a, ex:c .",
+            """
+            DELETE { ?x ex:knows ?y } INSERT { ?y ex:knows ?x }
+            WHERE { ?x ex:knows ?y }
+            """,
+            "ex:a ex:knows ex:b . ex:b ex:knows ex:a . ex:c ex:knows ex:b .",
+            id="reverse",
+        ),
+        pytest.param(
+            "ex:a ex:value 1, 2, 3 .",
+            "DELETE { ?x ex:value ?old } WHERE { ?x ex:value ?old FILTER(?old > 1) }",
+            "ex:a ex:value 1 .",
+            id="delete-only",
+        ),
+    ],
+)
+def test_modify_deletes_before_inserting(
+    graph_factory: Callable[[], Graph], data: str, update: str, expected: str
+) -> None:
+    """One solution doesn't delete a triple that another one inserts.
+
+    See https://www.w3.org/TR/sparql11-update/#deleteInsert
+    """
+    prefix = "PREFIX ex: <http://example.com/>\n"
+    dataset = graph_factory()
+    graph = dataset.default_graph if isinstance(dataset, Dataset) else dataset
+    graph.parse(data=prefix + data, format="turtle")
+
+    dataset.update(prefix + update)
+
+    assert set(graph) == set(Graph().parse(data=prefix + expected, format="turtle"))
+
+
+def test_modify_deletes_before_inserting_in_named_graphs() -> None:
+    """Swapping the contents of two graphs keeps a triple that is in both."""
+    ex = Namespace("http://example.com/")
+    dataset = Dataset()
+    for name in (ex.g1, ex.g2):
+        dataset.graph(name).add((ex.s, ex.p, ex.both))
+        dataset.graph(name).add((ex.s, ex.p, name))
+
+    dataset.update(
+        """
+        PREFIX ex: <http://example.com/>
+        DELETE { GRAPH ?old { ?s ?p ?o } } INSERT { GRAPH ?new { ?s ?p ?o } }
+        WHERE {
+            VALUES (?old ?new) { (ex:g1 ex:g2) (ex:g2 ex:g1) }
+            GRAPH ?old { ?s ?p ?o }
+        }
+        """
+    )
+
+    assert set(dataset.quads()) == {
+        (ex.s, ex.p, ex.both, ex.g1),
+        (ex.s, ex.p, ex.both, ex.g2),
+        (ex.s, ex.p, ex.g1, ex.g2),
+        (ex.s, ex.p, ex.g2, ex.g1),
+    }
+
+
+@pytest.mark.parametrize("store", ["Memory", "SimpleMemory"])
+def test_delete_where_finds_every_solution_before_deleting(store: str) -> None:
+    """A triple that several solutions share is there for each of them to match.
+
+    See https://www.w3.org/TR/sparql11-update/#deleteWhere
+    """
+    ex = Namespace("http://example.com/")
+    kept = (ex.a, ex.label, Literal("first"))
+    graph = Graph(store=store)
+    graph.add(kept)
+    graph.add((ex.a, ex.next, ex.b))
+    graph.add((ex.b, ex.next, ex.c))
+    graph.add((ex.c, ex.next, ex.d))
+
+    graph.update(
+        """
+        PREFIX ex: <http://example.com/>
+        DELETE WHERE { ?x ex:next ?y . ?y ex:next ?z }
+        """
+    )
+
+    assert set(graph) == {kept}
+
+
 def test_reevaluation_between_updates_insert() -> None:
     """
     during an update the values should be bound once and then deleted and inserted
