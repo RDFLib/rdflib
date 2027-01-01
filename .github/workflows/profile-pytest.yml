@@ -1,4 +1,4 @@
-name: Compare GraphDB groups
+name: Profile local HTTP fixtures
 on:
   push:
     branches: [bench/pytest-worker-timings]
@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: blacksmith-4vcpu-ubuntu-2604, python: "3.12", workers: auto}
-          - {runner: blacksmith-4vcpu-ubuntu-2604, python: "3.12", workers: 6}
+          - {runner: blacksmith-6vcpu-macos-latest, python: "3.11", workers: auto}
+          - {runner: blacksmith-6vcpu-macos-latest, python: "3.15", workers: auto}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
@@ -31,13 +31,23 @@ jobs:
           uv sync --frozen --no-default-groups --group=dev --group=lint --group=tests --extra=rdf4j --extra=graphdb --extra=jelly
           python - <<'PY'
           from pathlib import Path
-          p=Path("test/conftest.py")
-          s=p.read_text()
-          old='                group = package\n'
-          assert s.count(old)==1
-          p.write_text(s.replace(old,old+'''                if package == "test_graphdb" and item.path.parent.name in {"security", "recovery"}:
-                              group = "graphdb_b"
-          '''))
+          for path in ["test/test_serializers/test_serializer.py", "test/test_sparql/test_result.py"]:
+              p=Path(path)
+              p.write_text(p.read_text().replace("socket.getfqdn()", '"host.example.org"'))
+          for file in ["http", "httpservermock", "httpfileserver"]:
+              p=Path(f"test/utils/{file}.py")
+              s=p.read_text().replace("from http.server import BaseHTTPRequestHandler, HTTPServer", "from http.server import BaseHTTPRequestHandler\nfrom test.utils.loopback import LoopbackHTTPServer as HTTPServer")
+              p.write_text(s)
+          PY
+          cat > test/utils/loopback.py <<'PY'
+          from http.server import HTTPServer
+          from socketserver import TCPServer
+          class LoopbackHTTPServer(HTTPServer):
+              def server_bind(self):
+                  if not self.server_address[0].startswith("127."):
+                      return super().server_bind()
+                  TCPServer.server_bind(self)
+                  self.server_name, self.server_port = self.server_address[:2]
           PY
           mkdir .profiling
           source .venv/bin/activate
