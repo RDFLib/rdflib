@@ -4,7 +4,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 from threading import Thread
 from types import TracebackType
 from typing import (
@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, Mock
 from urllib.parse import parse_qs, urlparse
 
 from test.utils.http import (
+    LocalHTTPServer,
     MethodName,
     MockHTTPRequest,
     MockHTTPResponse,
@@ -125,7 +126,7 @@ class ServedBaseHTTPServerMock(
     def __init__(self, host: str | None = "127.0.0.1") -> None:
         super().__init__()
         host = get_random_ip() if host is None else host
-        self.server = HTTPServer((host, 0), self.Handler)
+        self.server = LocalHTTPServer((host, 0), self.Handler)
         self.server_thread = Thread(target=self.server.serve_forever)
         self.server_thread.daemon = True
         self.server_thread.start()

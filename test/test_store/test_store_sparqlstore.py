@@ -3,10 +3,9 @@ from __future__ import annotations
 import json
 import logging
 import re
-import socket
 from collections.abc import Callable
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from threading import Thread
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler
 from typing import ClassVar
 from unittest.mock import patch
 
@@ -16,7 +15,7 @@ from rdflib import Dataset, Graph, Literal, URIRef
 from rdflib.namespace import FOAF, RDF, RDFS, XMLNS, XSD
 from rdflib.plugins.stores.sparqlconnector import SPARQLConnector
 from test.utils import helper
-from test.utils.http import MethodName, MockHTTPResponse
+from test.utils.http import MethodName, MockHTTPResponse, ctx_http_handler
 from test.utils.httpservermock import ServedBaseHTTPServerMock
 
 
@@ -460,46 +459,15 @@ SELECT ?label WHERE { ?s a xyzzy:Concept ; xyzzy:prefLabel ?label . } LIMIT 10""
 
 @pytest.mark.usefixtures("network_timeout")
 class TestSPARQLStoreUpdate:
-    def setup_method(self):
-        port = self.setup_mocked_endpoint()
-        self.graph = Graph(store="SPARQLUpdateStore", identifier=URIRef("urn:ex"))
-        self.graph.open(
-            (
-                "http://localhost:{port}/query".format(port=port),
-                "http://localhost:{port}/update".format(port=port),
-            ),
-            create=False,
-        )
-        ns = list(self.graph.namespaces())
-        assert len(ns) > 0, ns
-
-    def setup_mocked_endpoint(self):
-        # Configure mock server.
-        s = socket.socket(socket.AF_INET, type=socket.SOCK_STREAM)
-        s.bind(("localhost", 0))
-        address, port = s.getsockname()
-        s.close()
-        mock_server = HTTPServer(("localhost", port), SPARQL11ProtocolStoreMock)
-
-        # Start running mock server in a separate thread.
-        # Daemon threads automatically shut down when the main process exits.
-        mock_server_thread = Thread(target=mock_server.serve_forever)
-        mock_server_thread.daemon = True
-        mock_server_thread.start()
-        print(
-            "Started mocked sparql endpoint on http://localhost:{port}/".format(
-                port=port
-            )
-        )
-        return port
-
-    def teardown_method(self):
-        self.graph.close()
-
-    def test_query(self):
-        query = "insert data {<urn:s> <urn:p> <urn:o>}"
-        res = self.graph.update(query)
-        print(res)
+    def test_query(self) -> None:
+        with ctx_http_handler(SPARQL11ProtocolStoreMock) as server:
+            url = f"http://{server.server_name}:{server.server_port}"
+            with closing(
+                Graph(store="SPARQLUpdateStore", identifier=URIRef("urn:ex"))
+            ) as graph:
+                graph.open((f"{url}/query", f"{url}/update"), create=False)
+                assert len(list(graph.namespaces())) > 0
+                graph.update("insert data {<urn:s> <urn:p> <urn:o>}")
 
 
 class SPARQL11ProtocolStoreMock(BaseHTTPRequestHandler):

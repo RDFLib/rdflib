@@ -5,7 +5,6 @@ import inspect
 import itertools
 import logging
 import re
-import socket
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import ExitStack
 from io import BytesIO, StringIO
@@ -388,8 +387,8 @@ def test_serialize_to_strdest(
         ("localhost",),
         ("127.0.0.1",),
         ("example.com",),
-        (socket.gethostname(),),
-        (socket.getfqdn(),),
+        ("host",),
+        ("host.example.org",),
     ],
 )
 def test_serialize_to_fileuri_with_authortiy(
