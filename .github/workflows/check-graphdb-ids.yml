@@ -1,0 +1,36 @@
+name: GraphDB repository checks
+on:
+  push:
+    branches: [bench/graphdb-repository-ids]
+    paths: [.github/workflows/check-graphdb-ids.yml]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [normal, renamed]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ff18bf7a6a842b24bd86efb8fb9db639d71d60a3
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Exercise GraphDB and RDF4J
+        run: |
+          args=(-n 4 --dist=loadgroup)
+          if [[ "${{ matrix.variant }}" == renamed ]]; then
+            sed -i 's/TEST_REPO_ID = "test-repo"/TEST_REPO_ID = "pr3993-alternate"/' test/utils/graphdb.py
+            grep -q 'TEST_REPO_ID = "pr3993-alternate"' test/utils/graphdb.py
+            sed -i '/^def pytest_collection_modifyitems/a\    items.reverse()' test/conftest.py
+            args=()
+          fi
+          uv run --locked --extra graphdb --extra rdf4j pytest -q -o addopts=--strict-markers --earl-output-dir /tmp/rdflib-earl "${args[@]}" test/test_graphdb/test_e2e test/test_rdf4j/test_e2e
