@@ -1,4 +1,4 @@
-name: Profile pytest
+name: Compare GraphDB groups
 on:
   push:
     branches: [bench/pytest-worker-timings]
@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: blacksmith-6vcpu-macos-latest, python: "3.11", workers: auto}
           - {runner: blacksmith-4vcpu-ubuntu-2604, python: "3.12", workers: auto}
           - {runner: blacksmith-4vcpu-ubuntu-2604, python: "3.12", workers: 6}
     runs-on: ${{ matrix.runner }}
@@ -30,6 +29,16 @@ jobs:
       - shell: bash
         run: |
           uv sync --frozen --no-default-groups --group=dev --group=lint --group=tests --extra=rdf4j --extra=graphdb --extra=jelly
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("test/conftest.py")
+          s=p.read_text()
+          old='                group = package\n'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,old+'''                if package == "test_graphdb" and item.path.parent.name in {"security", "recovery"}:
+                              group = "graphdb_b"
+          '''))
+          PY
           mkdir .profiling
           source .venv/bin/activate
           cat > "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/profile_plugin.py" <<'PY'
