@@ -103,7 +103,11 @@ class TSVResultParser(ResultParser):
                 break
             line = line.strip("\r\n")
             if line == "":
-                continue
+                # A single-variable unbound solution is an empty field on its
+                # own line. Multi-variable unbound rows contain tabs, so a
+                # completely empty line is not a valid solution row there.
+                if len(r.vars) != 1:
+                    continue
 
             row = ROW.parse_string(line, parse_all=True)
             this_row_dict = {}
