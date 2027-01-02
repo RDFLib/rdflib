@@ -1,4 +1,4 @@
-name: Specialised job comparison
+name: Specialised GraphDB import check
 on:
   push:
     branches: [bench/specialised-py314-12]
@@ -7,80 +7,41 @@ permissions:
   contents: read
   actions: read
 jobs:
-  compare:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
-    timeout-minutes: 8
+  probe:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version: |
+            3.11
+            3.14
+            3.13
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
-      - name: Check workflow assumptions
+      - name: Execute only the import and report with the same Python as CI
         run: |
-          uv lock --check
-          uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_coverage_artifacts.py
-          uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_ci_gate.py
-      - uses: actions/download-artifact@v8
-        with:
-          path: before
-          run-id: 53254088915
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v8
-        with:
-          path: after
-          run-id: 53254282963
-          github-token: ${{ github.token }}
-      - name: Check test identities, outcomes and executed coverage
-        if: always()
-        run: |
-          uv sync --frozen --only-group coverage --no-install-project
+          echo 'import rdflib.contrib.graphdb.client' > probe.py
+          for version in 3.11 3.14 3.13; do
+            uv sync --python "$version" --frozen --no-default-groups --group tests --extra graphdb --extra rdf4j
+            for core in default ctrace; do
+              if [ "$core" = default ]; then unset COVERAGE_CORE; else export COVERAGE_CORE=ctrace; fi
+              .venv/bin/python -m coverage run --data-file="data-$version-$core" probe.py
+            done
+          done
+          unset COVERAGE_CORE
           .venv/bin/python - <<'PY'
-          from pathlib import Path
-          import json,sys,subprocess
-          from collections import Counter
-          import xml.etree.ElementTree as ET
-          def key(name):
-              for suffix in ('-extensive','-lxml'):
-                  if name.endswith(suffix):
-                      return suffix
-              return name
-          def read(root):
-              jobs={}
-              for p in Path(root).glob('*-pytest-junit-xml/*.xml'):
-                  k=key(p.parent.name.removesuffix('-pytest-junit-xml'))
-                  cases=ET.parse(p).iter('testcase')
-                  jobs[k]=Counter((t.get('classname'),t.get('name'),next((c.tag for c in t if c.tag in ('skipped','failure','error')),'passed')) for t in cases)
-              files={key(p.parent.name.removeprefix('coverage-')):p for p in Path(root).glob('coverage-*/.coverage.*')}
-              print('REPORTS',root,len(jobs),sum(sum(j.values()) for j in jobs.values()),len(files))
-              return jobs,files
-          def measure(label,files):
-              def cov(*args):
-                  subprocess.run([sys.executable,'-m','coverage',*args],check=True)
-              Path('.coverage').unlink(missing_ok=True)
-              cov('combine','--keep',*map(str,files.values()))
-              cov('json','-o','report.json')
-              data=json.loads(Path('report.json').read_text())
-              print('TOTALS',label,data['totals'])
-              return {(f,k,str(v)) for f,d in data['files'].items() for k in ('executed_lines','executed_branches') for v in d[k]}
-          a,b=read('before')
-          c,d=read('after')
-          assert a.keys()==c.keys() and len(a)==18
-          for k in sorted(a):
-              if a[k]!=c[k]:
-                  print('CHANGED',k,list((a[k]-c[k]).items())[:10],list((c[k]-a[k]).items())[:10])
-          assert b.keys()==d.keys() and len(b)==9
-          x=measure('base',b)
-          y=measure('new',d)
-          z=measure('swap',b|{k:d[k] for k in ('-extensive','-lxml')})
-          w=measure('reverse',d|{k:b[k] for k in ('-extensive','-lxml')})
-          for label,left,right in [('full',x,y),('controlled',x,z),('reverse',w,y)]:
-              print('DIFF',label,len(left-right),len(right-left))
-              for side,delta in [('LOST',left-right),('GAINED',right-left)]:
-                  print(side,label,Counter((f,k) for f,k,v in delta).most_common(10),sorted(delta)[:10])
-          assert a==c
+          import coverage
+          path='rdflib/contrib/graphdb/client.py'
+          arcs={(1760,1768),(1769,1777),(2131,2138),(2139,2146),(2147,2154),(2155,2162),(2374,2384),(2385,2395),(2396,2404)}
+          for version in ('3.11','3.14','3.13'):
+              for core in ('default','ctrace'):
+                  data=coverage.CoverageData(basename=f'data-{version}-{core}')
+                  data.read()
+                  assert data.lines(path)
+                  print('IMPORT',version,core,len(arcs.intersection(data.arcs(path))),len(data.lines(path)))
           PY
