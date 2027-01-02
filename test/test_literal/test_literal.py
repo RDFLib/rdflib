@@ -873,6 +873,70 @@ def test_non_false_boolean() -> None:
     assert test_value.value is False
 
 
+@pytest.mark.parametrize(
+    "lexical, expected_value",
+    [
+        ("yes", False),
+        (" true ", False),
+        ("2", False),
+        ("", False),
+        ("TRUE", True),
+        ("True", True),
+        ("FALSE", False),
+    ],
+)
+def test_ill_typed_boolean_keeps_lexical_form(
+    lexical: str, expected_value: bool
+) -> None:
+    lit = Literal(lexical, datatype=_XSD_BOOLEAN)
+    assert str(lit) == lexical
+    assert lit.ill_typed is True
+    assert lit.value is expected_value
+    assert str(lit.normalize()) == lexical
+
+    unnormalized = Literal(lexical, datatype=_XSD_BOOLEAN, normalize=False)
+    assert str(unnormalized.normalize()) == lexical
+
+
+@pytest.mark.parametrize(
+    "lexical, normalized",
+    [
+        ("true", "true"),
+        ("false", "false"),
+        ("1", "true"),
+        ("0", "false"),
+    ],
+)
+def test_well_formed_boolean_still_normalizes(lexical: str, normalized: str) -> None:
+    lit = Literal(lexical, datatype=_XSD_BOOLEAN)
+    assert lit.ill_typed is False
+    assert str(lit) == normalized
+    assert (
+        str(Literal(lexical, datatype=_XSD_BOOLEAN, normalize=False).normalize())
+        == normalized
+    )
+
+
+def test_ill_typed_boolean_nt_roundtrip() -> None:
+    data = (
+        '<http://example.org/s> <http://example.org/p1> "yes"^^<http://www.w3.org/2001/XMLSchema#boolean> .\n'
+        '<http://example.org/s> <http://example.org/p2> " true "^^<http://www.w3.org/2001/XMLSchema#boolean> .\n'
+        '<http://example.org/s> <http://example.org/p3> "TRUE"^^<http://www.w3.org/2001/XMLSchema#boolean> .\n'
+    )
+    g = rdflib.Graph().parse(data=data, format="nt")
+    serialized = g.serialize(format="nt")
+    assert '"yes"^^<http://www.w3.org/2001/XMLSchema#boolean>' in serialized
+    assert '" true "^^<http://www.w3.org/2001/XMLSchema#boolean>' in serialized
+    assert '"TRUE"^^<http://www.w3.org/2001/XMLSchema#boolean>' in serialized
+
+
+def test_ill_typed_bounded_integer_keeps_lexical_form() -> None:
+    lit = Literal("00200", datatype=XSD.byte)
+    assert lit.ill_typed is True
+    assert str(lit) == "00200"
+    assert str(lit.normalize()) == "00200"
+
+
 def test_binding(clear_bindings: None) -> None:
     class a:  # noqa: N801
         def __init__(self, v: str) -> None:

@@ -688,7 +688,7 @@ class Literal(Identifier):
                 checker = _check_well_formed_types.get(dt_uri, _well_formed_by_value)
                 well_formed = checker(lexical_or_value, value)
                 ill_typed = ill_typed or (not well_formed)
-            if value is not None and normalize:
+            if value is not None and normalize and not ill_typed:
                 _value, _datatype = _castPythonToLiteral(value, datatype)
                 if _value is not None and _is_valid_unicode(_value):
                     lexical_or_value = _value
@@ -758,7 +758,7 @@ class Literal(Identifier):
         ```
         """
 
-        if self.value is not None:
+        if self.value is not None and not self.ill_typed:
             return Literal(self.value, datatype=self.datatype, lang=self.language)
         else:
             return self
