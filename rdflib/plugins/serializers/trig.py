@@ -9,7 +9,7 @@ from typing import IO, TYPE_CHECKING, Any
 
 from rdflib.graph import ConjunctiveGraph, Graph
 from rdflib.plugins.serializers.turtle import TurtleSerializer
-from rdflib.term import BNode, Node
+from rdflib.term import BNode, Node, URIRef
 
 if TYPE_CHECKING:
     from rdflib.graph import _ContextType, _SubjectType
@@ -49,7 +49,14 @@ class TrigSerializer(TurtleSerializer):
                 # object must not write it inline as `[ ]`.
                 self._references[context.identifier] += 1
             # Don't generate a new prefix for a graph URI if one already exists
-            self.get_pname(context.identifier, False)
+            pname = self.get_pname(context.identifier, False)
+            # The default graph's name is not written, so it needs no prefix.
+            if (
+                pname is None
+                and context.identifier != self.default_graph
+                and isinstance(context.identifier, URIRef)
+            ):
+                self._unresolved_names.add(context.identifier)
             self._subjects = {}
 
             for triple in context:

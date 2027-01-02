@@ -8,7 +8,8 @@ from __future__ import annotations
 import re
 import warnings
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from itertools import chain
 from typing import (
     IO,
     TYPE_CHECKING,
@@ -101,6 +102,23 @@ class RecursiveSerializer(Serializer):
         for triple in self.store.triples((None, None, None)):
             self.preprocess_triple(triple)
 
+    def _names_to_retry(self) -> Iterator[URIRef]:
+        # A dotted predicate can bind a prefix without declaring it. Earlier
+        # names may now use that prefix when we write the body.
+        if not self._dotted_predicate:
+            return
+
+        yield from self._unresolved_names
+        # Reuse the existing indexes. TriG also records subjects from
+        # earlier graphs in _references.
+        for node in chain(self._subjects, self._references):
+            if isinstance(node, URIRef):
+                yield self.relativize(node)
+            elif isinstance(node, Literal) and node._written_datatype:
+                # A plain literal such as 1 is written without its datatype.
+                if node._plain_literal_n3() is None:
+                    yield node._written_datatype
+
     def preprocess_triple(self, spo: _TripleType) -> None:
         s, p, o = spo
         self._references[o] += 1
@@ -115,6 +133,9 @@ class RecursiveSerializer(Serializer):
         self._serialized: dict[_SubjectType, bool] = {}
         self._subjects: dict[_SubjectType, bool] = {}
         self._topLevels: dict[_SubjectType, bool] = {}
+        self._dotted_predicate = False
+        # Predicates and graph names are absent from the subject/object indexes.
+        self._unresolved_names: set[URIRef] = set()
 
         if self.roundtrip_prefixes:
             if hasattr(self.roundtrip_prefixes, "__iter__"):
@@ -296,7 +317,12 @@ class OrigTurtleSerializer(RecursiveSerializer):
                     # The predicate will be written as a relative IRI.
                     continue
             # Don't use generated prefixes for subjects and objects
-            self.get_pname(node, gen_prefix=(i == VERB))
+            pname = self.get_pname(node, gen_prefix=(i == VERB))
+            if i == VERB and pname is None and isinstance(node, URIRef):
+                # A later predicate may bind this entire URI as a namespace.
+                self._unresolved_names.add(node)
+                if node.endswith("."):
+                    self._dotted_predicate = True
             if isinstance(node, Literal) and node._written_datatype:
                 self.get_pname(node._written_datatype, gen_prefix=_GEN_QNAME_FOR_DT)
         p = triple[1]
@@ -352,6 +378,8 @@ class OrigTurtleSerializer(RecursiveSerializer):
 
     def start_document(self) -> None:
         self._started = True
+        for uri in self._names_to_retry():
+            self.get_pname(uri, gen_prefix=False)
         ns_list = sorted(self.namespaces.items())
 
         if self.base:

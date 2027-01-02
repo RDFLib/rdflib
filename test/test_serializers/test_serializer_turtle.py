@@ -261,3 +261,73 @@ def test_turtle_rational_round_trips(format: str, value: Fraction) -> None:
         data=output, format=parse_format
     )
     assert list(parsed.objects()) == [literal]
+
+
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "origturtle", "n3", "trig"])
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param("eg:s <urn:p> <urn:o> .", id="subject"),
+        pytest.param("<urn:s> <urn:p> eg:o .", id="object"),
+        pytest.param('<urn:s> <urn:p> "v"^^eg:dt .', id="datatype"),
+        pytest.param("<urn:s> eg: <urn:o> .", id="predicate"),
+    ],
+)
+def test_prefix_bound_by_dotted_predicate_is_declared(data: str, format: str) -> None:
+    """
+    A predicate ending in "." is written in full, but binds a generated prefix.
+    Another name in its namespace must not be written with an undeclared prefix.
+    """
+    # This store keeps the order in which triples were added.
+    graph = Graph(store="SimpleMemory", bind_namespaces="none")
+    graph += Graph().parse(data=f"PREFIX eg: <http://example.org/> {data}")
+    graph.add((URIRef("urn:t"), URIRef("http://example.org/a."), Literal("v")))
+    output = graph.serialize(format=format)
+    parse_format = "turtle" if format in ("longturtle", "origturtle") else format
+    result = Dataset().parse(data=output, format=parse_format)
+    assert {quad[:3] for quad in result.quads()} == set(graph)
+
+
+@pytest.mark.parametrize("format", ["turtle", "longturtle", "origturtle", "n3", "trig"])
+def test_dotted_predicate_becomes_a_namespace(format: str) -> None:
+    graph = Graph(store="SimpleMemory", bind_namespaces="none")
+    # The second predicate binds a prefix for the entire first predicate.
+    for predicate in ("http://example.org/#.", "http://example.org/#.a."):
+        graph.add((URIRef("urn:s"), URIRef(predicate), Literal("v")))
+    output = graph.serialize(format=format)
+    parse_format = "turtle" if format in ("longturtle", "origturtle") else format
+    result = Dataset().parse(data=output, format=parse_format)
+    assert {quad[:3] for quad in result.quads()} == set(graph)
+
+
+def test_prefix_bound_by_dotted_predicate_is_declared_for_graph_name() -> None:
+    dataset = Dataset(bind_namespaces="none")
+    triple = (URIRef("urn:s"), URIRef("http://example.org/a."), Literal("v"))
+    dataset.graph(URIRef("http://example.org/g")).add(triple)
+    output = dataset.serialize(format="trig")
+    parsed = Dataset().parse(data=output, format="trig")
+    assert set(parsed.quads()) == set(dataset.quads())
+
+
+def test_dotted_predicate_declares_no_unused_prefix() -> None:
+    graph = Graph(bind_namespaces="none")
+    graph.add((URIRef("urn:s"), URIRef("http://example.org/a."), Literal("v")))
+    assert "PREFIX" not in graph.serialize(format="turtle")
+
+
+def test_no_extra_prefix_lookup_without_dotted_predicate(monkeypatch) -> None:
+    graph = Graph(bind_namespaces="none")
+    subject = URIRef("http://example.org/s")
+    graph.add((subject, URIRef("urn:p"), Literal("v")))
+    lookups = []
+    compute_qname = graph.compute_qname
+
+    def count_lookup(uri, generate=True):
+        if uri == subject:
+            lookups.append(uri)
+        return compute_qname(uri, generate=generate)
+
+    monkeypatch.setattr(graph, "compute_qname", count_lookup)
+    graph.serialize(format="turtle")
+    # At most one lookup during preprocessing and one when writing the body.
+    assert len(lookups) <= 2

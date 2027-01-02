@@ -153,7 +153,12 @@ class TurtleSerializer(RecursiveSerializer):
                     # The predicate will be written as a relative IRI.
                     continue
             # Don't use generated prefixes for subjects and objects
-            self.get_pname(node, gen_prefix=(i == VERB))
+            pname = self.get_pname(node, gen_prefix=(i == VERB))
+            if i == VERB and pname is None and isinstance(node, URIRef):
+                # A later predicate may bind this entire URI as a namespace.
+                self._unresolved_names.add(node)
+                if node.endswith("."):
+                    self._dotted_predicate = True
             if isinstance(node, Literal) and node._written_datatype:
                 self.get_pname(node._written_datatype, gen_prefix=_GEN_QNAME_FOR_DT)
         p = triple[1]
@@ -204,6 +209,8 @@ class TurtleSerializer(RecursiveSerializer):
 
     def start_document(self):
         self._started = True
+        for uri in self._names_to_retry():
+            self.get_pname(uri, gen_prefix=False)
         ns_list = sorted(self.namespaces.items())
 
         if self.base:
