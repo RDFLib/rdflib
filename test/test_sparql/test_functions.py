@@ -36,6 +36,12 @@ EG = Namespace("https://example.com/")
         (r'BNODE("example")', BNode),
         (r'STRDT("123", xsd:integer)', Literal("123", datatype=XSD.integer)),
         (r'STRLANG("cats and dogs", "en")', Literal("cats and dogs", lang="en")),
+        (r'STRLANG("cats and dogs", "")', None),
+        # The error of the second argument must not become the tag "none".
+        (r'STRLANG("cats and dogs", STR(?unbound))', None),
+        (r'STRLANG("cats and dogs", "en"^^xsd:token)', None),
+        # SPARQL 1.1 §17.4.2.11 requires two simple literals.
+        (r'STRLANG("cats and dogs", "en"@fr)', None),
         (r"UUID()", URIRef),
         (r"STRUUID()", Literal),
         (r'STRLEN("chat")', Literal(4)),
@@ -221,6 +227,36 @@ def test_round_preserves_decimal_precision() -> None:
         result = Graph().query("SELECT (ROUND(999.5) AS ?rounded) WHERE {}")
         assert list(result) == [(Literal("1000", datatype=XSD.decimal),)]
         assert context.prec == 3
+
+
+def test_strlang_uses_lexical_form_of_bound_tag() -> None:
+    # The lexical form "false" is nonempty despite the cached Python value.
+    result = Graph().query(
+        'SELECT (STRLANG("x", ?tag) AS ?t) WHERE {}',
+        initBindings={"tag": Literal(False, datatype=XSD.string)},
+    )
+    assert list(result) == [(Literal("x", lang="false"),)]
+
+
+@pytest.mark.parametrize(
+    ["language_tag", "expected_row_count"],
+    [("en-US", 1), ("en_US", 0)],
+)
+def test_strlang_ill_formed_tag_drops_row_in_filter(
+    language_tag: str, expected_row_count: int
+) -> None:
+    """An ill-formed language tag is an error in STRLANG, so FILTER drops the row."""
+    graph = Graph()
+    graph.add((EG.subject, EG.predicate, Literal("cats and dogs")))
+    query_string = f"""
+    PREFIX eg: <https://example.com/>
+    SELECT ?s WHERE {{
+        ?s eg:predicate ?o .
+        FILTER(isLITERAL(STRLANG(?o, "{language_tag}")))
+    }}
+    """
+    rows = [row for row in graph.query(query_string)]
+    assert len(rows) == expected_row_count
 
 
 @pytest.mark.parametrize(

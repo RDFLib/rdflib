@@ -312,7 +312,16 @@ def Builtin_STRLANG(expr: Expr, ctx) -> Literal:
 
     # TODO: normalisation of lang tag to lower-case
     # should probably happen in literal __init__
-    return Literal(str(s), lang=str(expr.arg2).lower())
+    tag = string(expr.arg2)
+    if tag.language:
+        raise SPARQLError("STRLANG expects a simple literal")
+    if len(tag) == 0:
+        raise SPARQLError("STRLANG expects a non-empty language tag")
+
+    try:
+        return Literal(str(s), lang=tag.lower())
+    except ValueError as e:
+        raise SPARQLError("STRLANG expects a well-formed language tag") from e
 
 
 def Builtin_CONCAT(expr: Expr, ctx) -> Literal:
