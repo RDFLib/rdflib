@@ -119,14 +119,18 @@ class Collection:
                 return index
             else:
                 newlink = list(self.graph.objects(listname, RDF.rest))
-                index += 1
-                if newlink == [RDF.nil]:
+                if newlink == [RDF.nil] or (
+                    index == 0
+                    and not newlink
+                    and (listname, RDF.first, None) not in self.graph
+                ):
                     raise ValueError("%s is not in %s" % (item, self.uri))
                 elif not newlink:
                     raise Exception("Malformed RDF Collection: %s" % self.uri)
                 else:
                     assert len(newlink) == 1, "Malformed RDF Collection: %s" % self.uri
                     listname = newlink[0]
+                    index += 1
 
     def __getitem__(self, key: int) -> Node:
         """TODO"""
