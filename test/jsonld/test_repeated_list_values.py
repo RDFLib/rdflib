@@ -12,7 +12,7 @@ the property IRI or compact IRI when there is none.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import pytest
@@ -74,14 +74,29 @@ def test_several_lists_under_a_list_container_term_round_trip(
     assert isomorphic(g, g2)
 
 
-def test_a_further_list_goes_under_the_term_without_list() -> None:
+@pytest.mark.parametrize(
+    ("context", "written"),
+    [
+        (TWO_TERM_CONTEXT, str),
+        # An untyped @list term is preferred to the plain term for a list.
+        (
+            {**LIST_CONTEXT, "item": {"@id": str(NS.items)}},
+            lambda iri: {"@id": str(iri)},
+        ),
+    ],
+    ids=["coercing-list-term", "untyped-list-term"],
+)
+def test_a_further_list_goes_under_the_term_without_list(
+    context: dict[str, Any], written: Callable[[Node], Any]
+) -> None:
     g = _graph_with_lists(IRIS, 2)
 
-    doc, _g2 = _round_trip(g, TWO_TERM_CONTEXT)
+    doc, g2 = _round_trip(g, context)
 
-    assert doc["items"] in ([str(NS.a)], [str(NS.b)])
-    other = str(NS.b) if doc["items"] == [str(NS.a)] else str(NS.a)
+    assert doc["items"] in ([written(NS.a)], [written(NS.b)])
+    other = str(NS.b) if doc["items"] == [written(NS.a)] else str(NS.a)
     assert doc["item"] == {"@list": [{"@id": other}]}
+    assert isomorphic(g, g2)
 
 
 def test_a_further_list_goes_under_the_iri_when_there_is_no_other_term() -> None:
