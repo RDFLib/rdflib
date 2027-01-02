@@ -15,6 +15,7 @@ from typing import Any
 
 from coverage import CoverageData
 from coverage.exceptions import CoverageException
+from coverage_policy import collect_coverage
 
 
 def load_workflow(path: Path) -> dict[str, Any]:
@@ -61,7 +62,7 @@ def expand_matrix(matrix: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def expected_artifacts(workflow: dict[str, Any]) -> set[str]:
-    """Require a distinct coverage artifact from each validation matrix row."""
+    """Require a distinct coverage artifact from each selected matrix row."""
     expected: set[str] = set()
     job = workflow["jobs"]["validate"]
     upload = next(
@@ -72,6 +73,8 @@ def expected_artifacts(workflow: dict[str, Any]) -> set[str]:
     if not rows:
         raise ValueError("Empty coverage matrix")
     for row in rows:
+        if not collect_coverage("validate", row["python-version"], row["suffix"]):
+            continue
         name = re.sub(
             r"\$\{\{\s*matrix\.([\w-]+)\s*\}\}",
             lambda match: str(row.get(match[1], "")),
@@ -82,6 +85,8 @@ def expected_artifacts(workflow: dict[str, Any]) -> set[str]:
         if name in expected:
             raise ValueError("Coverage jobs must produce distinct artifact names")
         expected.add(name)
+    if not expected:
+        raise ValueError("No validation jobs collect coverage")
     return expected
 
 
