@@ -1,4 +1,4 @@
-name: Coverage contribution benchmark
+name: Turtle prefix regression checks
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
@@ -7,68 +7,72 @@ permissions:
   contents: read
   actions: read
 jobs:
-  compare:
-    runs-on: blacksmith-2vcpu-ubuntu-2604
-    timeout-minutes: 6
+  turtle:
     strategy:
+      fail-fast: false
       matrix:
-        include:
-          - run: '53171718781'
-            revision: 9a16730d549308b23c592a5aa3c62bd3c3069e70
-          - run: '53169578322'
-            revision: 4fbe802007e520d725281f81fa6c3c9d098ed5b2
-          - run: '53103432351'
-            revision: 6af3c0ed00035059931fb5bb568ee0ba5e5777df
-          - run: '53077206188'
-            revision: e8babb5e6307068101b2348c51c3d3b0a8c5f6f6
-          - run: '52995091666'
-            revision: b6b06181598296ae9b8e6cfba682c59f998b58e4
-          - run: '52928679561'
-            revision: ac8805b20a6d70c1e2cb44766b466393482de653
+        python: ['3.11', '3.14']
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: fc8c91da2b993c626b0b9bd5d9651d1ad33edf30
           persist-credentials: false
-          ref: ${{ matrix.revision }}
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version: ${{ matrix.python }}
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
-      - uses: actions/download-artifact@v8
+      - uses: go-task/setup-task@v2
         with:
-          pattern: coverage-*
-          path: artifacts
-          run-id: ${{ matrix.run }}
-          github-token: ${{ github.token }}
-      - name: Compare executed lines and branches
+          version: 3.54.0
+      - name: Verify the collision in isolation
         run: |
-          uv sync --frozen --only-group coverage --no-install-project
-          .venv/bin/python - <<'PY'
-          import sys, subprocess, json
-          from pathlib import Path
-          paths=sorted(Path('artifacts').glob('coverage-*/.coverage.*'))
-          assert len(paths) in (18,19), paths
-          def measure(label, files):
-              def cov(*args):
-                  subprocess.run([sys.executable,'-m','coverage',*args],check=True)
-              Path('.coverage').unlink(missing_ok=True)
-              cov('combine','--keep',*map(str,files))
-              cov('json','-o','report.json')
-              report=json.loads(Path('report.json').read_text())
-              print('RESULT',label,len(files),report['totals'],flush=True)
-              return {(f,k,str(v)) for f,d in report['files'].items() for k in ('executed_lines','executed_branches') for v in d[k]}
-          all_hits=measure('full',paths)
-          def check(label, skip):
-              selected=[p for p in paths if not skip(p.parent.name.removeprefix('coverage-'))]
-              hits=measure(label,selected)
-              print('DELTA',label,len(selected),len(all_hits-hits),sorted(all_hits-hits)[:4],flush=True)
-          def old(n): return n.startswith(('3.11-','3.12-','3.13-')) and n.endswith('-latest')
-          check('win-linux',lambda n: old(n) and 'macos' not in n)
-          check('win-linux-keepdocs',lambda n: old(n) and 'macos' not in n and n!='3.11-ubuntu-latest')
-          check('old-keepmac311',lambda n: old(n) and n!='3.11-macos-latest')
-          check('all-old',old)
-          check('keep-extensive',lambda n: old(n) or n.endswith(('-extensive-min','-lxml')))
-          check('only-modern',lambda n: n.startswith(('3.11-', '3.12-', '3.13-')))
+          uv lock --check
+          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl --cov --cov-report=json test/test_serializers/test_serializer_turtle.py::test_turtle_prefix_rewrite_skips_occupied_prefixes
+          python - <<'PY'
+          import json
+          rec=json.load(open('coverage.json'))['files']['rdflib/plugins/serializers/turtle.py']
+          print('HITS', [a for a in rec['executed_branches'] if a[0]==68])
+          assert 69 in rec['executed_lines'] and [68,69] in rec['executed_branches']
           PY
+      - name: Compare the old and new tests across hash seeds
+        if: always()
+        run: |
+          for seed in {0..11}; do
+            PYTHONHASHSEED=$seed .venv/bin/python - <<'PY'
+          import os, sys, runpy
+          from rdflib.plugins.serializers.turtle import TurtleSerializer
+          old=runpy.run_path('test/test_issues/test_issue161.py')['test_turtle_namespace_prefixes']
+          new=runpy.run_path('test/test_serializers/test_serializer_turtle.py')['test_turtle_prefix_rewrite_skips_occupied_prefixes']
+          hits=[]
+          def trace(f,e,a):
+              if e=='line' and f.f_code==TurtleSerializer.add_namespace.__code__ and f.f_lineno==69:
+                  hits.append(f.f_locals['p'])
+              return trace
+          sys.settrace(trace)
+          old()
+          before=hits.copy()
+          hits.clear()
+          new()
+          sys.settrace(None)
+          print('SEED',os.environ['PYTHONHASHSEED'],before,hits)
+          assert hits==['p_9','pp_9']
+          PY
+          done
+      - name: Run parser and serializer tests
+        if: always()
+        run: |
+          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl test/test_parsers test/test_serializers test/test_issues/test_issue161.py test/test_w3c_spec/test_*turtle*_w3c.py
+      - name: Static validation
+        if: always() && matrix.python == '3.11'
+        run: task validate:static
+      - name: Confirm skipping the second collision breaks this test
+        if: always() && matrix.python == '3.11'
+        run: |
+          sed -i 's/while p in self.namespaces:/if p in self.namespaces:/' rdflib/plugins/serializers/turtle.py
+          rc=0
+          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl test/test_serializers/test_serializer_turtle.py::test_turtle_prefix_rewrite_skips_occupied_prefixes || rc=$?
+          test "$rc" = 1
