@@ -869,9 +869,7 @@ def AdditiveExpression(e: Expr, ctx: Union[QueryContext, FrozenBindings]) -> Lit
                 # in that case it doesn't make sense for example
                 # ( dateTime1 - dateTime2 - dateTime3 ) is an invalid operation
                 if len(other) > 1:
-                    error_message = "Can't evaluate multiple %r arguments"
-                    # type error: Too many arguments for "SPARQLError"
-                    raise SPARQLError(error_message, dt.datatype)  # type: ignore[call-arg]
+                    raise SPARQLError(f"Can't evaluate multiple {dt.n3()} arguments")
                 else:
                     n = dateTimeObjects(term)
                     res = calculateDuration(res, n)
