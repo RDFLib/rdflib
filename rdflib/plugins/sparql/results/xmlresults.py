@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import xml.etree.ElementTree as xml_etree  # noqa: N813
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from io import BytesIO
 from typing import (
     IO,
@@ -175,6 +175,40 @@ class XMLResultSerializer(ResultSerializer):
                 writer.write_end_result()
 
         writer.close()
+
+    def iter_chunks(
+        self, encoding: str = "utf-8", chunk_size: int = 65536, **kwargs: Any
+    ) -> Iterator[bytes]:
+        buf = BytesIO()
+        writer = SPARQLXMLWriter(buf, encoding)
+        if self.result.type == "ASK":
+            writer.write_header([])
+            writer.write_ask(self.result.askAnswer)  # type: ignore[arg-type]
+            writer.close()
+            yield buf.getvalue()
+            return
+
+        writer.write_header(self.result.vars)  # type: ignore[arg-type]
+        writer.write_results_header()
+        bindings_iter = self.result.iter_bindings()
+        try:
+            for b in bindings_iter:
+                writer.write_start_result()
+                for key, val in b.items():
+                    writer.write_binding(key, val)
+                writer.write_end_result()
+                if buf.tell() >= chunk_size:
+                    yield buf.getvalue()
+                    buf.seek(0)
+                    buf.truncate(0)
+        finally:
+            close = getattr(bindings_iter, "close", None)
+            if close is not None:
+                close()
+        writer.close()
+        tail = buf.getvalue()
+        if tail:
+            yield tail
 
 
 # TODO: Rewrite with ElementTree?

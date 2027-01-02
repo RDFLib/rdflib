@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import codecs
 import csv
-from io import BufferedIOBase, TextIOBase
-from typing import IO, Union, cast
+from collections.abc import Iterator
+from io import BufferedIOBase, BytesIO, TextIOBase
+from typing import IO, Any, Union, cast
 
 from rdflib.plugins.sparql.processor import SPARQLResult
 from rdflib.query import Result, ResultParser, ResultSerializer
@@ -94,6 +95,32 @@ class CSVResultSerializer(ResultSerializer):
             out.writerow(
                 [self.serializeTerm(row.get(v), encoding) for v in self.result.vars]  # type: ignore[union-attr]
             )
+
+    def iter_chunks(
+        self, encoding: str = "utf-8", chunk_size: int = 65536, **kwargs: Any
+    ) -> Iterator[bytes]:
+        buf = BytesIO()
+        string_stream = cast(TextIOBase, codecs.getwriter(encoding)(buf))
+        out = csv.writer(string_stream, delimiter=self.delim)
+        vars_list = self.result.vars or []
+        out.writerow([self.serializeTerm(v, encoding) for v in vars_list])
+        bindings_iter = self.result.iter_bindings()
+        try:
+            for row in bindings_iter:
+                out.writerow(
+                    [self.serializeTerm(row.get(v), encoding) for v in vars_list]
+                )
+                if buf.tell() >= chunk_size:
+                    yield buf.getvalue()
+                    buf.seek(0)
+                    buf.truncate(0)
+        finally:
+            close = getattr(bindings_iter, "close", None)
+            if close is not None:
+                close()
+        tail = buf.getvalue()
+        if tail:
+            yield tail
 
     def serializeTerm(
         self, term: Identifier | None, encoding: str

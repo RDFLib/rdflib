@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import codecs
 import typing
-from io import BufferedIOBase, TextIOBase
-from typing import IO, Optional, Union, cast
+from collections.abc import Iterator
+from io import BufferedIOBase, BytesIO, TextIOBase
+from typing import IO, Any, Optional, Union, cast
 
 from pyparsing import (
     Literal,
@@ -248,3 +249,29 @@ class TSVResultSerializer(ResultSerializer):
         for row in bindings:
             fields = [_serialize_term(row.get(v)) for v in vars]
             string_stream.write("\t".join(fields) + "\n")
+
+    def iter_chunks(
+        self, encoding: str = "utf-8", chunk_size: int = 65536, **kwargs: Any
+    ) -> Iterator[bytes]:
+        vars_list = self.result.vars
+        assert vars_list is not None
+        buf = BytesIO()
+        string_stream = cast(TextIOBase, codecs.getwriter(encoding)(buf))
+        header = "\t".join(f"?{v}" for v in vars_list)
+        string_stream.write(f"{header}\n")
+        bindings_iter = self.result.iter_bindings()
+        try:
+            for row in bindings_iter:
+                fields = [_serialize_term(row.get(v)) for v in vars_list]
+                string_stream.write("\t".join(fields) + "\n")
+                if buf.tell() >= chunk_size:
+                    yield buf.getvalue()
+                    buf.seek(0)
+                    buf.truncate(0)
+        finally:
+            close = getattr(bindings_iter, "close", None)
+            if close is not None:
+                close()
+        tail = buf.getvalue()
+        if tail:
+            yield tail

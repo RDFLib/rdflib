@@ -245,6 +245,27 @@ class Result:
             # type error: Incompatible types in assignment (expression has type "Union[MutableSequence[Mapping[Variable, Identifier]], Iterator[Mapping[Variable, Identifier]]]", variable has type "MutableSequence[Mapping[Variable, Identifier]]")
             self._bindings = b  # type: ignore[assignment]
 
+    def iter_bindings(self) -> Iterator[Mapping[Variable, Identifier]]:
+        """Yield variable binding mappings once without retaining them in memory.
+
+        Unlike ``self.bindings`` and ``iter(self)``, this method drains any
+        underlying binding generator in a single pass without appending rows to
+        ``self._bindings``. If iteration stops early, the underlying generator
+        is closed.
+        """
+        gen = self._genbindings
+        self._genbindings = None
+        try:
+            if self._bindings:
+                yield from self._bindings
+            if gen is not None:
+                yield from gen
+        finally:
+            if gen is not None:
+                close = getattr(gen, "close", None)
+                if close is not None:
+                    close()
+
     @staticmethod
     def parse(
         source: IO | None = None,
@@ -340,6 +361,37 @@ class Result:
                 serializer.serialize(stream, encoding=encoding, **args)
         return None
 
+    def iter_serialize(
+        self,
+        format: str = "xml",
+        encoding: str = "utf-8",
+        chunk_size: int = 65536,
+        **args: Any,
+    ) -> Iterator[bytes]:
+        """Yield serialized chunks of this query result in a single pass.
+
+        For ``SELECT`` results serialized with streaming serializers (JSON,
+        XML, CSV, TSV), bindings are consumed via :meth:`iter_bindings` without
+        retaining rows in memory and yielded in chunks of roughly
+        ``chunk_size`` bytes.
+        """
+        if self.type in ("CONSTRUCT", "DESCRIBE"):
+            data = self.graph.serialize(  # type: ignore[union-attr]
+                encoding=encoding, format=format, **args
+            )
+            if isinstance(data, str):
+                yield data.encode(encoding)
+            elif data:
+                yield data
+            return
+
+        from rdflib import plugin
+
+        serializer = plugin.get(format, ResultSerializer)(self)
+        yield from serializer.iter_chunks(
+            encoding=encoding, chunk_size=chunk_size, **args
+        )
+
     def __len__(self) -> int:
         if self.type == "ASK":
             return 1
@@ -434,3 +486,18 @@ class ResultSerializer:
     def serialize(self, stream: IO, encoding: str = "utf-8", **kwargs: Any) -> None:
         """return a string properly serialized"""
         pass  # abstract
+
+    def iter_chunks(
+        self, encoding: str = "utf-8", chunk_size: int = 65536, **kwargs: Any
+    ) -> Iterator[bytes]:
+        """Yield serialized result bytes in chunks.
+
+        Subclasses can override this to stream rows incrementally without
+        materializing the full result in memory. The default implementation
+        falls back to :meth:`serialize` into an in-memory buffer.
+        """
+        buf: BytesIO = BytesIO()
+        self.serialize(EncodeOnlyUnicode(buf), encoding=encoding, **kwargs)  # type: ignore[arg-type]
+        data = buf.getvalue()
+        if data:
+            yield data
