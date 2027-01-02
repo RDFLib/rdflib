@@ -165,11 +165,14 @@ def triples(
     l: typing.Union[  # noqa: E741
         list[list[Identifier]], list[tuple[Identifier, Identifier, Identifier]]
     ],
+    *,
+    reorder: bool = True,
 ) -> list[tuple[Identifier, Identifier, Identifier]]:
     _l = reduce(lambda x, y: x + y, l)
     if (len(_l) % 3) != 0:
         raise Exception("these aint triples")
-    return reorderTriples((_l[x], _l[x + 1], _l[x + 2]) for x in range(0, len(_l), 3))
+    rows = ((_l[x], _l[x + 1], _l[x + 2]) for x in range(0, len(_l), 3))
+    return reorderTriples(rows) if reorder else list(rows)
 
 
 # type error: Missing return statement
@@ -1179,7 +1182,16 @@ def translateQuery(
     P, PV = translate(q[1])
     datasetClause = q[1].datasetClause
     if q[1].name == "ConstructQuery":
-        template = triples(q[1].template) if q[1].template else None
+        if q[1].template:
+            template = triples(q[1].template)
+        elif q[1].where is not None and q[1].where.name == "FakeGroupGraphPatten":
+            # CONSTRUCT WHERE: the template is the triples of the WHERE clause
+            # Only matching the pattern benefits from join ordering.
+            template = triples(
+                [t for part in q[1].where.part for t in part.triples], reorder=False
+            )
+        else:
+            template = []
 
         res = CompValue(q[1].name, p=P, template=template, datasetClause=datasetClause)
     else:
