@@ -153,12 +153,59 @@ def evalLazyJoin(
             yield b.merge(a)  # merge, as some bindings may have been forgotten
 
 
+def _joinKeyVars(part: CompValue) -> set[Identifier]:
+    """
+    Variables and blank nodes that occur in every triple pattern of a basic
+    graph pattern. Empty if part is anything else, or has a property path: a
+    path of length zero also matches a bound term that is not in the graph.
+    """
+    if part.name != "BGP" or not all(
+        isinstance(t[1], Identifier) for t in part.triples
+    ):
+        return set()
+    nodes: list[set[Identifier]] = [
+        {n for n in t if isinstance(n, (Variable, BNode))} for t in part.triples
+    ]
+    return set.intersection(*nodes) if nodes else set()
+
+
+def _evalKeyedJoin(
+    ctx: QueryContext, join: CompValue, key_vars: set[Identifier]
+) -> Generator[FrozenDict, None, None]:
+    """
+    Evaluate the second part once for each distinct combination of values that
+    solutions of the first part have for key_vars.
+
+    As key_vars are in every triple pattern of the second part, no triple is
+    matched for two different combinations of the same variables.
+    """
+    matches: dict[FrozenDict, list[FrozenBindings]] = {}
+    for a in evalPart(ctx, join.p1):
+        key = FrozenDict((var, a[var]) for var in key_vars if var in a)
+        if key not in matches:
+            matches[key] = []
+            c = ctx.push()
+            try:
+                for var, val in key.items():
+                    if val is None:  # from GROUP BY, compatible with no term
+                        raise AlreadyBound
+                    c[var] = val
+            except AlreadyBound:
+                pass  # a BIND in the first part disagrees with ctx
+            else:
+                matches[key].extend(evalPart(c, join.p2))
+        # They can still disagree on a variable that is not in key_vars
+        yield from _join([a], matches[key])
+
+
 def evalJoin(ctx: QueryContext, join: CompValue) -> Generator[FrozenDict, None, None]:
     # TODO: Deal with dict returned from evalPart from GROUP BY
     # only ever for join.p1
 
     if join.lazy:
         return evalLazyJoin(ctx, join)
+    elif key_vars := _joinKeyVars(join.p2):
+        return _evalKeyedJoin(ctx, join, key_vars)
     else:
         a = evalPart(ctx, join.p1)
         b = set(evalPart(ctx, join.p2))

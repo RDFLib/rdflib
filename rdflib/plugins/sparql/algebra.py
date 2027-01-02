@@ -1035,43 +1035,6 @@ def simplify(n: Any) -> CompValue | None:  # type: ignore[return]
             return n
 
 
-def _alwaysBound(part: CompValue) -> set[Identifier]:
-    """
-    Variables and blank nodes that every solution of a graph pattern binds.
-    Leaves out those of patterns that this can't be told for.
-    """
-    if part.name == "BGP":
-        return {
-            t
-            for triple in part.triples
-            for t in triple
-            if isinstance(t, (Variable, BNode))
-        }
-    if part.name == "Join":
-        return _alwaysBound(part.p1) | _alwaysBound(part.p2)
-    if part.name in ("LeftJoin", "Minus"):
-        return _alwaysBound(part.p1)
-    if part.name in ("Filter", "Extend"):
-        return _alwaysBound(part.p)
-    return set()
-
-
-def _canPushBindings(p1: CompValue, p2: CompValue) -> bool:
-    """
-    Whether to evaluate p2 once for each solution of p1, whatever p1 contains.
-
-    That gives the same solutions if p2 only matches triples. Property paths
-    are left out, as a path of length zero also matches a bound term that is
-    not in the graph. It avoids matching p2 against the whole graph if the
-    solutions of p1 always bind something in it.
-    """
-    return (
-        p2.name == "BGP"
-        and not any(isinstance(t[1], Path) for t in p2.triples)
-        and not _alwaysBound(p1).isdisjoint(_alwaysBound(p2))
-    )
-
-
 def analyse(n: Any, children: Any) -> bool:
     """
     Some things can be lazily joined.
@@ -1081,7 +1044,7 @@ def analyse(n: Any, children: Any) -> bool:
 
     if isinstance(n, CompValue):
         if n.name == "Join":
-            n["lazy"] = all(children) or _canPushBindings(n.p1, n.p2)
+            n["lazy"] = all(children)
             return False
         elif n.name in ("Slice", "Distinct"):
             return False
