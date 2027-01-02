@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import mkstemp
 from unittest.mock import mock_open, patch, sentinel
 
+from rdflib import Graph, Literal, URIRef
 from rdflib.tools import csv2rdf
 from test.data import TEST_DATA_DIR
 
@@ -140,3 +141,16 @@ class TestCSV2RDFOptions:
             '<http://example.org/props/postcode> "95838"^^'
             "<http://www.w3.org/2001/XMLSchema#integer>"
         ) in completed.stdout
+
+    def test_value_that_cannot_be_converted(self, tmp_path: Path):
+        """Only the value is left out, with a warning, and the rest is converted."""
+        csv_file = tmp_path / "prices.csv"
+        csv_file.write_text("name,price\nA,1.5\nB,n/a\nC,3\n")
+        completed = self._run("--col1=float()", str(csv_file))
+        assert completed.returncode == 0, completed.stderr
+        assert "in row 1, ignoring: could not convert string" in completed.stderr
+        graph = Graph().parse(data=completed.stdout, format="nt")
+        prices = graph.objects(None, URIRef("http://example.org/props/price"))
+        assert set(prices) == {Literal(1.5), Literal(3.0)}
+        names = graph.objects(None, URIRef("http://example.org/props/name"))
+        assert set(names) == {Literal("A"), Literal("B"), Literal("C")}
