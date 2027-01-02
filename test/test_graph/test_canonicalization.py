@@ -535,3 +535,17 @@ class TestConsistency:
         assert cg0_ts.issubset(cg1_ts), (
             "canonical triple set cg0_ts should be a subset of canonical triple set cg1_ts"
         )
+
+
+def test_isomorphic_language_tag_case() -> None:
+    # Language tags are case-insensitive, so graphs differing only in the
+    # case of a language tag are isomorphic (with and without blank nodes).
+    from rdflib.compare import isomorphic
+
+    ex = Namespace("http://example.org/")
+    for subject in (ex.a, BNode()):
+        g1 = Graph()
+        g1.add((subject, ex.p, Literal("x", lang="EN")))
+        g2 = Graph()
+        g2.add((ex.a if subject == ex.a else BNode(), ex.p, Literal("x", lang="en")))
+        assert isomorphic(g1, g2)

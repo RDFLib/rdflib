@@ -1,5 +1,6 @@
 ## Unreleased
 
+- fix: graph isomorphism (`isomorphic`, `IsomorphicGraph`) now treats language tags case-insensitively, matching `Literal` equality; graphs differing only in the case of a language tag (e.g. `@EN` vs `@en`) are isomorphic.
 - feat: add SPARQL Result TSV serializer (`TSVResultSerializer`) implementing the W3C SPARQL 1.1 Query Results TSV Format. Users can now call `result.serialize(format="tsv")` to produce tab-separated output.
 
 ## 2026-02-13 RELEASE 7.6.0

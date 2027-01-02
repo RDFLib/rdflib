@@ -114,7 +114,7 @@ from typing import (
 )
 
 from rdflib.graph import ConjunctiveGraph, Graph, ReadOnlyGraphAggregate, _TripleType
-from rdflib.term import BNode, IdentifiedNode, Node, URIRef
+from rdflib.term import BNode, IdentifiedNode, Literal, Node, URIRef
 
 if TYPE_CHECKING:
     from _hashlib import HASH
@@ -126,6 +126,19 @@ def _total_seconds(td):
     result += td.microseconds / 1000000.0
     return result
 
+
+
+def _canonical_n3(node: Node) -> str:
+    """Return the N3 form of a node for canonical hashing.
+
+    Language tags are case-insensitive and their value space is lower
+    case, so a language-tagged literal is hashed with a lower-case tag;
+    otherwise graphs differing only in tag case would not be isomorphic
+    even though the literals compare equal.
+    """
+    if isinstance(node, Literal) and node.language:
+        return Literal(str(node), lang=node.language.lower()).n3()
+    return node.n3()
 
 class _runtime:  # noqa: N801
     def __init__(self, label):
@@ -248,7 +261,7 @@ class Color:
 
         def stringify(x):
             if isinstance(x, Node):
-                return x.n3()
+                return _canonical_n3(x)
             else:
                 return str(x)
 
@@ -392,7 +405,7 @@ class _TripleCanonicalizer:
     def to_hash(self, stats: Stats | None = None):
         result = 0
         for triple in self.canonical_triples(stats=stats):
-            result += self.hashfunc(" ".join([x.n3() for x in triple]))
+            result += self.hashfunc(" ".join([_canonical_n3(x) for x in triple]))
         if stats is not None:
             stats["graph_digest"] = "%x" % result
         return result
