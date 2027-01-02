@@ -1306,9 +1306,24 @@ class Graph(Node):
             return
         remember[subject] = 1
         yield subject
-        for object in self.objects(subject, predicate):
-            for o in self.transitive_objects(object, predicate, remember):
-                yield o
+
+        # Suspend each parent iterator while exploring a child. This keeps
+        # the depth-first order without a recursive call per hop.
+        stack = []
+        current = iter(self.objects(subject, predicate))
+        while True:
+            for object in current:
+                if object in remember:
+                    continue
+                remember[object] = 1
+                yield object
+                stack.append(current)
+                current = iter(self.objects(object, predicate))
+                break
+            else:
+                if not stack:
+                    return
+                current = stack.pop()
 
     def transitive_subjects(
         self,
@@ -1332,9 +1347,23 @@ class Graph(Node):
             return
         remember[object] = 1
         yield object
-        for subject in self.subjects(predicate, object):
-            for s in self.transitive_subjects(predicate, subject, remember):
-                yield s
+
+        # Walk the inverse relation as in transitive_objects.
+        stack = []
+        current = iter(self.subjects(predicate, object))
+        while True:
+            for subject in current:
+                if subject in remember:
+                    continue
+                remember[subject] = 1
+                yield subject
+                stack.append(current)
+                current = iter(self.subjects(predicate, subject))
+                break
+            else:
+                if not stack:
+                    return
+                current = stack.pop()
 
     def qname(self, uri: str) -> str:
         return self.namespace_manager.qname(uri)
