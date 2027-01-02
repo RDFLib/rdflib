@@ -195,6 +195,23 @@ def test_cant_pass_invalid_lang(
         ("English string", RDF.langString, None),
         # The datatypes IRIs below should never be recognized.
         ("[p]", EGDC.unrecognized, None),
+        ("99999999999999999999", XSD.long, True),
+        ("a\tb", XSD.normalizedString, True),
+        ("  a  ", XSD.token, True),
+        ("not a lang!", XSD.language, True),
+        ("!!", XSD.base64Binary, True),
+        ("2026-12-19", XSD.dateTime, True),
+        ("2026-12-19 00:00:00", XSD.dateTime, True),
+        ("20261219T000000", XSD.dateTime, True),
+        ("1_000", XSD.integer, True),
+        ("1\n", XSD.integer, True),
+        ("1\n", XSD.long, True),
+        ("en\n", XSD.language, True),
+        ("AB==", XSD.base64Binary, True),
+        ("AA==", XSD.base64Binary, False),
+        ("2026-12-19T00:00:00+15:00", XSD.dateTime, True),
+        ("2026-12-19T00:00:00+14:01", XSD.dateTime, True),
+        ("2026-12-19T00:00:00-14:00", XSD.dateTime, False),
     ],
 )
 def test_ill_typed_literals(
