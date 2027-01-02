@@ -5,6 +5,7 @@ import sys
 from decimal import Decimal
 
 import pytest
+from pyparsing import ParseException
 
 from rdflib import Graph, Literal, URIRef, Variable
 from rdflib.namespace import XSD, Namespace
@@ -115,6 +116,38 @@ def test_update_raw_tab_in_string_literal(string_literal: str) -> None:
     )
 
     assert list(graph.objects()) == [Literal("a\tb")]
+
+
+@pytest.mark.parametrize("quotes", ['"', "'", '"""', "'''"])
+@pytest.mark.parametrize(
+    ("escaped", "expected"),
+    [
+        (r"\'", "'"),
+        (r"\"", '"'),
+        (r"it\'s \"fine\"", 'it\'s "fine"'),
+        (r"\\", "\\"),
+        (r"\t\b\n\r\f", "\t\b\n\r\f"),
+    ],
+)
+def test_escapes_in_string_literal(quotes: str, escaped: str, expected: str) -> None:
+    """Every ECHAR is allowed in each of the four forms of string literal.
+
+    https://www.w3.org/TR/sparql11-query/#rECHAR
+    """
+    string_literal = f"{quotes}{escaped}{quotes}"
+
+    result = Graph().query(f"SELECT ({string_literal} AS ?value) {{}}")
+    assert list(result) == [(Literal(expected),)]
+
+    graph = Graph()
+    graph.update(f"INSERT DATA {{ <urn:s> <urn:p> {string_literal} }}")
+    assert set(graph) == {(URIRef("urn:s"), URIRef("urn:p"), Literal(expected))}
+
+
+@pytest.mark.parametrize("string_literal", [r'"\a"', r"'\a'", r'"a\"', r"'a\'"])
+def test_invalid_escape_in_string_literal(string_literal: str) -> None:
+    with pytest.raises(ParseException):
+        parseQuery(f"SELECT ({string_literal} AS ?value) {{}}")
 
 
 @pytest.mark.parametrize(
