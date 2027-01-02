@@ -4,7 +4,7 @@ import warnings
 from typing import IO, TYPE_CHECKING, Any
 
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID, ConjunctiveGraph, Graph
-from rdflib.plugins.serializers.nt import _nt_row, _quoteLiteral
+from rdflib.plugins.serializers.nt import _check_absolute_iris, _nt_row, _quoteLiteral
 from rdflib.serializer import Serializer
 from rdflib.term import Literal
 
@@ -17,6 +17,9 @@ class NQuadsSerializer(Serializer):
     Context-aware stores (Dataset / ConjunctiveGraph) are written as quads.
     A plain Graph is written as N-Triples-shaped N-Quads (no graph label),
     which is valid N-Quads.
+
+    Serialization raises `ValueError` if a written IRI, including a literal
+    datatype or a graph name, is relative.
     """
 
     def __init__(self, store: Graph):
@@ -60,6 +63,7 @@ def _nq_row(triple, context):
         context.n3() + " " if context and context != DATASET_DEFAULT_GRAPH_ID else ""
     )
     if isinstance(triple[2], Literal):
-        return f"{triple[0].n3()} {triple[1].n3()} {_quoteLiteral(triple[2])} {graph_name}.\n"
+        row = f"{triple[0].n3()} {triple[1].n3()} {_quoteLiteral(triple[2])} {graph_name}.\n"
     else:
-        return f"{triple[0].n3()} {triple[1].n3()} {triple[2].n3()} {graph_name}.\n"
+        row = f"{triple[0].n3()} {triple[1].n3()} {triple[2].n3()} {graph_name}.\n"
+    return _check_absolute_iris(row, triple, context if graph_name else None)

@@ -266,3 +266,14 @@ When the other operand is outside the `Result` class hierarchy,
 `Result.__eq__` now returns `NotImplemented`. Python can then try the other
 operand's equality method. Comparisons such as `result == None` still return
 `False`.
+
+## Relative IRIs in N-Triples and N-Quads
+
+Serializing a relative IRI as N-Triples or N-Quads now raises `ValueError`.
+Previously, the serializers wrote output that does not conform to these formats
+and that RDFLib's own parsers generally cannot read back. This applies to
+subjects, predicates, objects, literal datatypes, and N-Quads graph names, as
+well as to the RDF Patch and chunked N-Triples serializers that share this code.
+
+Resolve relative IRIs to absolute IRIs before serializing, for example with
+`URIRef(value, base="http://example.org/")`, or use Turtle or TriG.

@@ -62,8 +62,8 @@ def test_nquads_serializes_lone_surrogate_escaped():
     g = Graph()
     g.add(
         (
-            URIRef("foo"),
-            URIRef("foo"),
+            URIRef("urn:foo"),
+            URIRef("urn:foo"),
             Literal("\ud800"),
         )
     )
