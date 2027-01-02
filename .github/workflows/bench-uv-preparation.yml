@@ -1,4 +1,4 @@
-name: Turtle prefix regression checks
+name: Reproduce the Turtle coverage gap
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
@@ -7,72 +7,76 @@ permissions:
   contents: read
   actions: read
 jobs:
-  turtle:
+  compare:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 6
     strategy:
-      fail-fast: false
       matrix:
-        python: ['3.11', '3.14']
-    runs-on: blacksmith-4vcpu-ubuntu-2604
-    timeout-minutes: 10
+        include:
+          - run: '52995091666'
+            revision: b6b06181598296ae9b8e6cfba682c59f998b58e4
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: fc8c91da2b993c626b0b9bd5d9651d1ad33edf30
           persist-credentials: false
+          ref: ${{ matrix.revision }}
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version: '3.13'
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
-      - uses: go-task/setup-task@v2
+      - uses: actions/download-artifact@v8
         with:
-          version: 3.54.0
-      - name: Verify the collision in isolation
+          pattern: coverage-*
+          path: artifacts
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - name: Compare executed lines and branches
         run: |
-          uv lock --check
-          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl --cov --cov-report=json test/test_serializers/test_serializer_turtle.py::test_turtle_prefix_rewrite_skips_occupied_prefixes
-          python - <<'PY'
-          import json
-          rec=json.load(open('coverage.json'))['files']['rdflib/plugins/serializers/turtle.py']
-          print('HITS', [a for a in rec['executed_branches'] if a[0]==68])
-          assert 69 in rec['executed_lines'] and [68,69] in rec['executed_branches']
+          cat > test_prefix_collision.py <<'PY'
+          from rdflib import Graph, Namespace
+          from rdflib.compare import isomorphic
+          def test_turtle_prefix_rewrite_skips_occupied_prefixes() -> None:
+              graph = Graph()
+              first = Namespace("https://example.org/first/")
+              second = Namespace("https://example.org/second/")
+              third = Namespace("https://example.org/third/")
+              graph.bind("p_9", first)
+              graph.bind("pp_9", second)
+              graph.bind("_9", third)
+              # One triple reserves both alternatives before the object needs a rewrite.
+              graph.add((first.s, second.p, third.o))
+          
+              output = graph.serialize(format="turtle")
+          
+              assert "ppp_9:o" in output
+              assert isomorphic(graph, Graph().parse(data=output, format="turtle"))
           PY
-      - name: Compare the old and new tests across hash seeds
-        if: always()
-        run: |
-          for seed in {0..11}; do
-            PYTHONHASHSEED=$seed .venv/bin/python - <<'PY'
-          import os, sys, runpy
-          from rdflib.plugins.serializers.turtle import TurtleSerializer
-          old=runpy.run_path('test/test_issues/test_issue161.py')['test_turtle_namespace_prefixes']
-          new=runpy.run_path('test/test_serializers/test_serializer_turtle.py')['test_turtle_prefix_rewrite_skips_occupied_prefixes']
-          hits=[]
-          def trace(f,e,a):
-              if e=='line' and f.f_code==TurtleSerializer.add_namespace.__code__ and f.f_lineno==69:
-                  hits.append(f.f_locals['p'])
-              return trace
-          sys.settrace(trace)
-          old()
-          before=hits.copy()
-          hits.clear()
-          new()
-          sys.settrace(None)
-          print('SEED',os.environ['PYTHONHASHSEED'],before,hits)
-          assert hits==['p_9','pp_9']
+          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl --cov --cov-report= test_prefix_collision.py
+          mv .coverage .coverage.regression
+          .venv/bin/python - <<'PY'
+          import sys, subprocess, json
+          from pathlib import Path
+          paths=sorted(Path('artifacts').glob('coverage-*/.coverage.*'))
+          assert len(paths) in (18,19), paths
+          def measure(label, files):
+              def cov(*args):
+                  subprocess.run([sys.executable,'-m','coverage',*args],check=True)
+              Path('.coverage').unlink(missing_ok=True)
+              cov('combine','--keep',*map(str,files))
+              cov('json','-o','report.json')
+              report=json.loads(Path('report.json').read_text())
+              print('RESULT',label,len(files),report['totals'],flush=True)
+              return {(f,k,str(v)) for f,d in report['files'].items() for k in ('executed_lines','executed_branches') for v in d[k]}
+          all_hits=measure('full',paths)
+          nine=[p for p in paths if not (p.parent.name.startswith(('coverage-3.11-', 'coverage-3.12-', 'coverage-3.13-')) and p.parent.name.endswith('-latest'))]
+          assert len(nine)==9
+          baseline=measure('nine',nine)
+          extra=Path('.coverage.regression')
+          fixed=measure('nine-with-regression',nine+[extra])
+          full=measure('eighteen-with-regression',paths+[extra])
+          print('BEFORE',sorted(all_hits-baseline))
+          print('AFTER',sorted(full-fixed))
+          assert len(all_hits-baseline)==2 and full==fixed and all_hits<=fixed
           PY
-          done
-      - name: Run parser and serializer tests
-        if: always()
-        run: |
-          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl test/test_parsers test/test_serializers test/test_issues/test_issue161.py test/test_w3c_spec/test_*turtle*_w3c.py
-      - name: Static validation
-        if: always() && matrix.python == '3.11'
-        run: task validate:static
-      - name: Confirm skipping the second collision breaks this test
-        if: always() && matrix.python == '3.11'
-        run: |
-          sed -i 's/while p in self.namespaces:/if p in self.namespaces:/' rdflib/plugins/serializers/turtle.py
-          rc=0
-          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl test/test_serializers/test_serializer_turtle.py::test_turtle_prefix_rewrite_skips_occupied_prefixes || rc=$?
-          test "$rc" = 1
