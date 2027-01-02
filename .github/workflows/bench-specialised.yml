@@ -7,15 +7,19 @@ permissions:
   contents: read
   actions: read
 jobs:
-  minimum:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+  profile:
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        py: ['3.11']
-        mode: [baseline, direct, lean]
-        repeat: [1, 2]
+        include:
+          - runner: blacksmith-4vcpu-ubuntu-2604
+            py: '3.11'
+          - runner: blacksmith-4vcpu-windows-2025
+            py: '3.15'
+          - runner: blacksmith-4vcpu-ubuntu-2604
+            py: '3.14'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,40 +34,33 @@ jobs:
       - uses: go-task/setup-task@v2
         with:
           version: 3.54.0
-      - name: Profile system dependencies
-        shell: bash
-        env:
-          MODE: ${{ matrix.mode }}
+      - name: Compare checks on the same parsed graphs
+        shell: python
         run: |
-          set -eu
-          apt-cache policy libdb-dev libxslt1-dev
-          echo "START packages"
-          if [[ "$MODE" == baseline ]]; then
-            sudo apt-get update
-            sudo apt-get install -y libxml2-dev libxslt1-dev
-          else
-            if [[ "$MODE" == lean ]] || ! sudo apt-get install -y libdb-dev; then
-              echo "REFRESH required"
-              sudo apt-get -o Acquire::Languages=none -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false update
-              sudo apt-get install -y libdb-dev libxml2-dev libxslt1-dev
-            fi
-          fi
-          echo "END packages"
-      - name: Validate the minimum environment
-        env:
-          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup --durations=20'
-        run: |
-          task OS=ubuntu-latest EXTENSIVE=true MATRIX_SUFFIX=-extensive-min TOX_PYTHON_VERSION=3.11 TOXENV_SUFFIX=-min TOX_JUNIT_XML_PREFIX=min- gha:validate
-          test -s .coverage.ubuntu-latest-3.11-extensive-min
-          .tox/py311-extensive-min/bin/python - <<'PY'
-          from importlib.metadata import version
+          import subprocess,sys
           from pathlib import Path
-          from hashlib import sha256
-          import xml.etree.ElementTree as ET
-          for line in Path('devtools/constraints.min').read_text().splitlines():
-              if '==' in line:
-                  n,v=line.split('==')
-                  if n!='importlib-metadata': assert version(n)==v,(n,version(n))
-          cases=sorted((t.get('classname'),t.get('name'),[c.tag for c in t if c.tag in ('skipped','error','failure')]) for t in ET.parse('test_reports/min-pytest-junit.xml').iter('testcase'))
-          print('MATCH',len(cases),sha256(repr(cases).encode()).hexdigest())
-          PY
+          p=Path("test/jsonld/test_shared_list_cells.py")
+          src=p.read_text()
+          start=src.index("def test_long_list_with_a_shared_tail_round_trips")
+          a,b=src[:start],src[start:]
+          old="    assert isomorphic(g, g2)"
+          check="""    import time
+              start = time.perf_counter()
+              assert isomorphic(g, g2)
+              mid = time.perf_counter()
+              (cell,) = g2.objects(NS.s1, NS.p)
+              seen = set()
+              for i in range(500):
+                  assert isinstance(cell, BNode) and cell not in seen
+                  seen.add(cell)
+                  assert (cell, RDF.first, Literal(i)) in g2
+                  if i == 499:
+                      assert (NS.s2, NS.p, cell) in g2
+                  (cell,) = g2.objects(cell, RDF.rest)
+              assert cell == RDF.nil and len(g2) == 1002
+              end = time.perf_counter()
+              print("COMPARE",round(mid-start,4),round(end-mid,4))"""
+          p.write_text(a+b.replace(old,check,1))
+          args=['uv','run','--locked','pytest','-q','-s','--earl-output-dir','earl-tmp','--durations=6',str(p)+'::test_long_list_with_a_shared_tail_round_trips']
+          if sys.platform!='win32': args.extend(['--cov','--cov-report='])
+          subprocess.run(args,check=True)
