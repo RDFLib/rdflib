@@ -161,7 +161,7 @@ def test_tabs_separate_columns_and_spaces_around_values_are_skipped(
     assert result.bindings == [bindings]
 
 
-def test_parse_tsv_from_bytes_skips_blank_lines() -> None:
+def test_parse_tsv_from_bytes_single_column_blank_line_is_unbound_solution() -> None:
     source = BytesIO(b"?x\n\n<urn:x1>\n")
 
     parser = TSVResultParser()
@@ -169,8 +169,9 @@ def test_parse_tsv_from_bytes_skips_blank_lines() -> None:
     assert result.vars is not None
     var_x = result.vars[0]
 
-    assert len(result.bindings) == 1
-    assert result.bindings[0][var_x] == URIRef("urn:x1")
+    assert len(result.bindings) == 2
+    assert result.bindings[0] == {}
+    assert result.bindings[1][var_x] == URIRef("urn:x1")
 
 
 @pytest.mark.parametrize(
@@ -725,3 +726,11 @@ class TestW3CRoundTrip:
             f"Original: {original_result.bindings}\n"
             f"Reparsed: {reparsed_result.bindings}"
         )
+
+
+def test_single_column_unbound_row_is_a_solution() -> None:
+    from rdflib.query import Result
+
+    result = Result.parse(BytesIO(b"?x\n\n"), format="tsv")
+    assert result.bindings == [{}]
+    assert Result.parse(BytesIO(b"?x\n"), format="tsv").bindings == []

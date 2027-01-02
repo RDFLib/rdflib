@@ -102,7 +102,8 @@ class TSVResultParser(ResultParser):
             if not line:
                 break
             line = line.strip("\r\n")
-            if line == "":
+            if line == "" and len(r.vars) != 1:
+                # With one variable an empty line is a solution with it unbound.
                 continue
 
             row = ROW.parse_string(line, parse_all=True)
