@@ -34,7 +34,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Compare executed lines and branches
         run: |
-          cat > test_prefix_collision.py <<'PY'
+          cat > test/test_prefix_collision.py <<'PY'
           from rdflib import Graph, Namespace
           from rdflib.compare import isomorphic
           def test_turtle_prefix_rewrite_skips_occupied_prefixes() -> None:
@@ -53,7 +53,7 @@ jobs:
               assert "ppp_9:o" in output
               assert isomorphic(graph, Graph().parse(data=output, format="turtle"))
           PY
-          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl --cov --cov-report= test_prefix_collision.py
+          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl --cov --cov-report= test/test_prefix_collision.py
           mv .coverage .coverage.regression
           .venv/bin/python - <<'PY'
           import sys, subprocess, json
