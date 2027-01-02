@@ -1,4 +1,4 @@
-name: Windows fresh runner verification
+name: Linux and macOS coverage benchmark
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
@@ -7,12 +7,22 @@ permissions:
   contents: read
 jobs:
   validation:
-    timeout-minutes: 8
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.11', '3.12', '3.13']
-    runs-on: blacksmith-4vcpu-windows-2025
+        python: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        os: [ubuntu-latest, macos-latest]
+        role: [matrix]
+        include:
+          - os: ubuntu-latest
+            python: '3.11'
+            envsuffix: '-docs'
+          - os: ubuntu-latest
+            python: '3.11'
+            role: 'core'
+            envsuffix: ''
+    runs-on: ${{ matrix.os == 'macos-latest' && 'blacksmith-6vcpu-macos-latest' || 'blacksmith-4vcpu-ubuntu-2604' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,14 +37,31 @@ jobs:
       - uses: go-task/setup-task@v2
         with:
           version: 3.54.0
-      - name: Verify test reports and coverage selection
+      - name: Compare pytest with and without coverage
         shell: bash
         env:
           PY: ${{ matrix.python }}
-          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup -m "not testcontainer"'
+          PLATFORM: ${{ matrix.os }}
+          ENV_SUFFIX: ${{ matrix.envsuffix }}
+          TOX_PYTEST_EXTRA_ARGS: >-
+            -n auto --dist=loadgroup
+            ${{ (matrix.os != 'ubuntu-latest' || matrix.envsuffix == '-docs') && '-m "not testcontainer"' || '' }}
         run: |
           set -eu
-          task TOX_PYTEST_ARGS="--junit-xml=test_reports/$PY-windows-latest-pytest-junit.xml" OS=windows-latest EXTENSIVE=false TOX_PYTHON_VERSION="$PY" TOX_JUNIT_XML_PREFIX="$PY-windows-latest-" gha:validate
-          test -s "test_reports/$PY-windows-latest-pytest-junit.xml"
-          test -s "test_reports/$PY-windows-latest-mypy-junit.xml"
-          test ! -e ".coverage.windows-latest-$PY"
+          for mode in first plain repeat; do
+            echo "TRIAL $mode $PY $PLATFORM $ENV_SUFFIX"
+            flags="--junit-xml=test_reports/$mode-pytest-junit.xml"
+            if [ "$mode" != plain ]; then flags="$flags --cov --cov-report="; fi
+            rm -f ".coverage.$PLATFORM-$PY"
+            task OS="$PLATFORM" EXTENSIVE=false TOX_PYTHON_VERSION="$PY" TOXENV_SUFFIX="$ENV_SUFFIX" TOX_JUNIT_XML_PREFIX="$mode-" TOX_PYTEST_ARGS="$flags" gha:validate
+            test -s "test_reports/$mode-pytest-junit.xml"
+            test -s "test_reports/$mode-mypy-junit.xml"
+            if [ "$mode" = plain ]; then test ! -e ".coverage.$PLATFORM-$PY"; else test -s ".coverage.$PLATFORM-$PY"; fi
+          done
+          python - <<'PY'
+          from xml.etree import ElementTree as ET
+          def cases(mode):
+              return sorted((t.get('classname'),t.get('name')) for t in ET.parse('test_reports/'+mode+'-pytest-junit.xml').iter('testcase'))
+          assert cases('first') == cases('plain') == cases('repeat')
+          print('MATCHED',len(cases('plain')))
+          PY
