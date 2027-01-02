@@ -7,7 +7,13 @@ import pytest
 
 from rdflib.graph import Graph
 from rdflib.namespace import XSD, Namespace
-from rdflib.plugins.sparql.operators import _lang_range_check
+from rdflib.plugins.sparql.operators import (
+    _lang_range_check,
+    register_custom_function,
+    unregister_custom_function,
+)
+from rdflib.plugins.sparql.parserutils import Expr
+from rdflib.plugins.sparql.sparql import FrozenBindings
 from rdflib.term import BNode, Identifier, Literal, URIRef
 
 EG = Namespace("https://example.com/")
@@ -47,6 +53,27 @@ EG = Namespace("https://example.com/")
         (r'SUBSTR("foobar", -1, 3)', Literal("f")),
         (r'SUBSTR("foobar", -3, 2)', Literal("")),
         (r'SUBSTR("foobar", 2, -1)', Literal("")),
+        (r'SUBSTR("foobar", STRLEN("foobar") / 2)', Literal("obar")),
+        (r'SUBSTR("foobar", 4.0)', Literal("bar")),
+        (r'SUBSTR("foobar", 4e0, 1e0)', Literal("b")),
+        (r'SUBSTR("12345", 1.5, 2.6)', Literal("234")),
+        (r'SUBSTR("12345", 2.4, 2.5)', Literal("234")),
+        (r'SUBSTR("12345", -0.5, 2.5)', Literal("12")),
+        (r'SUBSTR("12345", 1, 2.5)', Literal("123")),
+        # More digits than the default decimal precision.
+        (f'SUBSTR("12345", 1.4{"9" * 30})', Literal("12345")),
+        (r'SUBSTR("12345"@en, 2.0)', Literal("2345", lang="en")),
+        (r'SUBSTR("12345", 2, "INF"^^xsd:double)', Literal("2345")),
+        (r'SUBSTR("12345", "-INF"^^xsd:double)', Literal("12345")),
+        (r'SUBSTR("12345", "-INF"^^xsd:double, "INF"^^xsd:double)', Literal("")),
+        (r'SUBSTR("12345", "NaN"^^xsd:double, 3)', Literal("")),
+        (r'SUBSTR("12345", 1, "NaN"^^xsd:double)', Literal("")),
+        (r'SUBSTR("12345", "x"^^xsd:integer)', None),
+        # Numbers too large for a double.
+        (f'SUBSTR("12345", {10**400})', Literal("")),
+        (f'SUBSTR("12345", 2, {10**400})', Literal("2345")),
+        (f'SUBSTR("12345", -{10**400}.5, "INF"^^xsd:double)', Literal("")),
+        (r'SUBSTR("12345", -1e308, -1e308)', Literal("")),
         (r'UCASE("foo")', Literal("FOO")),
         (r'LCASE("BAR")', Literal("bar")),
         (r'strStarts("foobar", "foo")', Literal(True)),
@@ -221,6 +248,37 @@ def test_round_preserves_decimal_precision() -> None:
         result = Graph().query("SELECT (ROUND(999.5) AS ?rounded) WHERE {}")
         assert list(result) == [(Literal("1000", datatype=XSD.decimal),)]
         assert context.prec == 3
+
+
+def test_substr_ignores_decimal_precision() -> None:
+    with localcontext() as context:
+        context.prec = 3
+        result = Graph().query(
+            'SELECT (SUBSTR("12345", 1.4999, 2.4999) AS ?substr) WHERE {}'
+        )
+        assert list(result) == [(Literal("12"),)]
+
+
+def test_substr_evaluates_arguments_once() -> None:
+    calls = []
+
+    def two(expr: Expr, ctx: FrozenBindings) -> Literal:
+        calls.append(expr.expr[0])
+        return Literal(2)
+
+    register_custom_function(EG.two, two, raw=True)
+    try:
+        result = Graph().query(
+            """
+            PREFIX eg: <https://example.com/>
+            SELECT (SUBSTR("12345", eg:two("start"), eg:two("length")) AS ?substr)
+            WHERE {}
+            """
+        )
+        assert list(result) == [(Literal("23"),)]
+    finally:
+        unregister_custom_function(EG.two, two)
+    assert calls == [Literal("start"), Literal("length")]
 
 
 @pytest.mark.parametrize(
