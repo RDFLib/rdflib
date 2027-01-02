@@ -113,18 +113,37 @@ class TestUtilDateTime:
         res = util.parse_date_time("1970-01-01")
         assert res is not t
 
-    def test_util_date_timewithtoutz(self):
-        t = time.time()
+    @pytest.mark.parametrize(
+        "offset_seconds, is_dst, expected",
+        [
+            (330 * 60, 0, "1970-01-02T05:30:00+05:30"),
+            (345 * 60, 0, "1970-01-02T05:45:00+05:45"),
+            (-210 * 60, 0, "1970-01-01T20:30:00-03:30"),
+            (-240 * 60, 1, "1970-01-01T20:00:00-04:00"),
+            (30 * 60, 0, "1970-01-02T00:30:00+00:30"),
+            (-30 * 60, 0, "1970-01-01T23:30:00-00:30"),
+            (0, 0, "1970-01-02T00:00:00+00:00"),
+            # Monrovia was 44 minutes and 30 seconds behind UTC in 1970.
+            (-2670, 0, "1970-01-02T00:00:00Z"),
+        ],
+    )
+    def test_date_time_local_offset(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        offset_seconds: int,
+        is_dst: int,
+        expected: str,
+    ) -> None:
+        def localtime(t: int) -> time.struct_time:
+            fields = time.gmtime(t + offset_seconds)
+            return time.struct_time(
+                (*fields[:8], is_dst), {"tm_gmtoff": offset_seconds}
+            )
 
-        def ablocaltime(t):
-            from time import gmtime
-
-            res = gmtime(t)
-            return res
-
-        util.localtime = ablocaltime
-        res = util.date_time(t, local_time_zone=True)
-        assert res is not t
+        monkeypatch.setattr(util, "localtime", localtime)
+        result = util.date_time(86400, local_time_zone=True)
+        assert result == expected
+        assert util.parse_date_time(result) == 86400
 
 
 class TestUtilTermConvert:
