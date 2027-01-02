@@ -454,3 +454,47 @@ def test_select_empty_solution_rows(
     assert len(result) == len(expected_rows)
     assert len(result.bindings) == len(expected_rows)
     assert list(result) == expected_rows
+
+
+@pytest.mark.parametrize("format", ["csv", "tsv"])
+@pytest.mark.parametrize("as_text", [False, True])
+@pytest.mark.parametrize(
+    "value",
+    ["a\u2028b", "a\u2029b", "a\x85b", "a\x0bb", "a\x0cb", "a\x1cb", "a\nb", "a\r\nb"],
+)
+def test_line_separators_round_trip(format: str, as_text: bool, value: str) -> None:
+    """Only CR and LF end a row, other Unicode line boundaries are plain text."""
+    variables = [Variable("x"), Variable("y")]
+    result = Result("SELECT")
+    result.vars = variables
+    result.bindings = [
+        {variables[0]: Literal(value), variables[1]: Literal("c")},
+        {variables[0]: Literal("d"), variables[1]: Literal(value)},
+    ]
+
+    data = result.serialize(format=format)
+    assert data is not None
+    source = StringIO(data.decode("utf-8"), newline="") if as_text else BytesIO(data)
+    parsed = Result.parse(source, format=format)
+
+    assert parsed.vars == result.vars
+    assert parsed.bindings == result.bindings
+
+
+@pytest.mark.parametrize(
+    ("format", "data", "value"),
+    [
+        ("csv", 'x\r\n"a\u2028b\r\nc"\r\n', "a\u2028b\r\nc"),
+        ("tsv", '?x\n"a\u2028b"\n', "a\u2028b"),
+    ],
+)
+def test_incremental_result_reads(format: str, data: str, value: str) -> None:
+    class ShortReader(BytesIO):
+        def read(self, size: int | None = -1, /) -> bytes:
+            assert size is not None and size >= 0
+            return super().read(min(size, 1))
+
+    source = ShortReader(data.encode())
+    result = Result.parse(source, format=format)
+    assert result.bindings == [{Variable("x"): Literal(value)}]
+    assert not source.closed

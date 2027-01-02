@@ -35,6 +35,7 @@ from rdflib.plugins.sparql.parser import (
     Var,
 )
 from rdflib.plugins.sparql.parserutils import Comp, CompValue, Param
+from rdflib.plugins.sparql.results import _result_text
 from rdflib.query import Result, ResultParser, ResultSerializer
 from rdflib.term import (
     BNode,
@@ -86,10 +87,7 @@ class TSVResultParser(ResultParser):
 
     # type error: Signature of "parse" incompatible with supertype "ResultParser"  [override]
     def parse(self, source: IO, content_type: typing.Optional[str] = None) -> Result:  # type: ignore[override]
-        if isinstance(source.read(0), bytes):
-            # if reading from source returns bytes do utf-8 decoding
-            # type error: Incompatible types in assignment (expression has type "StreamReader", variable has type "IO[Any]")
-            source = codecs.getreader("utf-8")(source)  # type: ignore[assignment]
+        source = _result_text(source)
 
         r = Result("SELECT")
 
