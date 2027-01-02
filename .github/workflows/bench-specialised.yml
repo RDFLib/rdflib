@@ -1,4 +1,4 @@
-name: Specialised jobs extensive and lxml on 3.14
+name: Specialised job comparison
 on:
   push:
     branches: [bench/specialised-py314-12]
@@ -6,145 +6,81 @@ on:
 permissions:
   contents: read
   actions: read
-env:
-  FORCE_COLOR: 1
 jobs:
-  validate:
-    if: ${{ github.event_name != 'pull_request' || github.base_ref != 'main' }}
-    permissions:
-      contents: read
-    runs-on: >-
-      ${{ matrix.os == 'macos-latest' && 'blacksmith-6vcpu-macos-latest' ||
-          matrix.os == 'windows-latest' && 'blacksmith-4vcpu-windows-2025' ||
-          'blacksmith-4vcpu-ubuntu-2604' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        # This is used for injecting additional tests for a specific python
-        # version and OS.
-        suffix: [""]
-        include:
-          - python-version: "3.14"
-            os: ubuntu-latest
-            extensive-tests: true
-            suffix: "-extensive"
-          - python-version: "3.11"
-            os: ubuntu-latest
-            extensive-tests: true
-            PREPARATION: "sudo apt-get install -y libxml2-dev libxslt1-dev"
-            suffix: "-extensive-min"
-            TOXENV_SUFFIX: "-min"
-          - python-version: "3.14"
-            os: ubuntu-latest
-            TOX_EXTRA_COMMAND: "ruff format --check --diff ./rdflib"
-            suffix: "-lxml"
-            TOXENV_SUFFIX: "-lxml"
-          - python-version: "3.11"
-            os: ubuntu-latest
-            TOXENV_SUFFIX: "-docs"
-    steps: &validation-steps
-      - uses: actions/checkout@v7
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: false
-      - name: Install Task
-        uses: go-task/setup-task@v2
-        with:
-          # An exact version skips setup-task's GitHub API lookup.
-          version: 3.54.0
-      - name: Refresh APT package lists
-        if: ${{ matrix.extensive-tests }}
-        run: sudo apt-get update
-      - name: Run preparation
-        if: ${{ matrix.PREPARATION }}
-        shell: bash
-        run: |
-          ${{ matrix.PREPARATION }}
-      - name: Select coverage
-        id: coverage
-        shell: bash
-        run: |
-          python devtools/coverage_policy.py "${{ github.job }}" "${{ matrix.python-version }}" "${{ matrix.suffix }}" >> "$GITHUB_OUTPUT"
-      - name: Run validation
-        shell: bash
-        run: |
-          prefix="${{ matrix.python-version }}-${{ matrix.os }}${{ matrix.suffix }}-"
-          pytest_args=""
-          if [[ "${{ steps.coverage.outputs.enabled }}" == false ]]; then
-            pytest_args="--junit-xml=test_reports/${prefix}pytest-junit.xml"
-          fi
-          task \
-            OS=${{ matrix.os }} \
-            MATRIX_SUFFIX=${{ matrix.suffix }} \
-            EXTENSIVE=${{ matrix.extensive-tests || 'false' }} \
-            TOX_PYTHON_VERSION=${{ matrix.python-version }} \
-            TOXENV_SUFFIX=${{ matrix.TOXENV_SUFFIX }} \
-            TOX_JUNIT_XML_PREFIX="$prefix" \
-            TOX_PYTEST_ARGS="$pytest_args" \
-            gha:validate
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Only Linux jobs other than the docs build run container tests.
-          TOX_PYTEST_EXTRA_ARGS: >-
-            -n auto --dist=loadgroup
-            ${{ (matrix.os != 'ubuntu-latest' || matrix.TOXENV_SUFFIX == '-docs')
-                && '-m "not testcontainer"' || '' }}
-          TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
-      - name: Upload coverage data
-        if: ${{ steps.coverage.outputs.enabled == 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-${{ matrix.python-version }}-${{ matrix.os }}${{ matrix.suffix }}
-          path: .coverage.*
-          include-hidden-files: true
-          if-no-files-found: error
-          # Cover GitHub's 30-day workflow rerun window plus a one-day buffer.
-          retention-days: 31
-      - uses: actions/upload-artifact@v7
-        if: ${{ (success() || failure()) }}
-        with:
-          name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-mypy-junit-xml
-          path: test_reports/*-mypy-junit.xml
-      - uses: actions/upload-artifact@v7
-        if: ${{ (success() || failure()) }}
-        with:
-          name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-pytest-junit-xml
-          path: test_reports/*-pytest-junit.xml
-
-  coverage:
-    permissions:
-      contents: read
-      actions: read
-    needs: [validate]
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+  compare:
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: '3.13'
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
-      - name: Install coverage tools
+      - name: Check workflow assumptions
+        run: |
+          uv lock --check
+          uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_coverage_artifacts.py
+          uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_ci_gate.py
+      - uses: actions/download-artifact@v8
+        with:
+          path: before
+          run-id: 53254088915
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          path: after
+          run-id: 53254282963
+          github-token: ${{ github.token }}
+      - name: Check test identities, outcomes and executed coverage
+        if: always()
         run: |
           uv sync --frozen --only-group coverage --no-install-project
-      - name: Download coverage data
-        uses: actions/download-artifact@v8
-        with:
-          pattern: coverage-*
-          path: .coverage-artifacts
-      - name: Combine and validate coverage data
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" > .coverage-artifacts.json
-          uv run --frozen --only-group coverage python devtools/coverage_artifacts.py .coverage-artifacts.json .coverage-artifacts
-          uv run --frozen --only-group coverage coverage report
-          uv run --frozen --only-group coverage coverage json -o totals.json
-          python -c "import json; print('TOTALS',json.load(open('totals.json'))['totals'])"
+          .venv/bin/python - <<'PY'
+          from pathlib import Path
+          import json,sys,subprocess
+          from collections import Counter
+          import xml.etree.ElementTree as ET
+          def key(name):
+              for suffix in ('-extensive','-lxml'):
+                  if name.endswith(suffix):
+                      return suffix
+              return name
+          def read(root):
+              jobs={}
+              for p in Path(root).glob('*-pytest-junit-xml/*.xml'):
+                  k=key(p.parent.name.removesuffix('-pytest-junit-xml'))
+                  cases=ET.parse(p).iter('testcase')
+                  jobs[k]=Counter((t.get('classname'),t.get('name'),next((c.tag for c in t if c.tag in ('skipped','failure','error')),'passed')) for t in cases)
+              files={key(p.parent.name.removeprefix('coverage-')):p for p in Path(root).glob('coverage-*/.coverage.*')}
+              print('REPORTS',root,len(jobs),sum(sum(j.values()) for j in jobs.values()),len(files))
+              return jobs,files
+          def measure(label,files):
+              def cov(*args):
+                  subprocess.run([sys.executable,'-m','coverage',*args],check=True)
+              Path('.coverage').unlink(missing_ok=True)
+              cov('combine','--keep',*map(str,files.values()))
+              cov('json','-o','report.json')
+              data=json.loads(Path('report.json').read_text())
+              print('TOTALS',label,data['totals'])
+              return {(f,k,str(v)) for f,d in data['files'].items() for k in ('executed_lines','executed_branches') for v in d[k]}
+          a,b=read('before')
+          c,d=read('after')
+          assert a.keys()==c.keys() and len(a)==18
+          for k in sorted(a):
+              if a[k]!=c[k]:
+                  print('CHANGED',k,list((a[k]-c[k]).items())[:10],list((c[k]-a[k]).items())[:10])
+          assert b.keys()==d.keys() and len(b)==9
+          x=measure('base',b)
+          y=measure('new',d)
+          z=measure('swap',b|{k:d[k] for k in ('-extensive','-lxml')})
+          w=measure('reverse',d|{k:b[k] for k in ('-extensive','-lxml')})
+          for label,left,right in [('full',x,y),('controlled',x,z),('reverse',w,y)]:
+              print('DIFF',label,len(left-right),len(right-left))
+              for side,delta in [('LOST',left-right),('GAINED',right-left)]:
+                  print(side,label,Counter((f,k) for f,k,v in delta).most_common(10),sorted(delta)[:10])
+          assert a==c
+          PY
