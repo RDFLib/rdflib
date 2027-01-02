@@ -1,4 +1,4 @@
-name: uv preparation benchmark
+name: Windows pytest benchmark
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
@@ -11,8 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [standard, reduced]
-        rep: [1, 2, 3]
+        python: ['3.11', '3.12', '3.13', '3.14', '3.15']
     runs-on: blacksmith-4vcpu-windows-2025
     steps:
       - uses: actions/checkout@v7
@@ -21,27 +20,28 @@ jobs:
           ref: 9a16730d549308b23c592a5aa3c62bd3c3069e70
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: ${{ matrix.python }}
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
       - uses: go-task/setup-task@v2
         with:
           version: 3.54.0
-      - name: Configure trial
-        shell: python
-        run: |
-          from pathlib import Path
-          p = Path('tox.ini')
-          s = p.read_text()
-          if '${{ matrix.mode }}' == 'reduced':
-              assert 'python -m pip freeze' in s and ' --group=lint ' in s
-              s = s.replace('python -m pip freeze', 'uv pip freeze --python "{envpython}"', 1)
-              s = s.replace(' --group=lint ', ' --no-install-package pip-tools --no-install-package pip ', 1)
-          p.write_text(s)
-      - name: Run validation
+      - name: Compare branch coverage with uninstrumented tests
         shell: bash
         env:
-          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup -m "not testcontainer"'
+          PY: ${{ matrix.python }}
+          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup -m "not testcontainer" --durations=8'
         run: |
-          task OS=windows-latest EXTENSIVE=false TOX_PYTHON_VERSION=3.11 TOX_JUNIT_XML_PREFIX=3.11-windows-latest- gha:validate
+          set -eu
+          validate() {
+            task OS=windows-latest EXTENSIVE=false TOX_PYTHON_VERSION="$PY" TOX_JUNIT_XML_PREFIX="$PY-windows-latest-" "$@" gha:validate
+          }
+          validate
+          pythonexe=".tox/py${PY/./}/Scripts/python.exe"
+          "$pythonexe" -m coverage debug sys
+          "$pythonexe" -m coverage json --data-file=".coverage.windows-latest-$PY" -o first.json
+          validate 'TOX_PYTEST_ARGS=--junit-xml=test_reports/no-coverage.xml --no-cov'
+          validate
+          "$pythonexe" -m coverage json --data-file=".coverage.windows-latest-$PY" -o second.json
+          "$pythonexe" -c "import json; print('TOTALS',*[json.load(open(p))['totals'] for p in ['first.json','second.json']])"
