@@ -1,69 +1,74 @@
-name: Specialised Linux coverage benchmark
+name: Coverage contribution benchmark
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
     paths: [.github/workflows/bench-uv-preparation.yml]
 permissions:
   contents: read
+  actions: read
 jobs:
-  validation:
-    timeout-minutes: 15
+  compare:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 6
     strategy:
-      fail-fast: false
       matrix:
         include:
-          - variant: '-extensive'
-            extensive: true
-          - variant: '-extensive-min'
-            extensive: true
-            suffix: '-min'
-          - variant: '-lxml'
-            suffix: '-lxml'
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+          - run: '53171718781'
+            revision: 9a16730d549308b23c592a5aa3c62bd3c3069e70
+          - run: '53169578322'
+            revision: 4fbe802007e520d725281f81fa6c3c9d098ed5b2
+          - run: '53103432351'
+            revision: 6af3c0ed00035059931fb5bb568ee0ba5e5777df
+          - run: '53077206188'
+            revision: e8babb5e6307068101b2348c51c3d3b0a8c5f6f6
+          - run: '52995091666'
+            revision: b6b06181598296ae9b8e6cfba682c59f998b58e4
+          - run: '52928679561'
+            revision: ac8805b20a6d70c1e2cb44766b466393482de653
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: 9a16730d549308b23c592a5aa3c62bd3c3069e70
+          ref: ${{ matrix.revision }}
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: '3.13'
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
-      - uses: go-task/setup-task@v2
+      - uses: actions/download-artifact@v8
         with:
-          version: 3.54.0
-      - if: matrix.extensive
-        run: sudo apt-get update
-      - if: matrix.suffix == '-min'
-        run: sudo apt-get install -y libxml2-dev libxslt1-dev
-      - name: Compare pytest with and without coverage
-        shell: bash
-        env:
-          PY: '3.11'
-          PLATFORM: ubuntu-latest
-          ENV_SUFFIX: ${{ matrix.suffix }}
-          VARIANT: ${{ matrix.variant }}
-          EXT: ${{ matrix.extensive || 'false' }}
-          TOX_EXTRA_COMMAND: ${{ matrix.suffix == '-lxml' && 'ruff format --check --diff ./rdflib' || '' }}
-          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup'
+          pattern: coverage-*
+          path: artifacts
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - name: Compare executed lines and branches
         run: |
-          set -eu
-          for mode in first plain repeat; do
-            echo "TRIAL $mode $PY $PLATFORM $ENV_SUFFIX"
-            flags="--junit-xml=test_reports/$mode-pytest-junit.xml"
-            if [ "$mode" != plain ]; then flags="$flags --cov --cov-report="; fi
-            rm -f ".coverage.$PLATFORM-$PY$VARIANT"
-            task OS="$PLATFORM" EXTENSIVE="$EXT" MATRIX_SUFFIX="$VARIANT" TOX_PYTHON_VERSION="$PY" TOXENV_SUFFIX="$ENV_SUFFIX" TOX_JUNIT_XML_PREFIX="$mode-" TOX_PYTEST_ARGS="$flags" gha:validate
-            test -s "test_reports/$mode-pytest-junit.xml"
-            if [ "$ENV_SUFFIX" != -min ]; then test -s "test_reports/$mode-mypy-junit.xml"; fi
-            if [ "$mode" = plain ]; then test ! -e ".coverage.$PLATFORM-$PY$VARIANT"; else test -s ".coverage.$PLATFORM-$PY$VARIANT"; fi
-          done
-          python - <<'PY'
-          from xml.etree import ElementTree as ET
-          def cases(mode):
-              return sorted((t.get('classname'),t.get('name')) for t in ET.parse('test_reports/'+mode+'-pytest-junit.xml').iter('testcase'))
-          assert cases('first') == cases('plain') == cases('repeat')
-          print('MATCHED',len(cases('plain')))
+          uv sync --frozen --only-group coverage --no-install-project
+          .venv/bin/python - <<'PY'
+          import sys, subprocess, json
+          from pathlib import Path
+          paths=sorted(Path('artifacts').glob('coverage-*/.coverage.*'))
+          assert len(paths) in (18,19), paths
+          def measure(label, files):
+              def cov(*args):
+                  subprocess.run([sys.executable,'-m','coverage',*args],check=True)
+              Path('.coverage').unlink(missing_ok=True)
+              cov('combine','--keep',*map(str,files))
+              cov('json','-o','report.json')
+              report=json.loads(Path('report.json').read_text())
+              print('RESULT',label,len(files),report['totals'],flush=True)
+              return {(f,k,str(v)) for f,d in report['files'].items() for k in ('executed_lines','executed_branches') for v in d[k]}
+          all_hits=measure('full',paths)
+          def check(label, skip):
+              selected=[p for p in paths if not skip(p.parent.name.removeprefix('coverage-'))]
+              hits=measure(label,selected)
+              print('DELTA',label,len(selected),len(all_hits-hits),sorted(all_hits-hits)[:4],flush=True)
+          def old(n): return n.startswith(('3.11-','3.12-','3.13-')) and n.endswith('-latest')
+          check('win-linux',lambda n: old(n) and 'macos' not in n)
+          check('win-linux-keepdocs',lambda n: old(n) and 'macos' not in n and n!='3.11-ubuntu-latest')
+          check('old-keepmac311',lambda n: old(n) and n!='3.11-macos-latest')
+          check('all-old',old)
+          check('keep-extensive',lambda n: old(n) or n.endswith(('-extensive-min','-lxml')))
+          check('only-modern',lambda n: n.startswith(('3.11-', '3.12-', '3.13-')))
           PY
