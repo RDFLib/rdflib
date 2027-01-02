@@ -1,4 +1,4 @@
-name: Reproduce the Turtle coverage gap
+name: Full validation baseline
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
@@ -6,77 +6,154 @@ on:
 permissions:
   contents: read
   actions: read
+env:
+  FORCE_COLOR: 1
 jobs:
-  compare:
-    runs-on: blacksmith-2vcpu-ubuntu-2604
-    timeout-minutes: 6
+  validate:
+    if: ${{ github.event_name != 'pull_request' || github.base_ref != 'main' }}
+    permissions:
+      contents: read
+    runs-on: >-
+      ${{ matrix.os == 'macos-latest' && 'blacksmith-6vcpu-macos-latest' ||
+          matrix.os == 'windows-latest' && 'blacksmith-4vcpu-windows-2025' ||
+          'blacksmith-4vcpu-ubuntu-2604' }}
     strategy:
+      fail-fast: false
       matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # This is used for injecting additional tests for a specific python
+        # version and OS.
+        suffix: [""]
         include:
-          - run: '52995091666'
-            revision: b6b06181598296ae9b8e6cfba682c59f998b58e4
+          - python-version: "3.11"
+            os: ubuntu-latest
+            extensive-tests: true
+            suffix: "-extensive"
+          - python-version: "3.11"
+            os: ubuntu-latest
+            extensive-tests: true
+            PREPARATION: "sudo apt-get install -y libxml2-dev libxslt1-dev"
+            suffix: "-extensive-min"
+            TOXENV_SUFFIX: "-min"
+          - python-version: "3.11"
+            os: ubuntu-latest
+            TOX_EXTRA_COMMAND: "ruff format --check --diff ./rdflib"
+            suffix: "-lxml"
+            TOXENV_SUFFIX: "-lxml"
+          - python-version: "3.11"
+            os: ubuntu-latest
+            TOXENV_SUFFIX: "-docs"
+    steps: &validation-steps
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 9a16730d549308b23c592a5aa3c62bd3c3069e70
+      - name: Include the regression from PR 3996
+        shell: python
+        run: |
+          from pathlib import Path
+          p = Path("test/test_serializers/test_serializer_turtle.py")
+          p.write_text(p.read_text().replace("def test_turtle_undeclared_prefix_when_using_base()", "def test_turtle_prefix_rewrite_skips_occupied_prefixes() -> None:\n    graph = Graph()\n    first = Namespace(\"https://example.org/first/\")\n    second = Namespace(\"https://example.org/second/\")\n    third = Namespace(\"https://example.org/third/\")\n    graph.bind(\"p_9\", first)\n    graph.bind(\"pp_9\", second)\n    graph.bind(\"_9\", third)\n    # One triple reserves both alternatives before the object needs a rewrite.\n    graph.add((first.s, second.p, third.o))\n\n    output = graph.serialize(format=\"turtle\")\n\n    assert \"ppp_9:o\" in output\n    assert isomorphic(graph, Graph().parse(data=output, format=\"turtle\"))\n\n\n" + "def test_turtle_undeclared_prefix_when_using_base()"))
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Install Task
+        uses: go-task/setup-task@v2
+        with:
+          # An exact version skips setup-task's GitHub API lookup.
+          version: 3.54.0
+      - name: Refresh APT package lists
+        if: ${{ matrix.extensive-tests }}
+        run: sudo apt-get update
+      - name: Run preparation
+        if: ${{ matrix.PREPARATION }}
+        shell: bash
+        run: |
+          ${{ matrix.PREPARATION }}
+      - name: Run validation
+        shell: bash
+        run: |
+          task \
+            OS=${{ matrix.os }} \
+            MATRIX_SUFFIX=${{ matrix.suffix }} \
+            EXTENSIVE=${{ matrix.extensive-tests || 'false' }} \
+            TOX_PYTHON_VERSION=${{ matrix.python-version }} \
+            TOXENV_SUFFIX=${{ matrix.TOXENV_SUFFIX }} \
+            TOX_JUNIT_XML_PREFIX=${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}- \
+            gha:validate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Only Linux jobs other than the docs build run container tests.
+          TOX_PYTEST_EXTRA_ARGS: >-
+            -n auto --dist=loadgroup
+            ${{ (matrix.os != 'ubuntu-latest' || matrix.TOXENV_SUFFIX == '-docs')
+                && '-m "not testcontainer"' || '' }}
+          TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
+      - name: Upload coverage data
+        if: ${{ github.job == 'validate' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.python-version }}-${{ matrix.os }}${{ matrix.suffix }}
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+          # Cover GitHub's 30-day workflow rerun window plus a one-day buffer.
+          retention-days: 31
+      - uses: actions/upload-artifact@v7
+        if: ${{ (success() || failure()) }}
+        with:
+          name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-mypy-junit-xml
+          path: test_reports/*-mypy-junit.xml
+      - uses: actions/upload-artifact@v7
+        if: ${{ (success() || failure()) }}
+        with:
+          name: ${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}-pytest-junit-xml
+          path: test_reports/*-pytest-junit.xml
+
+  coverage:
+    permissions:
+      contents: read
+      actions: read
+    needs: [validate]
+    outputs:
+      artifact_id: ${{ steps.stage.outputs.artifact-id }}
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: ${{ matrix.revision }}
+          ref: 9a16730d549308b23c592a5aa3c62bd3c3069e70
+      - name: Include the regression from PR 3996
+        shell: python
+        run: |
+          from pathlib import Path
+          p = Path("test/test_serializers/test_serializer_turtle.py")
+          p.write_text(p.read_text().replace("def test_turtle_undeclared_prefix_when_using_base()", "def test_turtle_prefix_rewrite_skips_occupied_prefixes() -> None:\n    graph = Graph()\n    first = Namespace(\"https://example.org/first/\")\n    second = Namespace(\"https://example.org/second/\")\n    third = Namespace(\"https://example.org/third/\")\n    graph.bind(\"p_9\", first)\n    graph.bind(\"pp_9\", second)\n    graph.bind(\"_9\", third)\n    # One triple reserves both alternatives before the object needs a rewrite.\n    graph.add((first.s, second.p, third.o))\n\n    output = graph.serialize(format=\"turtle\")\n\n    assert \"ppp_9:o\" in output\n    assert isomorphic(graph, Graph().parse(data=output, format=\"turtle\"))\n\n\n" + "def test_turtle_undeclared_prefix_when_using_base()"))
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version: "3.13"
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
-      - uses: actions/download-artifact@v8
+      - name: Install coverage tools
+        run: |
+          uv sync --frozen --only-group coverage --no-install-project
+      - name: Download coverage data
+        uses: actions/download-artifact@v8
         with:
           pattern: coverage-*
-          path: artifacts
-          run-id: ${{ matrix.run }}
-          github-token: ${{ github.token }}
-      - name: Compare executed lines and branches
+          path: .coverage-artifacts
+      - name: Combine and validate coverage data
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cat > test/test_prefix_collision.py <<'PY'
-          from rdflib import Graph, Namespace
-          from rdflib.compare import isomorphic
-          def test_turtle_prefix_rewrite_skips_occupied_prefixes() -> None:
-              graph = Graph()
-              first = Namespace("https://example.org/first/")
-              second = Namespace("https://example.org/second/")
-              third = Namespace("https://example.org/third/")
-              graph.bind("p_9", first)
-              graph.bind("pp_9", second)
-              graph.bind("_9", third)
-              # One triple reserves both alternatives before the object needs a rewrite.
-              graph.add((first.s, second.p, third.o))
-          
-              output = graph.serialize(format="turtle")
-          
-              assert "ppp_9:o" in output
-              assert isomorphic(graph, Graph().parse(data=output, format="turtle"))
-          PY
-          uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl --cov --cov-report= test/test_prefix_collision.py
-          mkdir isolated && mv .coverage isolated/.coverage.regression
-          .venv/bin/python - <<'PY'
-          import sys, subprocess, json
-          from pathlib import Path
-          paths=sorted(Path('artifacts').glob('coverage-*/.coverage.*'))
-          assert len(paths) in (18,19), paths
-          def measure(label, files):
-              def cov(*args):
-                  subprocess.run([sys.executable,'-m','coverage',*args],check=True)
-              Path('.coverage').unlink(missing_ok=True)
-              cov('combine','--keep',*map(str,files))
-              cov('json','-o','report.json')
-              report=json.loads(Path('report.json').read_text())
-              print('RESULT',label,len(files),report['totals'],flush=True)
-              return {(f,k,str(v)) for f,d in report['files'].items() for k in ('executed_lines','executed_branches') for v in d[k]}
-          all_hits=measure('full',paths)
-          nine=[p for p in paths if not (p.parent.name.startswith(('coverage-3.11-', 'coverage-3.12-', 'coverage-3.13-')) and p.parent.name.endswith('-latest'))]
-          assert len(nine)==9
-          baseline=measure('nine',nine)
-          extra=Path('isolated/.coverage.regression')
-          fixed=measure('nine-with-regression',nine+[extra])
-          full=measure('eighteen-with-regression',paths+[extra])
-          print('BEFORE',sorted(all_hits-baseline))
-          print('AFTER',sorted(full-fixed))
-          assert len(all_hits-baseline)==2 and full==fixed and all_hits<=fixed
-          PY
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" > .coverage-artifacts.json
+          uv run --frozen --only-group coverage python devtools/coverage_artifacts.py .coverage-artifacts.json .coverage-artifacts
+          uv run --frozen --only-group coverage coverage report
+          uv run --frozen --only-group coverage coverage json -o totals.json
+          python -c "import json; print('TOTALS',json.load(open('totals.json'))['totals'])"
