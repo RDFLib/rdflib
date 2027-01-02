@@ -289,3 +289,84 @@ def test_request_separators_and_prologues(request_text: str, expected: int) -> N
     graph = Graph()
     graph.update(request_text)
     assert len(graph) == expected
+
+
+@pytest.mark.parametrize("graph_factory", [ConjunctiveGraph, Dataset])
+def test_clear_default_preserves_named_graphs(
+    graph_factory: Callable[[], ConjunctiveGraph],
+) -> None:
+    """CLEAR DEFAULT must remove triples only from the default graph, not named graphs.
+
+    See https://github.com/RDFLib/rdflib/issues/1275
+    """
+    ds = graph_factory()
+    named_id = URIRef("https://example.org/g1")
+    default_triple = (EGDO.s1, EGDO.p1, Literal("default"))
+    named_triple = (EGDO.s2, EGDO.p2, Literal("named"))
+    ds.add(default_triple)
+    ds.get_context(named_id).add(named_triple)
+
+    ds.update("CLEAR DEFAULT")
+
+    assert len(ds.default_graph) == 0
+    assert list(ds.get_context(named_id)) == [named_triple]
+
+
+@pytest.mark.parametrize("graph_factory", [ConjunctiveGraph, Dataset])
+def test_clear_named_preserves_default_graph(
+    graph_factory: Callable[[], ConjunctiveGraph],
+) -> None:
+    """CLEAR NAMED must remove triples only from named graphs, not the default graph."""
+    ds = graph_factory()
+    named_id = URIRef("https://example.org/g1")
+    default_triple = (EGDO.s1, EGDO.p1, Literal("default"))
+    named_triple = (EGDO.s2, EGDO.p2, Literal("named"))
+    ds.add(default_triple)
+    ds.get_context(named_id).add(named_triple)
+
+    ds.update("CLEAR NAMED")
+
+    assert list(ds.default_graph) == [default_triple]
+    assert len(ds.get_context(named_id)) == 0
+
+
+@pytest.mark.parametrize("graph_factory", [ConjunctiveGraph, Dataset])
+def test_drop_and_copy_default_and_named(
+    graph_factory: Callable[[], ConjunctiveGraph],
+) -> None:
+    """DROP DEFAULT/NAMED and ADD/COPY/MOVE DEFAULT target default_graph, not union."""
+    ds = graph_factory()
+    g1 = URIRef("https://example.org/g1")
+    g2 = URIRef("https://example.org/g2")
+    default_triple = (EGDO.s1, EGDO.p1, Literal("default"))
+    named_triple = (EGDO.s2, EGDO.p2, Literal("named"))
+    ds.add(default_triple)
+    ds.get_context(g1).add(named_triple)
+
+    ds.update(f"ADD DEFAULT TO <{g2}>")
+    assert list(ds.get_context(g2)) == [default_triple]
+
+    ds.update("DROP DEFAULT")
+    assert len(ds.default_graph) == 0
+    assert list(ds.get_context(g1)) == [named_triple]
+    assert list(ds.get_context(g2)) == [default_triple]
+
+    ds.update(f"COPY <{g1}> TO DEFAULT")
+    assert list(ds.default_graph) == [named_triple]
+
+    ds.update("DROP NAMED")
+    assert list(ds.default_graph) == [named_triple]
+    assert len(ds.get_context(g1)) == 0
+    assert len(ds.get_context(g2)) == 0
+
+    ds.update(f"MOVE DEFAULT TO <{g1}>")
+    assert len(ds.default_graph) == 0
+    assert list(ds.get_context(g1)) == [named_triple]
+
+
+def test_clear_default_on_plain_graph() -> None:
+    """CLEAR DEFAULT on a plain Graph still clears the graph."""
+    g = Graph()
+    g.add((EGDO.s1, EGDO.p1, Literal("v")))
+    g.update("CLEAR DEFAULT")
+    assert len(g) == 0

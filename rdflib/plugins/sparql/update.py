@@ -33,9 +33,16 @@ def _resolve_triples(
     ]
 
 
+def _default_graph(ctx: QueryContext) -> Graph:
+    """Return the target default graph, unwrapping a union dataset context."""
+    if ctx._dataset is not None and ctx.graph is ctx._dataset:
+        return ctx.dataset.default_graph
+    return ctx.graph  # type: ignore[return-value]
+
+
 def _graphOrDefault(ctx: QueryContext, g: str) -> Graph | None:
     if g == "DEFAULT":
-        return ctx.graph
+        return _default_graph(ctx)
     else:
         return ctx.dataset.get_context(_resolve_term(ctx, g))
 
@@ -45,15 +52,10 @@ def _graphAll(ctx: QueryContext, g: str) -> Sequence[Graph]:
     return a list of graphs
     """
     if g == "DEFAULT":
-        # type error: List item 0 has incompatible type "Optional[Graph]"; expected "Graph"
-        return [ctx.graph]  # type: ignore[list-item]
+        return [_default_graph(ctx)]
     elif g == "NAMED":
-        return [
-            # type error: Item "None" of "Optional[Graph]" has no attribute "identifier"
-            c
-            for c in ctx.dataset.graphs()
-            if c.identifier != ctx.graph.identifier  # type: ignore[union-attr]
-        ]
+        default_id = _default_graph(ctx).identifier
+        return [c for c in ctx.dataset.graphs() if c.identifier != default_id]
     elif g == "ALL":
         return list(ctx.dataset.graphs())
     else:
