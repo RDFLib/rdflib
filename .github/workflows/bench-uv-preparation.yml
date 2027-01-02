@@ -6,45 +6,42 @@ on:
 permissions:
   contents: read
 jobs:
-  timings:
-    timeout-minutes: 12
+  validation:
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        runner: [blacksmith-4vcpu-windows-2025]
-        rep: [1, 2]
-        include:
-          - runner: blacksmith-4vcpu-ubuntu-2604
-            rep: 1
-          - runner: blacksmith-4vcpu-ubuntu-2604
-            rep: 4
-    runs-on: ${{ matrix.runner }}
+        mode: [standard, reduced]
+        rep: [1, 2, 3]
+    runs-on: blacksmith-4vcpu-windows-2025
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: 4fbe802007e520d725281f81fa6c3c9d098ed5b2
+          ref: 9a16730d549308b23c592a5aa3c62bd3c3069e70
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
-      - name: Compare local work at startup and later
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.54.0
+      - name: Configure trial
         shell: python
         run: |
-          import tempfile,time,os,hashlib
           from pathlib import Path
-          root=Path(tempfile.mkdtemp())
-          t=time.perf_counter()
-          payload=os.urandom(4*1024)
-          block=payload*1024
-          for target in [0,20,45,65]:
-              time.sleep(max(0,t+target-time.perf_counter()))
-              a=time.perf_counter()
-              for _ in range(32):
-                  hashlib.sha256(block).digest()
-              b=time.perf_counter()
-              (root/f'{target}.bin').write_bytes(block)
-              c=time.perf_counter()
-              for i in range(1024):
-                  (root/f'{target}-{i}.bin').write_bytes(payload)
-              d=time.perf_counter()
-              print('PROBE file',target,'hash,bulk,small ms',*[round(n*1000) for n in (b-a,c-b,d-c)],flush=True)
+          p = Path('tox.ini')
+          s = p.read_text()
+          if '${{ matrix.mode }}' == 'reduced':
+              assert 'python -m pip freeze' in s and ' --group=lint ' in s
+              s = s.replace('python -m pip freeze', 'uv pip freeze --python "{envpython}"', 1)
+              s = s.replace(' --group=lint ', ' --no-install-package pip-tools --no-install-package pip ', 1)
+          p.write_text(s)
+      - name: Run validation
+        shell: bash
+        env:
+          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup -m "not testcontainer"'
+        run: |
+          task OS=windows-latest EXTENSIVE=false TOX_PYTHON_VERSION=3.11 TOX_JUNIT_XML_PREFIX=3.11-windows-latest- gha:validate
