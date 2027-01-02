@@ -1585,3 +1585,30 @@ def test_min_max_return_a_blank_node() -> None:
     (row,) = Graph().query(query).bindings
     assert isinstance(row[Variable("min")], BNode)
     assert row[Variable("min")] == row[Variable("max")]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * WHERE { ?s a rdfs:Class } VALUES (?s ?n) { (rdfs:Class 1) }",
+        "SELECT ?s ?n { { SELECT * { ?s a rdfs:Class } VALUES (?s ?n) { (rdfs:Class 1) } } }",
+    ],
+    ids=["select", "subselect"],
+)
+def test_select_star_has_trailing_values_variables(query: str) -> None:
+    """The variables of a trailing VALUES clause are in the solutions of SELECT *."""
+    graph = Graph()
+    graph.add((RDFS.Class, RDF.type, RDFS.Class))
+    result = graph.query(query)
+    assert set(result.vars or ()) == {Variable("s"), Variable("n")}
+    assert result.bindings == [{Variable("s"): RDFS.Class, Variable("n"): Literal(1)}]
+
+
+def test_construct_uses_trailing_values_variables() -> None:
+    """A CONSTRUCT template can use the variables of a trailing VALUES clause."""
+    graph = Graph()
+    graph.add((RDFS.Class, RDF.type, RDFS.Class))
+    result = graph.query(
+        "CONSTRUCT { ?s rdfs:label ?n } WHERE { ?s a rdfs:Class } VALUES ?n { 1 }"
+    )
+    assert set(result) == {(RDFS.Class, RDFS.label, Literal(1))}
