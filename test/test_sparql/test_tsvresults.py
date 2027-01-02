@@ -161,7 +161,9 @@ def test_tabs_separate_columns_and_spaces_around_values_are_skipped(
     assert result.bindings == [bindings]
 
 
-def test_parse_tsv_from_bytes_skips_blank_lines() -> None:
+def test_parse_tsv_from_bytes_keeps_unbound_blank_line() -> None:
+    # SPARQL 1.1 TSV §4.1: one line per solution; an empty field is unbound.
+    # With a single variable, that empty field is a blank line.
     source = BytesIO(b"?x\n\n<urn:x1>\n")
 
     parser = TSVResultParser()
@@ -169,8 +171,67 @@ def test_parse_tsv_from_bytes_skips_blank_lines() -> None:
     assert result.vars is not None
     var_x = result.vars[0]
 
-    assert len(result.bindings) == 1
-    assert result.bindings[0][var_x] == URIRef("urn:x1")
+    assert result.bindings == [{}, {var_x: URIRef("urn:x1")}]
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        pytest.param(b"?x\n\n", [{}], id="single-unbound-row"),
+        pytest.param(b"?x\n", [], id="header-only"),
+        pytest.param(b"?x", [], id="header-without-newline"),
+        pytest.param(b"?x\t?y\n\t\n", [{}], id="two-column-unbound-row"),
+        pytest.param(b"?x\t?y\n", [], id="two-column-header-only"),
+        pytest.param(b"?x\r\n\r\n", [{}], id="crlf-single-unbound-row"),
+        pytest.param(b"?x\r\n", [], id="crlf-header-only"),
+        pytest.param(b"?x\n\n\n", [{}, {}], id="two-unbound-rows"),
+        pytest.param(
+            b"?x\n<urn:x1>\n\n",
+            [{Variable("x"): URIRef("urn:x1")}, {}],
+            id="bound-row-then-unbound-row",
+        ),
+        pytest.param(
+            b"?x\n<urn:x1>",
+            [{Variable("x"): URIRef("urn:x1")}],
+            id="bound-row-without-final-newline",
+        ),
+        pytest.param(b"?x\n \n", [{}], id="spaces-only-unbound-row"),
+        pytest.param(
+            b"?x\t?y\n\n",
+            [{}],
+            id="two-column-blank-line-is-unbound-row",
+        ),
+        pytest.param(
+            b"?x\t?y\n<urn:a>\t<urn:b>\n\n",
+            [
+                {
+                    Variable("x"): URIRef("urn:a"),
+                    Variable("y"): URIRef("urn:b"),
+                },
+                {},
+            ],
+            id="two-column-trailing-blank-line",
+        ),
+    ],
+)
+def test_tsv_empty_line_is_unbound_solution_not_eof(
+    data: bytes, expected: list[dict[Variable, URIRef]]
+) -> None:
+    result = Result.parse(BytesIO(data), format="tsv")
+    assert result.bindings == expected
+
+
+def test_single_unbound_variable_tsv_round_trip() -> None:
+    original = Result("SELECT")
+    original.vars = [Variable("x")]
+    original.bindings = [{}]
+
+    buffer = BytesIO()
+    original.serialize(destination=buffer, format="tsv")
+    assert buffer.getvalue() == b"?x\n\n"
+    buffer.seek(0)
+    parsed = Result.parse(buffer, format="tsv")
+    assert parsed.bindings == [{}]
 
 
 @pytest.mark.parametrize(
@@ -196,6 +257,7 @@ def test_crlf_line_endings() -> None:
 
     assert result.bindings == [
         {Variable("a"): URIRef("urn:a")},
+        {},
         {Variable("b"): URIRef("urn:b")},
     ]
 
