@@ -260,6 +260,7 @@ _DFNS_RESERVED_ATTRS: set[str] = {
 # This is a list of those attributes and items that should be ignored.
 _IGNORED_ATTR_LOOKUP: set[str] = {
     "_pytestfixturefunction",  # pytest tries to look this up on Defined namespaces
+    "_fields",  # pydoc tries to look this up to detect named tuples
     "_partialmethod",  # sphinx tries to look this up during autodoc generation
 }
 
@@ -285,15 +286,17 @@ class DefinedNamespaceMeta(type):
             )
         elif name in _IGNORED_ATTR_LOOKUP:
             raise KeyError()
+        # Raises AttributeError if there is no namespace, before any warning.
+        this_ns = cls._NS
         if (cls._warn or cls._fail) and name not in cls:
             if cls._fail:
-                raise AttributeError(f"term '{name}' not in namespace '{cls._NS}'")
+                raise AttributeError(f"term '{name}' not in namespace '{this_ns}'")
             else:
                 warnings.warn(
                     f"Code: {name} is not defined in namespace {cls.__name__}",
                     stacklevel=3,
                 )
-        return cls._NS[name]
+        return this_ns[name]
 
     def __getattr__(cls, name: str):
         if name in _IGNORED_ATTR_LOOKUP:
@@ -340,11 +343,14 @@ class DefinedNamespaceMeta(type):
         )
 
     def __dir__(cls) -> Iterable[str]:
+        """Return the names of the terms, as `dir()` is expected to.
+
+        Use `{RDF[name] for name in dir(RDF)}` to get the URIs of the terms.
+        """
         attrs = {str(x) for x in get_annotations(cls)}
         # Removing these as they should not be considered part of the namespace.
         attrs.difference_update(_DFNS_RESERVED_ATTRS)
-        values = {cls[str(x)] for x in attrs}
-        return values
+        return attrs
 
     def as_jsonld_context(self, pfx: str) -> dict:  # noqa: N804
         """Returns this DefinedNamespace as a JSON-LD 'context' object"""
