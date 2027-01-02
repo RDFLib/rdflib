@@ -255,9 +255,7 @@ class MatrixTest(unittest.TestCase):
         matrix = job["strategy"]["matrix"]
         matrix["python-version"].append("3.99")
         upload = next(
-            step
-            for step in job["steps"]
-            if step.get("name") == "Upload coverage data"
+            step for step in job["steps"] if step.get("name") == "Upload coverage data"
         )
         upload["with"]["name"] += "-new"
         self.assertEqual(
