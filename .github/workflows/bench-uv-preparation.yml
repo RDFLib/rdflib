@@ -54,7 +54,7 @@ jobs:
               assert isomorphic(graph, Graph().parse(data=output, format="turtle"))
           PY
           uv run --locked pytest -q --earl-output-dir /tmp/rdflib-earl --cov --cov-report= test/test_prefix_collision.py
-          mv .coverage .coverage.regression
+          mkdir isolated && mv .coverage isolated/.coverage.regression
           .venv/bin/python - <<'PY'
           import sys, subprocess, json
           from pathlib import Path
@@ -73,7 +73,7 @@ jobs:
           nine=[p for p in paths if not (p.parent.name.startswith(('coverage-3.11-', 'coverage-3.12-', 'coverage-3.13-')) and p.parent.name.endswith('-latest'))]
           assert len(nine)==9
           baseline=measure('nine',nine)
-          extra=Path('.coverage.regression')
+          extra=Path('isolated/.coverage.regression')
           fixed=measure('nine-with-regression',nine+[extra])
           full=measure('eighteen-with-regression',paths+[extra])
           print('BEFORE',sorted(all_hits-baseline))
