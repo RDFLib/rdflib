@@ -4,7 +4,8 @@ import logging
 import os
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Union
+from types import EllipsisType
+from typing import Any, Union
 
 import pytest
 
@@ -15,9 +16,6 @@ from test.utils import GraphHelper
 from test.utils.graph import cached_graph
 from test.utils.namespace import MF
 from test.utils.path import ctx_chdir
-
-if TYPE_CHECKING:
-    from builtins import ellipsis
 
 logger = logging.getLogger(__name__)
 
@@ -99,8 +97,8 @@ def test_chunk_by_size(tmp_path: Path):
 def test_chunking(
     tmp_path: Path,
     test_graph_path: Path,
-    max_triples: Union[ellipsis, int],
-    max_file_size_kb: Union[ellipsis, int, None],
+    max_triples: Union[EllipsisType, int],
+    max_file_size_kb: Union[EllipsisType, int, None],
     write_prefixes: bool,
     set_output_dir: bool,
     expected_file_count: int | tuple[int | None, int | None] | None,

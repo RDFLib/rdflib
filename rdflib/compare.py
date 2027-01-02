@@ -114,7 +114,7 @@ from typing import (
 )
 
 from rdflib.graph import ConjunctiveGraph, Graph, ReadOnlyGraphAggregate, _TripleType
-from rdflib.term import BNode, IdentifiedNode, Node, URIRef
+from rdflib.term import BNode, IdentifiedNode, Node
 
 if TYPE_CHECKING:
     from _hashlib import HASH
@@ -211,7 +211,7 @@ class IsomorphicGraph(ConjunctiveGraph):
 
 
 HashFunc = Callable[[str], int]
-ColorItem = tuple[Union[int, str], URIRef, Union[int, str]]
+ColorItem = tuple[Union[int, str], Node, Union[int, str]]
 ColorItemTuple = tuple[ColorItem, ...]
 HashCache = Optional[dict[ColorItemTuple, str]]
 Stats = dict[str, Union[int, str]]
@@ -264,15 +264,15 @@ class Color:
     def distinguish(self, W: Color, graph: Graph):  # noqa: N803
         colors: dict[str, Color] = {}
         for n in self.nodes:
-            new_color: tuple[ColorItem, ...] = list(self.color)  # type: ignore[assignment]
+            items = list(self.color)
             for node in W.nodes:
-                new_color += [  # type: ignore[operator]
+                items += [
                     (1, p, W.hash_color()) for s, p, o in graph.triples((n, None, node))
                 ]
-                new_color += [  # type: ignore[operator]
+                items += [
                     (W.hash_color(), p, 3) for s, p, o in graph.triples((node, None, n))
                 ]
-            new_color = tuple(new_color)
+            new_color = tuple(items)
             new_hash_color = self.hash_color(new_color)
 
             if new_hash_color not in colors:
@@ -335,7 +335,7 @@ class _TripleCanonicalizer:
         if len(bnodes) > 0:
             return [Color(list(bnodes), self.hashfunc, hash_cache=self._hash_cache)] + [
                 # type error: List item 0 has incompatible type "Union[IdentifiedNode, Literal]"; expected "IdentifiedNode"
-                # type error: Argument 3 to "Color" has incompatible type "Union[IdentifiedNode, Literal]"; expected "tuple[tuple[Union[int, str], URIRef, Union[int, str]], ...]"
+                # type error: Argument 3 to "Color" has incompatible type "Union[IdentifiedNode, Literal]"; expected "tuple[tuple[Union[int, str], Node, Union[int, str]], ...]"
                 Color([x], self.hashfunc, x, hash_cache=self._hash_cache)  # type: ignore[list-item, arg-type]
                 for x in others
             ]

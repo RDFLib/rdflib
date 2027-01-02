@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import builtins
 import datetime
 import logging
 import operator
 from collections.abc import Callable, Generator
 from decimal import Decimal, localcontext
-from typing import Any, Union
+from types import EllipsisType
+from typing import Any, Union, get_type_hints
 
 from rdflib.xsd_datetime import Duration
 from test.utils import affix_tuples
@@ -1151,7 +1151,7 @@ def test_literal_construction(
 )
 def test_global_normalize(
     literal_maker: Callable[[], Literal],
-    normalize_literals: Union[builtins.ellipsis, bool],
+    normalize_literals: Union[EllipsisType, bool],
     outcome: OutcomePrimitives[Literal],
 ) -> None:
     _normalize_literals = rdflib.NORMALIZE_LITERALS
@@ -1185,3 +1185,7 @@ def test_dawg_collation_incomparable_literals_do_not_raise(
         op(lhs, rhs)
         op(rhs, lhs)
     sorted([rhs, lhs])
+
+
+def test_literal_checker_ellipsis_annotation() -> None:
+    assert get_type_hints(LiteralChecker)["language"] == type(...) | str | None
