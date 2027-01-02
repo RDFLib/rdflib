@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
+from itertools import islice
 from typing import TYPE_CHECKING, Optional
 
 from rdflib.namespace import RDF
@@ -150,6 +151,22 @@ class Collection:
         else:
             raise IndexError(key)
 
+    def _private_tail(self, tail: Node) -> bool:
+        """Only discard a blank cell whose sole incoming link is ours."""
+        if not isinstance(tail, BNode):
+            return False
+        graph = self.graph
+        if not graph.store.context_aware:
+            links = graph.triples((None, None, tail))
+            return list(islice(links, 2)) == [(self.uri, RDF.rest, tail)]
+        # Some stores cannot report graph memberships. Keep the cell
+        # unless we can identify the reference we are about to replace.
+        try:
+            refs = graph.store.quads((None, None, tail))
+            return list(islice(refs, 2)) == [(self.uri, RDF.rest, tail, graph)]
+        except NotImplementedError:
+            return False
+
     def __delitem__(self, key: int) -> None:
         """
         ```python
@@ -207,6 +224,18 @@ class Collection:
             # type error: Argument 1 to "set" of "Graph" has incompatible type "tuple[Optional[Node], URIRef, URIRef]"; expected "tuple[Node, Node, Any]"
             self.graph.set((priorlink, RDF.rest, RDF.nil))  # type: ignore[arg-type]
             graph.remove((current, None, None))
+        elif key == 0:
+            # Other triples refer to the head, so move the next cell into it.
+            next = self._get_container(1)
+            assert next
+            private = self._private_tail(next)
+            for predicate in (RDF.first, RDF.rest):
+                graph.remove((current, predicate, None))
+                for obj in list(graph.objects(next, predicate)):
+                    graph.add((current, predicate, obj))
+            if private:
+                graph.remove((next, RDF.first, None))
+                graph.remove((next, RDF.rest, None))
         else:
             next = self._get_container(key + 1)
             prior = self._get_container(key - 1)
