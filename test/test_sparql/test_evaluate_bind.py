@@ -192,3 +192,47 @@ def test_select_expression_variable_already_in_scope_is_rejected(query: str) -> 
 )
 def test_select_expression_variable_not_in_scope_is_accepted(query: str) -> None:
     prepareQuery(query)
+
+
+@pytest.mark.parametrize(
+    ["pattern", "expected"],
+    [
+        pytest.param(
+            "{ BIND(:A AS ?level) BIND(1 AS ?n) }"
+            " UNION { BIND(:B AS ?level) BIND(2 AS ?n) }",
+            {("x", "A", 1), ("y", "B", 2)},
+            id="join-union",
+        ),
+        pytest.param(
+            "{ SELECT (:B AS ?level) (2 AS ?n) {} }",
+            {("y", "B", 2)},
+            id="join-subselect",
+        ),
+        pytest.param(
+            "OPTIONAL { BIND(:B AS ?level) BIND(2 AS ?n) }",
+            {("x", "A", None), ("y", "B", 2)},
+            id="optional",
+        ),
+        pytest.param(
+            "{ BIND(2 AS ?n) OPTIONAL { BIND(:B AS ?level) } }",
+            {("y", "B", 2)},
+            id="optional-in-nested-group",
+        ),
+    ],
+)
+def test_bind_in_group_must_agree_with_outer_binding(
+    pattern: str, expected: set[tuple[str, str, int | None]]
+) -> None:
+    """
+    Only compatible solutions are joined, see
+    <https://www.w3.org/TR/sparql11-query/#sparqlAlgebra>.
+    """
+    base = "http://example.org/"
+    g = Graph().parse(data=f"@prefix : <{base}> . :x a :A . :y a :B .", format="turtle")
+    result = g.query(
+        f"PREFIX : <{base}> SELECT ?x ?level ?n {{ ?x a ?level . {pattern} }}"
+    )
+    assert sorted(result) == sorted(
+        (URIRef(base + x), URIRef(base + level), None if n is None else Literal(n))
+        for x, level, n in expected
+    )
