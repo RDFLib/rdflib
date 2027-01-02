@@ -35,13 +35,16 @@ jobs:
           done
           unset COVERAGE_CORE
           .venv/bin/python - <<'PY'
-          import coverage
+          import coverage, glob
           path='rdflib/contrib/graphdb/client.py'
           arcs={(1760,1768),(1769,1777),(2131,2138),(2139,2146),(2147,2154),(2155,2162),(2374,2384),(2385,2395),(2396,2404)}
           for version in ('3.11','3.14','3.13'):
               for core in ('default','ctrace'):
-                  data=coverage.CoverageData(basename=f'data-{version}-{core}')
-                  data.read()
-                  assert data.lines(path)
+                  data=coverage.CoverageData(no_disk=True)
+                  for file in glob.glob(f'data-{version}-{core}*'):
+                      part=coverage.CoverageData(basename=file)
+                      part.read()
+                      data.update(part)
+                  assert data.lines(path), glob.glob('data-*')
                   print('IMPORT',version,core,len(arcs.intersection(data.arcs(path))),len(data.lines(path)))
           PY
