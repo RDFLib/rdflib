@@ -22,8 +22,10 @@ Date/time utilities
 
 from __future__ import annotations
 
+import re
 from calendar import timegm
 from collections.abc import Callable, Hashable, Iterable, Iterator
+from decimal import Decimal
 from os.path import splitext
 
 # from time import daylight
@@ -150,6 +152,11 @@ def more_than(sequence: Iterable[Any], number: int) -> int:
     return 0
 
 
+_N3_NUMERIC_RE = re.compile(
+    r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+)
+
+
 def to_term(
     s: str | None, default: rdflib.term.Identifier | None = None
 ) -> rdflib.term.Identifier | None:
@@ -255,17 +262,13 @@ def from_n3(
         return rdflib.term.Literal(value, language, datatype)  # type: ignore[arg-type]
     elif s == "true" or s == "false":
         return rdflib.term.Literal(s == "true")
-    elif (
-        s.lower()
-        .replace(".", "", 1)
-        .replace("-", "", 1)
-        .replace("e", "", 1)
-        .isnumeric()
-    ):
+    elif _N3_NUMERIC_RE.fullmatch(s) and not s.endswith("."):
         if "e" in s.lower():
             return rdflib.term.Literal(s, datatype=rdflib.namespace.XSD.double)
         if "." in s:
-            return rdflib.term.Literal(float(s), datatype=rdflib.namespace.XSD.decimal)
+            return rdflib.term.Literal(
+                Decimal(s), datatype=rdflib.namespace.XSD.decimal
+            )
         return rdflib.term.Literal(int(s), datatype=rdflib.namespace.XSD.integer)
 
     elif s.startswith("{"):
