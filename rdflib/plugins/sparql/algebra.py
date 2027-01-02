@@ -807,12 +807,16 @@ def translateAggregates(
         traverse(q.orderby, functools.partial(_aggs, A=A))
 
     # sample all projected group-by vars
+    projected: list[Variable] = []
     if q.projection:
-        for v in q.projection:
-            if v.var:
-                rv = Variable("__agg_%d__" % (len(A) + 1))
-                A.append(CompValue("Aggregate_Sample", vars=v.var, res=rv))
-                E.append((rv, v.var))
+        projected = [v.var for v in q.projection if v.var]
+    elif q.name == "DescribeQuery":
+        # DESCRIBE has no projection, but it can describe any group-by var
+        projected = sorted(group_vars)
+    for var in projected:
+        rv = Variable("__agg_%d__" % (len(A) + 1))
+        A.append(CompValue("Aggregate_Sample", vars=var, res=rv))
+        E.append((rv, var))
 
     return CompValue("AggregateJoin", A=A, p=M), E
 
@@ -857,7 +861,19 @@ def translate(q: CompValue) -> tuple[CompValue | None, list[Variable]]:
         # If there is no WHERE clause, vars should be explicit IRIs to describe.
         # If there is a WHERE clause, vars can be any combination of explicit IRIs
         # and variables.
-        VS = set(q.var)
+        if q.var:
+            VS = set(q.var)
+        else:
+            # DESCRIBE * describes every variable that the query can bind.
+            traverse(q.where, functools.partial(_findVars, res=VS))
+            if q.groupby:
+                VS.update(
+                    c.var
+                    for c in q.groupby.condition
+                    if isinstance(c, CompValue) and c.name == "GroupAs" and c.var
+                )
+            if q.valuesClause:
+                VS.update(q.valuesClause.var or ())
 
         # If there is no WHERE clause, just return the vars projected
         if q.where is None:

@@ -1047,6 +1047,65 @@ def test_queries(
             10,
             id="2-var-1-projected-1-explicit",
         ),
+        pytest.param(
+            """
+            DESCRIBE *
+            WHERE {
+                ?s a rdfs:Class ;
+                   rdfs:subClassOf ?super .
+                FILTER(?s = rdfs:Datatype)
+            }
+            """,
+            {RDFS.Datatype, RDFS.Class},
+            10,
+            id="star",
+        ),
+        pytest.param(
+            """
+            DESCRIBE * { ?s rdfs:subClassOf rdfs:Class } LIMIT 1
+            """,
+            {RDFS.Datatype},
+            5,
+            id="star-without-where-keyword",
+        ),
+        pytest.param(
+            """
+            DESCRIBE * WHERE {} VALUES ?s { rdfs:Datatype }
+            """,
+            {RDFS.Datatype},
+            5,
+            id="star-values",
+        ),
+        pytest.param(
+            """
+            DESCRIBE * WHERE { ?s rdfs:subClassOf rdfs:Class } GROUP BY ?s
+            """,
+            {RDFS.Datatype},
+            5,
+            id="star-group-by",
+        ),
+        pytest.param(
+            """
+            DESCRIBE *
+            WHERE { ?s rdfs:subClassOf rdfs:Class }
+            GROUP BY (IRI(?s) AS ?x)
+            """,
+            {RDFS.Datatype},
+            5,
+            id="star-group-by-expression",
+        ),
+        pytest.param(
+            """
+            DESCRIBE ?s
+            WHERE { ?s rdfs:subClassOf ?o }
+            GROUP BY ?s
+            HAVING (?s = rdfs:Datatype)
+            """,
+            {RDFS.Datatype},
+            5,
+            id="group-by",
+        ),
+        pytest.param("DESCRIBE *", set(), 0, id="star-without-where-clause"),
         pytest.param("DESCRIBE ?s", set(), 0, id="empty"),
     ],
 )
