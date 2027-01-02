@@ -544,7 +544,7 @@ class SPARQLStore(SPARQLConnector, Store):
 
     # type error: Return type "Generator[Identifier, None, None]" of "contexts" incompatible with return type "Generator[Graph, None, None]" in supertype "Store"
     def contexts(  # type: ignore[override]
-        self, triple: _TripleType | None = None
+        self, triple: _TriplePatternType | None = None
     ) -> Generator[_ContextIdentifierType, None, None]:
         """
         Iterates over results to `SELECT ?NAME { GRAPH ?NAME { ?s ?p ?o } }`

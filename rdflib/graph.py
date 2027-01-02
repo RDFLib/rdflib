@@ -2425,7 +2425,7 @@ class ConjunctiveGraph(Graph):
         return self.store.__len__()
 
     def contexts(
-        self, triple: _TripleType | None = None
+        self, triple: _TriplePatternType | None = None
     ) -> Generator[_ContextType, None, None]:
         """Iterate over all contexts in the graph
 
@@ -2442,7 +2442,7 @@ class ConjunctiveGraph(Graph):
                 yield self.get_context(context)  # type: ignore[unreachable]
 
     def graphs(
-        self, triple: Optional[_TripleType] = None
+        self, triple: Optional[_TriplePatternType] = None
     ) -> Generator[_ContextType, None, None]:
         """Alias of contexts for compatibility with Dataset."""
         yield from self.contexts(triple)
@@ -2935,7 +2935,7 @@ class Dataset(ConjunctiveGraph):
         )
 
     def graphs(
-        self, triple: Optional[_TripleType] = None
+        self, triple: Optional[_TriplePatternType] = None
     ) -> Generator[_ContextType, None, None]:
         default = False
         for c in super(Dataset, self).contexts(triple):

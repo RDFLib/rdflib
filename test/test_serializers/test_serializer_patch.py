@@ -6,7 +6,7 @@ from typing import Optional
 import pytest
 
 from rdflib import Dataset, Graph, Literal, URIRef
-from rdflib.graph import _ContextType, _TripleType
+from rdflib.graph import _ContextType, _TriplePatternType
 from rdflib.plugins.stores.memory import Memory
 
 
@@ -16,7 +16,7 @@ class CountingMemory(Memory):
         self.yielded_contexts = 0
 
     def contexts(
-        self, triple: Optional[_TripleType] = None
+        self, triple: Optional[_TriplePatternType] = None
     ) -> Generator[_ContextType, None, None]:
         for context in super().contexts(triple):
             self.yielded_contexts += 1

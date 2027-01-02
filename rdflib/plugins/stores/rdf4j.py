@@ -173,7 +173,7 @@ class RDF4JStore(Store):
                 yield triple, iter([None])
 
     def contexts(
-        self, triple: Optional[_TripleType] = None
+        self, triple: Optional[_TriplePatternType] = None
     ) -> Generator[_ContextType, None, None]:
         if triple is None:
             for graph_name in self.repo.graph_names():

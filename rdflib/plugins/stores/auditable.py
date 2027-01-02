@@ -166,7 +166,7 @@ class AuditableStore(Store):
         return self.store.__len__(context)
 
     def contexts(
-        self, triple: _TripleType | None = None
+        self, triple: _TriplePatternType | None = None
     ) -> Generator[_ContextType, None, None]:
         for ctx in self.store.contexts(triple):
             yield ctx
