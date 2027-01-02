@@ -1,4 +1,4 @@
-name: Specialised GraphDB import check
+name: Validation performance investigation
 on:
   push:
     branches: [bench/specialised-py314-12]
@@ -7,44 +7,31 @@ permissions:
   contents: read
   actions: read
 jobs:
-  probe:
+  profile:
     runs-on: blacksmith-2vcpu-ubuntu-2604
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
-          persist-credentials: false
-      - uses: actions/setup-python@v7
+          pattern: '*-pytest-junit-xml'
+          run-id: 53254282963
+          path: run0
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
         with:
-          python-version: |
-            3.11
-            3.14
-            3.13
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: false
-      - name: Execute only the import and report with the same Python as CI
+          pattern: '*-pytest-junit-xml'
+          run-id: 53254088915
+          path: run1
+          github-token: ${{ github.token }}
+      - shell: python
         run: |
-          echo 'import rdflib.contrib.graphdb.client' > probe.py
-          for version in 3.11 3.14 3.13; do
-            uv sync --python "$version" --frozen --no-default-groups --group tests --extra graphdb --extra rdf4j
-            for core in default ctrace; do
-              if [ "$core" = default ]; then unset COVERAGE_CORE; else export COVERAGE_CORE=ctrace; fi
-              .venv/bin/python -m coverage run --data-file="data-$version-$core" probe.py
-            done
-          done
-          unset COVERAGE_CORE
-          .venv/bin/python - <<'PY'
-          import coverage, glob
-          path='rdflib/contrib/graphdb/client.py'
-          arcs={(1760,1768),(1769,1777),(2131,2138),(2139,2146),(2147,2154),(2155,2162),(2374,2384),(2385,2395),(2396,2404)}
-          for version in ('3.11','3.14','3.13'):
-              for core in ('default','ctrace'):
-                  data=coverage.CoverageData(no_disk=True)
-                  for file in glob.glob(f'data-{version}-{core}*'):
-                      part=coverage.CoverageData(basename=file)
-                      part.read()
-                      data.update(part)
-                  assert data.lines(path), glob.glob('data-*')
-                  print('IMPORT',version,core,len(arcs.intersection(data.arcs(path))),len(data.lines(path)))
-          PY
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+          for f in sorted(Path('.').glob('run*/*/*.xml')):
+              name=f.parent.name.removesuffix('-pytest-junit-xml')
+              rows=[(float(t.get('time')),t.get('classname'),t.get('name')) for t in ET.parse(f).iter('testcase')]
+              modules=Counter()
+              for dt,m,n in rows: modules[m]+=dt
+              print('MODULES',f.parts[0],name,len(rows),round(sum(modules.values()),1),[(m,round(v,2)) for m,v in modules.most_common(6)])
+              print('SLOW',f.parts[0],name,[(dt,m,n[:100]) for dt,m,n in sorted(rows,reverse=True)[:8]])
