@@ -42,9 +42,16 @@ class Accumulator:
         """skips distinct test"""
         return True
 
+    def eval_row(self, row: FrozenBindings) -> Any:
+        return _eval(self.expr, row)
+
     def use_row(self, row: FrozenBindings) -> bool:
         """tests distinct with set"""
-        return _eval(self.expr, row) not in self.seen
+        try:
+            return self.eval_row(row) not in self.seen
+        except NotBoundError:
+            # skip rows with unbound variables in DISTINCT aggregates (#882, #2229)
+            return False
 
     def set_value(self, bindings: MutableMapping[Variable, Identifier]) -> None:
         """sets final value in bindings"""
@@ -59,7 +66,7 @@ class Counter(Accumulator):
         if self.expr == "*":
             # cannot eval "*" => always use the full row
             # type error: Cannot assign to a method
-            self.eval_row = self.eval_full_row  # type: ignore[assignment]
+            self.eval_row = self.eval_full_row  # type: ignore[method-assign]
 
     def update(self, row: FrozenBindings, aggregator: Aggregator) -> None:
         try:
@@ -74,18 +81,8 @@ class Counter(Accumulator):
     def get_value(self) -> Literal:
         return Literal(self.value)
 
-    def eval_row(self, row: FrozenBindings) -> Identifier:
-        return _eval(self.expr, row)
-
     def eval_full_row(self, row: FrozenBindings) -> FrozenBindings:
         return row
-
-    def use_row(self, row: FrozenBindings) -> bool:
-        try:
-            return self.eval_row(row) not in self.seen
-        except NotBoundError:
-            # happens when counting zero optional nodes. See issue #2229
-            return False
 
 
 @overload
