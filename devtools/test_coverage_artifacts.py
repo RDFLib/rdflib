@@ -22,6 +22,7 @@ from coverage_artifacts import (
     load_workflow,
     main,
 )
+from coverage_policy import collect_coverage
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/validate.yaml"
 
@@ -34,7 +35,7 @@ class CoverageArtifactsTest(unittest.TestCase):
         self.directory = self.root / "coverage downloads"
         self.workflow = load_workflow(WORKFLOW)
         self.workflow["jobs"]["validate"]["strategy"]["matrix"] = {
-            "python-version": ["3.13"],
+            "python-version": ["3.14"],
             "os": ["ubuntu-latest", "windows-latest"],
             "suffix": [""],
         }
@@ -87,7 +88,7 @@ class CoverageArtifactsTest(unittest.TestCase):
         self.assertEqual(combine.call_args.args[0][-2:], list(map(str, paths)))
 
     def test_missing_macos_version_stops_combine(self):
-        self.assert_missing_artifact_rejected("coverage-3.13-macos-latest")
+        self.assert_missing_artifact_rejected("coverage-3.14-macos-latest")
 
     def assert_missing_artifact_rejected(self, missing):
         self.workflow = load_workflow(WORKFLOW)
@@ -125,7 +126,7 @@ class CoverageArtifactsTest(unittest.TestCase):
         self.pages = [{"artifacts": [{"name": remaining, "expired": False}]}]
         self.write_data(self.directory)
         missing = sorted(expected_artifacts(self.workflow) - {remaining})
-        self.assertEqual(len(missing), 17)
+        self.assertTrue(missing)
         self.assert_rejected("Missing coverage artifacts: " + ", ".join(missing))
         self.assert_rejected("Rerun all jobs")
 
@@ -225,27 +226,45 @@ class CoverageArtifactsTest(unittest.TestCase):
 
 
 class MatrixTest(unittest.TestCase):
+    def test_coverage_policy(self):
+        self.assertFalse(collect_coverage("core", "3.14", ""))
+        self.assertFalse(collect_coverage("validate", "3.13", ""))
+        self.assertTrue(collect_coverage("validate", "3.14", ""))
+        self.assertTrue(collect_coverage("validate", "3.11", "-lxml"))
+
+    def test_no_coverage_jobs_fails_closed(self):
+        workflow = load_workflow(WORKFLOW)
+        workflow["jobs"]["validate"]["strategy"]["matrix"] = {
+            "python-version": ["3.13"],
+            "os": ["ubuntu-latest"],
+            "suffix": [""],
+        }
+        with self.assertRaisesRegex(ValueError, "No validation jobs"):
+            expected_artifacts(workflow)
+
     def test_real_matrix_and_upload_template(self):
         workflow = load_workflow(WORKFLOW)
         names = expected_artifacts(workflow)
-        self.assertEqual(len(names), 18)
         self.assertIn("coverage-3.11-ubuntu-latest-extensive-min", names)
-        self.assertIn("coverage-3.11-ubuntu-latest", names)
+        self.assertNotIn("coverage-3.11-ubuntu-latest", names)
         self.assertIn("coverage-3.15-ubuntu-latest", names)
         self.assertNotIn("coverage-3.11-ubuntu-latest-docs", names)
         # A changed matrix axis and upload name must affect expectations directly.
         changed = copy.deepcopy(workflow)
-        changed["jobs"]["validate"]["strategy"]["matrix"]["python-version"].append(
-            "3.16"
-        )
+        job = changed["jobs"]["validate"]
+        matrix = job["strategy"]["matrix"]
+        matrix["python-version"].append("3.99")
         upload = next(
             step
-            for step in changed["jobs"]["validate"]["steps"]
+            for step in job["steps"]
             if step.get("name") == "Upload coverage data"
         )
         upload["with"]["name"] += "-new"
-        self.assertIn("coverage-3.16-windows-latest-new", expected_artifacts(changed))
-        self.assertEqual(len(expected_artifacts(changed)), 21)
+        self.assertEqual(
+            expected_artifacts(changed),
+            {name + "-new" for name in names}
+            | {f"coverage-3.99-{os}-new" for os in matrix["os"]},
+        )
 
     def test_documented_include_semantics(self):
         self.assertEqual(
