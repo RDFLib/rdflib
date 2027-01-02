@@ -74,9 +74,9 @@ class REGEXMatching(Store):
         ):
             # One or more of the terms is a REGEX expression, so we must
             # replace it / them with wildcard(s)and match after we query.
-            s = not isinstance(subject, REGEXTerm) and subject or None
-            p = not isinstance(predicate, REGEXTerm) and predicate or None
-            o = not isinstance(object_, REGEXTerm) and object_ or None
+            s = None if isinstance(subject, REGEXTerm) else subject
+            p = None if isinstance(predicate, REGEXTerm) else predicate
+            o = None if isinstance(object_, REGEXTerm) else object_
             c = (
                 context
                 if context is not None and not isinstance(context.identifier, REGEXTerm)
@@ -115,9 +115,9 @@ class REGEXMatching(Store):
         ):
             # One or more of the terms is a REGEX expression, so we must
             # replace it / them with wildcard(s) and match after we query.
-            s = not isinstance(subject, REGEXTerm) and subject or None
-            p = not isinstance(predicate, REGEXTerm) and predicate or None
-            o = not isinstance(object_, REGEXTerm) and object_ or None
+            s = None if isinstance(subject, REGEXTerm) else subject
+            p = None if isinstance(predicate, REGEXTerm) else predicate
+            o = None if isinstance(object_, REGEXTerm) else object_
             c = (
                 context
                 if context is not None and not isinstance(context.identifier, REGEXTerm)
