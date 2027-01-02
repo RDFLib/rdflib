@@ -1,47 +1,58 @@
-name: Windows pytest benchmark
+name: Coverage contribution benchmark
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
     paths: [.github/workflows/bench-uv-preparation.yml]
 permissions:
   contents: read
+  actions: read
 jobs:
-  validation:
-    timeout-minutes: 8
+  compare:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 6
     strategy:
-      fail-fast: false
       matrix:
-        python: ['3.11', '3.12', '3.13', '3.14', '3.15']
-    runs-on: blacksmith-4vcpu-windows-2025
+        include:
+          - run: '53171718781'
+            revision: 9a16730d549308b23c592a5aa3c62bd3c3069e70
+          - run: '53169578322'
+            revision: 4fbe802007e520d725281f81fa6c3c9d098ed5b2
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: 9a16730d549308b23c592a5aa3c62bd3c3069e70
+          ref: ${{ matrix.revision }}
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version: '3.13'
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
-      - uses: go-task/setup-task@v2
+      - uses: actions/download-artifact@v8
         with:
-          version: 3.54.0
-      - name: Compare branch coverage with uninstrumented tests
-        shell: bash
-        env:
-          PY: ${{ matrix.python }}
-          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup -m "not testcontainer" --durations=8'
+          pattern: coverage-*
+          path: artifacts
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - name: Compare executed lines and branches
         run: |
-          set -eu
-          validate() {
-            task OS=windows-latest EXTENSIVE=false TOX_PYTHON_VERSION="$PY" TOX_JUNIT_XML_PREFIX="$PY-windows-latest-" "$@" gha:validate
-          }
-          validate
-          pythonexe=".tox/py${PY/./}/Scripts/python.exe"
-          "$pythonexe" -m coverage debug sys
-          "$pythonexe" -m coverage json --data-file=".coverage.windows-latest-$PY" -o first.json
-          validate 'TOX_PYTEST_ARGS=--junit-xml=test_reports/no-coverage.xml --no-cov'
-          validate
-          "$pythonexe" -m coverage json --data-file=".coverage.windows-latest-$PY" -o second.json
-          "$pythonexe" -c "import json; print('TOTALS',*[json.load(open(p))['totals'] for p in ['first.json','second.json']])"
+          uv sync --frozen --only-group coverage --no-install-project
+          .venv/bin/python - <<'PY'
+          import sys, subprocess, json
+          from pathlib import Path
+          paths=sorted(Path('artifacts').glob('coverage-*/.coverage.*'))
+          assert len(paths)==18, paths
+          def measure(label, files):
+              def cov(*args):
+                  subprocess.run([sys.executable,'-m','coverage',*args],check=True)
+              cov('combine','--keep',*map(str,files))
+              cov('json','-o','report.json')
+              report=json.loads(Path('report.json').read_text())
+              print('RESULT',label,len(files),report['totals'],flush=True)
+              return {(f,k,str(v)) for f,d in report['files'].items() for k in ('executed_lines','executed_branches') for v in d[k]}
+          all_hits=measure('full',paths)
+          for label,oses in [('windows',['windows']),('windows-macos',['windows','macos']),('all-old',['windows','macos','ubuntu'])]:
+              selected=[p for p in paths if not any(p.parent.name == f'coverage-3.{v}-{os}-latest' for os in oses for v in (11,12,13))]
+              hits=measure(label,selected)
+              print('DELTA',label,len(all_hits-hits),sorted(all_hits-hits)[:15],flush=True)
+          PY
