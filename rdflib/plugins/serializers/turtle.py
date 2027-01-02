@@ -105,6 +105,18 @@ class TurtleSerializer(RecursiveSerializer):
         self._shortNames: dict[None, None] = {}
         self._started = False
         self._ns_rewrite = {}
+        self._work_stack: list[tuple[Any, ...]] | None = None
+        cls = type(self)
+        self._drain_predicate_list = (
+            cls.predicate_list is not TurtleSerializer.predicate_list
+        )
+        self._drain_object_list = cls.object_list is not TurtleSerializer.object_list
+        self._drain_do_list = cls.do_list is not TurtleSerializer.do_list
+        self._drain_p_squared = (
+            cls.p_squared is not TurtleSerializer.p_squared
+            or cls.path is not TurtleSerializer.path
+            or cls.verb is not TurtleSerializer.verb
+        )
         self.canonize()
 
     def serialize(
@@ -282,16 +294,26 @@ class TurtleSerializer(RecursiveSerializer):
             self.depth += 2
             self.write(" (\n")
             self.depth -= 2
-            self.do_list(node)
-            self.write("\n" + self.indent() + ")")
+            self._push_or_run(
+                [
+                    ("write_indent_suffix", "\n", 0, ")"),
+                    ("do_list", node),
+                ],
+                drain=self._drain_p_squared,
+            )
         else:
             # this is a Blank Node
             self.subject_done(node)
             self.write("\n" + self.indent(1) + "[\n")
             self.depth += 1
-            self.predicate_list(node)
-            self.depth -= 1
-            self.write("\n" + self.indent(1) + "]")
+            self._push_or_run(
+                [
+                    ("write_indent_suffix", "\n", 1, "]"),
+                    ("adjust_depth", -1),
+                    ("predicate_list", node, False),
+                ],
+                drain=self._drain_p_squared,
+            )
 
         return True
 
@@ -321,8 +343,51 @@ class TurtleSerializer(RecursiveSerializer):
             l_ = self.store.value(l_, RDF.rest)
         return True
 
-    def do_list(self, l_):
-        i = 0
+    def _drain_stack(self, stack: list[tuple[Any, ...]], target_len: int) -> None:
+        while len(stack) > target_len:
+            frame = stack.pop()
+            kind = frame[0]
+            if kind == "write":
+                self.write(frame[1])
+            elif kind == "write_indent":
+                self.write(frame[1] + self.indent(frame[2]))
+            elif kind == "write_indent_suffix":
+                self.write(frame[1] + self.indent(frame[2]) + frame[3])
+            elif kind == "adjust_depth":
+                self.depth += frame[1]
+            elif kind == "path":
+                self.path(frame[1], frame[2], frame[3])
+            elif kind == "verb":
+                self.verb(frame[1], frame[2])
+            elif kind == "object_list":
+                self.object_list(frame[1])
+            elif kind == "predicate_list":
+                self.predicate_list(frame[1], frame[2])
+            elif kind == "do_list":
+                self.do_list(frame[1])
+            elif kind == "do_list_step":
+                self._do_list_step(frame[1], frame[2])
+            elif kind == "do_list_next":
+                self.subject_done(frame[1])
+                rest = self.store.value(frame[1], RDF.rest)
+                if rest:
+                    stack.append(("do_list_step", rest, frame[2] + 1))
+
+    def _push_or_run(self, frames: list[tuple[Any, ...]], drain: bool = False) -> None:
+        if self._work_stack is not None:
+            target_len = len(self._work_stack)
+            self._work_stack.extend(frames)
+            if drain:
+                self._drain_stack(self._work_stack, target_len)
+            return
+        self._work_stack = frames
+        try:
+            self._drain_stack(self._work_stack, 0)
+        finally:
+            self._work_stack = None
+
+    def _do_list_step(self, l_, i: int) -> None:
+        assert self._work_stack is not None
         while l_:
             item = self.store.value(l_, RDF.first)
             if item is not None:
@@ -330,24 +395,29 @@ class TurtleSerializer(RecursiveSerializer):
                     self.write(self.indent(1))
                 else:
                     self.write("\n" + self.indent(1))
-                self.path(item, OBJECT, newline=True)
-                self.subject_done(l_)
+                self._work_stack.append(("do_list_next", l_, i))
+                self._work_stack.append(("path", item, OBJECT, True))
+                return
             l_ = self.store.value(l_, RDF.rest)
             i += 1
+
+    def do_list(self, l_):
+        self._push_or_run([("do_list_step", l_, 0)], drain=self._drain_do_list)
 
     def predicate_list(self, subject, newline=False):
         properties = self.build_predicate_hash(subject)
         propList = self.sort_properties(properties)
         if len(propList) == 0:
             return
+        frames: list[tuple[Any, ...]] = [("write", " ;")]
+        for predicate in reversed(propList[1:]):
+            frames.append(("object_list", properties[predicate]))
+            frames.append(("verb", predicate, True))
+            frames.append(("write_indent", " ;\n", 1))
+        frames.append(("object_list", properties[propList[0]]))
+        frames.append(("verb", propList[0], True))
         self.write(self.indent(1))
-        self.verb(propList[0], newline=True)
-        self.object_list(properties[propList[0]])
-        for predicate in propList[1:]:
-            self.write(" ;\n" + self.indent(1))
-            self.verb(predicate, newline=True)
-            self.object_list(properties[predicate])
-        self.write(" ;")
+        self._push_or_run(frames, drain=self._drain_predicate_list)
 
     def verb(self, node, newline=False):
         self.path(node, VERB, newline)
@@ -358,6 +428,15 @@ class TurtleSerializer(RecursiveSerializer):
             return
         depthmod = (count == 1) and 0 or 1
         self.depth += depthmod
+        frames: list[tuple[Any, ...]] = []
+        if depthmod:
+            frames.append(("adjust_depth", -depthmod))
+        for obj in reversed(objects[1:]):
+            frames.append(("path", obj, OBJECT, True))
+            if not isinstance(obj, BNode):
+                frames.append(("write_indent", " ,\n", 1))
+            else:
+                frames.append(("write", " ,"))
         first_nl = False
         if count > 1:
             if not isinstance(objects[0], BNode):
@@ -365,10 +444,5 @@ class TurtleSerializer(RecursiveSerializer):
             else:
                 self.write(" ")
             first_nl = True
-        self.path(objects[0], OBJECT, newline=first_nl)
-        for obj in objects[1:]:
-            self.write(" ,")
-            if not isinstance(obj, BNode):
-                self.write("\n" + self.indent(1))
-            self.path(obj, OBJECT, newline=True)
-        self.depth -= depthmod
+        frames.append(("path", objects[0], OBJECT, first_nl))
+        self._push_or_run(frames, drain=self._drain_object_list)
