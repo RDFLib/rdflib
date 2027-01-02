@@ -1,4 +1,4 @@
-name: Specialised jobs baseline on 3.11
+name: Specialised jobs extensive and lxml on 3.14
 on:
   push:
     branches: [bench/specialised-py314-12]
@@ -26,7 +26,7 @@ jobs:
         # version and OS.
         suffix: [""]
         include:
-          - python-version: "3.11"
+          - python-version: "3.14"
             os: ubuntu-latest
             extensive-tests: true
             suffix: "-extensive"
@@ -36,7 +36,7 @@ jobs:
             PREPARATION: "sudo apt-get install -y libxml2-dev libxslt1-dev"
             suffix: "-extensive-min"
             TOXENV_SUFFIX: "-min"
-          - python-version: "3.11"
+          - python-version: "3.14"
             os: ubuntu-latest
             TOX_EXTRA_COMMAND: "ruff format --check --diff ./rdflib"
             suffix: "-lxml"
