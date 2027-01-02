@@ -7,31 +7,63 @@ permissions:
   contents: read
   actions: read
 jobs:
-  profile:
-    runs-on: blacksmith-2vcpu-ubuntu-2604
-    timeout-minutes: 6
+  minimum:
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        py: ['3.11']
+        mode: [baseline, direct, lean]
+        repeat: [1, 2]
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@v7
         with:
-          pattern: '*-pytest-junit-xml'
-          run-id: 53254282963
-          path: run0
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v8
+          ref: 054466812a506047a4917929b4c8970c96b74f7e
+          persist-credentials: false
+      - uses: actions/setup-python@v7
         with:
-          pattern: '*-pytest-junit-xml'
-          run-id: 53254088915
-          path: run1
-          github-token: ${{ github.token }}
-      - shell: python
+          python-version: ${{ matrix.py }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.54.0
+      - name: Profile system dependencies
+        shell: bash
+        env:
+          MODE: ${{ matrix.mode }}
         run: |
+          set -eu
+          du -sh /var/lib/apt/lists
+          echo "START packages"
+          if [[ "$MODE" == baseline ]]; then
+            sudo apt-get update
+            sudo apt-get install -y libxml2-dev libxslt1-dev
+          else
+            if [[ "$MODE" == lean ]] || ! sudo apt-get install -y libdb-dev; then
+              echo "REFRESH required"
+              sudo apt-get -o Acquire::Languages=none -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false update
+              sudo apt-get install -y libdb-dev libxml2-dev libxslt1-dev
+            fi
+          fi
+          echo "END packages"
+      - name: Validate the minimum environment
+        env:
+          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup --durations=20'
+        run: |
+          task OS=ubuntu-latest EXTENSIVE=true MATRIX_SUFFIX=-extensive-min TOX_PYTHON_VERSION=3.11 TOXENV_SUFFIX=-min TOX_JUNIT_XML_PREFIX=min- gha:validate
+          test -s .coverage.ubuntu-latest-3.11-extensive-min
+          .tox/py311-extensive-min/bin/python - <<'PY'
+          from importlib.metadata import version
           from pathlib import Path
+          from hashlib import sha256
           import xml.etree.ElementTree as ET
-          from collections import Counter
-          for f in sorted(Path('.').glob('run*/*/*.xml')):
-              name=f.parent.name.removesuffix('-pytest-junit-xml')
-              rows=[(float(t.get('time')),t.get('classname'),t.get('name')) for t in ET.parse(f).iter('testcase')]
-              modules=Counter()
-              for dt,m,n in rows: modules[m]+=dt
-              print('MODULES',f.parts[0],name,len(rows),round(sum(modules.values()),1),[(m,round(v,2)) for m,v in modules.most_common(6)])
-              print('SLOW',f.parts[0],name,[(dt,m,n[:100]) for dt,m,n in sorted(rows,reverse=True)[:8]])
+          for line in Path('devtools/constraints.min').read_text().splitlines():
+              if '==' in line:
+                  n,v=line.split('==')
+                  if n!='importlib-metadata': assert version(n)==v,(n,version(n))
+          cases=sorted((t.get('classname'),t.get('name'),[c.tag for c in t if c.tag in ('skipped','error','failure')]) for t in ET.parse('test_reports/min-pytest-junit.xml').iter('testcase'))
+          print('MATCH',len(cases),sha256(repr(cases).encode()).hexdigest())
+          PY
