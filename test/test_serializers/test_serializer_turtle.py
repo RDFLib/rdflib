@@ -205,6 +205,23 @@ def test_turtle_namespace():
     assert r"EX:name_with_\(parenthesis\)" in output
 
 
+def test_turtle_prefix_rewrite_skips_occupied_prefixes() -> None:
+    graph = Graph()
+    first = Namespace("https://example.org/first/")
+    second = Namespace("https://example.org/second/")
+    third = Namespace("https://example.org/third/")
+    graph.bind("p_9", first)
+    graph.bind("pp_9", second)
+    graph.bind("_9", third)
+    # One triple reserves both alternatives before the object needs a rewrite.
+    graph.add((first.s, second.p, third.o))
+
+    output = graph.serialize(format="turtle")
+
+    assert "ppp_9:o" in output
+    assert isomorphic(graph, Graph().parse(data=output, format="turtle"))
+
+
 def test_turtle_undeclared_prefix_when_using_base():
     """
     See https://github.com/RDFLib/rdflib/issues/3160
