@@ -4,7 +4,14 @@ import collections
 import datetime
 import itertools
 import typing as t
-from collections.abc import Container, Generator, Iterable, Mapping, MutableMapping
+from collections.abc import (
+    Container,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+)
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -289,6 +296,15 @@ class QueryContext:
         self.bnodes: t.MutableMapping[Identifier, BNode] = collections.defaultdict(
             BNode
         )
+        # The name of the graph set by pushGraph, as not every graph can be
+        # hashed itself
+        self.graph_name: Identifier | None = None
+        # Results of subqueries that don't depend on the bindings around them,
+        # by the id of the subquery and graph_name: the rows read so far, and
+        # an iterator over the rest
+        self.subquery_results: dict[
+            Any, tuple[list[FrozenBindings], Iterator[FrozenBindings]]
+        ] = {}
 
     @property
     def now(self) -> datetime.datetime:
@@ -307,6 +323,8 @@ class QueryContext:
         r.prologue = self.prologue
         r.graph = self.graph
         r.bnodes = self.bnodes
+        r.subquery_results = self.subquery_results
+        r.graph_name = self.graph_name
         # NOW() returns one time for the whole query execution, so a clone
         # shares it instead of reading the clock again.
         r._now = self.now
@@ -414,6 +432,7 @@ class QueryContext:
     def pushGraph(self, graph: Graph | None) -> QueryContext:
         r = self.clone()
         r.graph = graph
+        r.graph_name = None if graph is None else graph.identifier
         return r
 
     def push(self) -> QueryContext:
