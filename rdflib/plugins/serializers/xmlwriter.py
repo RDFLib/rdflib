@@ -116,15 +116,15 @@ class XMLWriter:
                 # Extra default namespaces take precedence, as required by TriX.
                 continue
             if prefix:
-                write('  xmlns:%s="%s"\n' % (prefix, namespace))
+                write("  xmlns:%s=%s\n" % (prefix, quoteattr(namespace)))
             else:
-                write('  xmlns="%s"\n' % namespace)
+                write("  xmlns=%s\n" % quoteattr(namespace))
 
         for prefix, namespace in self.extra_ns.items():
             if prefix:
-                write('  xmlns:%s="%s"\n' % (prefix, namespace))
+                write("  xmlns:%s=%s\n" % (prefix, quoteattr(namespace)))
             else:
-                write('  xmlns="%s"\n' % namespace)
+                write("  xmlns=%s\n" % quoteattr(namespace))
 
     def attribute(self, uri: str, value: str) -> None:
         write = self.stream.write

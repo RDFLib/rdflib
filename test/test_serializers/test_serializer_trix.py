@@ -110,6 +110,22 @@ def test_issue_250():
     assert 'xmlns="http://www.w3.org/2004/03/trix/trix-1/' in sg, sg
 
 
+def test_ampersand_in_bound_namespace():
+    """A bound namespace with an ``&`` is escaped in its ``xmlns`` attribute."""
+    g = Graph()
+    g.bind("q", "http://example.org/q?x=1&y=")
+    triple = (
+        URIRef("http://example.org/s"),
+        URIRef("http://example.org/p"),
+        Literal("v"),
+    )
+    g.add(triple)
+
+    ds = Dataset().parse(data=g.serialize(format="trix"), format="trix")
+
+    assert [t for t, _ in ds.store.triples((None, None, None))] == [triple]
+
+
 def test_carriage_return_round_trips():
     """XML parsers turn a literal carriage return into a line feed, so it has to be escaped: https://www.w3.org/TR/xml/#sec-line-ends"""
     triple = (URIRef("urn:s"), URIRef("urn:p"), Literal("<p>a</p>\r\n<p>b</p>"))

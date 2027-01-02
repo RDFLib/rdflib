@@ -1,3 +1,6 @@
 self-hosted-runner:
   labels:
-    - avrea-macos-26-8-vcpu
+    - blacksmith-2vcpu-ubuntu-2604
+    - blacksmith-4vcpu-ubuntu-2604
+    - blacksmith-4vcpu-windows-2025
+    - blacksmith-6vcpu-macos-latest

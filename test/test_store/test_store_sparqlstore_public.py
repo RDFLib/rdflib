@@ -11,7 +11,7 @@ from rdflib.query import Result
 
 # Mark all tests in this module as public_endpoints
 # They will be skipped by default, unless the --public-endpoints flag is passed to pytest
-pytestmark = [pytest.mark.public_endpoints, pytest.mark.webtest]
+pytestmark = pytest.mark.public_endpoints
 
 
 # NOTE: dbpedia virtuoso can be unstable, sometimes everything working as expected

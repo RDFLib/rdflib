@@ -1,3 +1,4 @@
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -5,6 +6,13 @@ import pytest
 
 from test.utils.http import MethodName, MockHTTPResponse, ctx_http_handler
 from test.utils.httpservermock import BaseHTTPServerMock, ServedBaseHTTPServerMock
+
+
+def test_local_server_binds_without_hostname_lookup() -> None:
+    with patch("socket.getfqdn", side_effect=AssertionError("unexpected lookup")):
+        with ctx_http_handler(BaseHTTPServerMock().Handler) as server:
+            assert server.server_name == "127.0.0.1"
+            assert server.server_port == server.server_address[1] != 0
 
 
 def test_base() -> None:

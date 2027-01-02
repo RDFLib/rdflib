@@ -137,6 +137,20 @@ uv sync --group tests
 uv run pytest
 ```
 
+Local pytest runs are serial by default. To run the same test selection as
+core CI, use `uv run --extra rdf4j --extra graphdb --extra jelly pytest -n auto --dist=loadgroup`.
+The worker count follows the available CPUs. Use `-n 2` for two workers or
+omit `-n auto --dist=loadgroup` to reproduce a failure in one process.
+Grouping keeps tests that share a container on the same worker.
+
+Tests marked `testcontainer` require Docker. To run without Docker, use
+`uv run pytest -m "not testcontainer"`.
+
+The Fuseki tests build a shared image and start servers on dynamically
+assigned ports as needed. The dataset tests, SPARQL SERVICE tests and SPARQLStore example use
+an in-memory dataset. The ConjunctiveGraph tests use TDB2 with a union
+default graph. No local Java installation or running Fuseki server is required.
+
 By default, tests of `SPARQLStore` against remote public endpoints are skipped.
 To enable them, add the flag:
 
@@ -361,7 +375,7 @@ Please do *not* commit tests you know will fail, even if you're just pointing ou
 The advisory `Performance` workflow runs on pull requests to `main` that touch
 RDFLib, the benchmarks or their tests, the project dependencies or the
 workflow itself. It compares GitHub's test merge commit with its first parent,
-the revision of `main` used for that merge. Both run on one `ubuntu-latest`
+the revision of `main` used for that merge. Both run on one `blacksmith-4vcpu-ubuntu-2604`
 runner using Python 3.12. The runner label matches core validation. The
 workflow runs independently of `CI passed`. A manual run compares the selected
 revision with itself to measure noise.
@@ -475,26 +489,33 @@ uv run --locked --group benchmark python -m benchmarks.run --in-process --area s
 
 ### Required CI check
 
-The `Validate` workflow reports `CI passed` on pull requests and merge groups,
-including documentation-only changes. The job runs with `always()` and checks
-that each dependency produced the result expected for that event.
+The `Validate` workflow runs automatically on pull requests targeting `main`
+or `next` and on merge groups, including documentation-only changes. The
+`CI passed` job runs with `always()` and checks that each dependency produced
+the result expected for that event.
 
-* **Core validation** runs on pull requests targeting `main` and pushes to
-  `main`. It runs the standard Ubuntu tests and mypy on the minimum supported
+For other target branches, run `Validate` manually from the Actions tab when
+needed. Before requiring `CI passed` on another branch, add it to the
+`pull_request.branches` filter.
+
+* **Core validation** runs on pull requests targeting `main`.
+  It runs the standard Ubuntu tests and mypy on the minimum supported
   Python version, plus lint, formatting, wheel smoke tests and CI helper tests.
 * **Full validation** runs on merge groups, manual dispatches and pull requests
-  targeting other branches. It runs the full platform and Python matrix,
+  targeting `next`. It runs the full platform and Python matrix,
   extra tasks and coverage aggregation.
 
 Pull requests and merge groups also require the Docker build. When adding a
 mandatory CI job, add it to `needs` and check its result in `CI passed`.
 
-The Docker build runs through a reusable workflow. On pushes and manual runs,
-`Validate` reports `Validation summary` and expects its Docker dependency to be
-skipped because the separate `Docker Images` workflow handles those builds and
-publishes images only from `main`. `Test Report` publishes diagnostics after
-validation. That workflow and external advisory checks such as Greptile are
-outside the required check.
+The README validation badge tracks the latest merge group. Pushes to `main`
+trigger `Docker Images` to build and publish images without repeating validation.
+Manual `Validate` runs report `Validation summary` and skip the Docker build.
+Run `Docker Images` separately for a manual build. It only publishes from
+`main`.
+
+`Test Report` publishes diagnostics after validation. That workflow and
+external advisory checks such as Greptile are outside the required check.
 
 Full validation requires complete, valid coverage data. Once the required
 checks pass, a separate job publishes the combined report to Coveralls.
@@ -502,30 +523,19 @@ If saving or publishing that report fails, the workflow warns and the
 validation result stands. Core runs skip coverage.
 
 For merge groups targeting `main`, the Coveralls upload reports `main` as
-the branch because the README badge tracks that branch. The report keeps
+the branch because the Coveralls badge tracks that branch. The report keeps
 the tested merge group SHA, which may differ from the final squash commit.
 Other uploads keep their original refs. To refresh coverage for the exact
 commit on `main`, run `Validate` manually on `main` from the Actions tab.
 
-Full runs request one GitHub-hosted macOS runner for all Python versions.
-The first step records `runner_started`. If the job returns `failure`,
-`cancelled` or `abandoned` without reporting the marker, an active workflow
-can retry once on Avrea. GitHub can report `abandoned` when no runner was
-allocated, even if the Actions UI shows the job as cancelled.
-Both runners use tox's automatic parallelism. A failure after the marker is
-reported blocks the merge, as does a failed retry. A missing marker can
-also mean the runner stopped before it could send its outputs.
+GitHub Actions jobs run on Blacksmith. Full validation runs each supported
+Python version in a separate job on Ubuntu, Windows and macOS. Each matrix
+job uploads its own test reports and coverage data.
 
-After a recovery, the original attempt can still appear red. Check the
-`CI passed` log for the two results and the recovery notice. Coverage uses
-only the successful macOS job. A pending allocation has no result yet and
-cannot trigger a retry until GitHub concludes the job.
-
-Before queueing the rollout, confirm that the Avrea app can serve this
-repository and has available credit. Check the first merge group's SHA,
-coverage and required check. Runner labels live in `validate.yaml`.
-To roll back the fallback independently, revert the macOS changes while
-keeping the event selection and full validation requirement intact.
+Core and matrix jobs run the JSON-LD conformance tests, examples and
+doctests with local test data. Tests against public SPARQL endpoints
+require an explicit `--public-endpoints` flag and stay skipped in CI.
+Only Linux validation jobs with Docker run the Testcontainers tests.
 
 Keep the pull request trigger free of path filters so GitHub can report the
 check for every change. GitHub can still defer or skip a workflow for reasons
@@ -540,8 +550,8 @@ on `main`. Before disabling it, restore full PR validation and require fresh
 results for open PRs so that a core run alone cannot authorise a merge.
 
 Editing a pull request's title, description, or base branch does not start a
-new `Validate` run. After changing the base branch, push a new commit to the
-pull request branch or close and reopen the pull request. Before merging,
+new `Validate` run. After changing the base branch to `main` or `next`, push a new
+commit or close and reopen the pull request. Before merging,
 confirm that the fresh run targets the new base branch and reports `CI passed`
 in the pull request's **Checks** tab.
 

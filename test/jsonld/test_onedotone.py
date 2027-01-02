@@ -5,10 +5,13 @@ import os
 import re
 from os import chdir, environ, getcwd
 from os import path as p
+from pathlib import Path
 
 import pytest
 
 from rdflib.term import URIRef
+from test.utils.iri import URIMapper
+from test.utils.urlopen import context_urlopener
 
 from . import runner
 
@@ -206,16 +209,17 @@ def get_test_suite_cases():
 
 @pytest.fixture(scope="module", autouse=True)
 def global_state():
+    # Resolve nested contexts from the suite while retaining the original base IRI.
+    mapper = URIMapper.from_mappings((TC_BASE, Path(test_dir).resolve().as_uri() + "/"))
     old_cwd = getcwd()
     chdir(test_dir)
-    yield
-    chdir(old_cwd)
+    try:
+        with context_urlopener(mapper.opener()):
+            yield
+    finally:
+        chdir(old_cwd)
 
 
-@pytest.mark.webtest
-# TODO: apply webtest marker to individual tests
-# Marking this whole function as webtest is too broad, as many tests don't
-# require the web, but making it narrower requires more refactoring.
 @pytest.mark.parametrize(
     "rdf_test_uri, func, suite_base, cat, num, inputpath, expectedpath, context, options",
     list(get_test_suite_cases()),

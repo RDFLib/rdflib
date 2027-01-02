@@ -9,14 +9,13 @@ pytestmark = pytest.mark.skipif(
 )
 
 if has_httpx:
-    from rdflib.contrib.graphdb import GraphDBClient
+    from rdflib.contrib.graphdb.client import Repository
     from rdflib.contrib.graphdb.models import AccessControlEntry
 
 
 @pytest.mark.testcontainer
-def test_graphdb_fgac_rules_set(client: GraphDBClient):
-    repo = client.repositories.get("test-repo")
-    assert repo.acl.list() == []
+def test_graphdb_fgac_rules_set(repository: Repository):
+    assert repository.acl.list() == []
     acl_rules_raw = [
         {
             "policy": "allow",
@@ -40,17 +39,16 @@ def test_graphdb_fgac_rules_set(client: GraphDBClient):
         },
     ]
     acl_rules = [AccessControlEntry.from_dict(x) for x in acl_rules_raw]
-    repo.acl.set(acl_rules)
-    assert repo.acl.list() == acl_rules
+    repository.acl.set(acl_rules)
+    assert repository.acl.list() == acl_rules
     # Overwrite with an empty list of rules.
-    repo.acl.set([])
-    assert repo.acl.list() == []
+    repository.acl.set([])
+    assert repository.acl.list() == []
 
 
 @pytest.mark.testcontainer
-def test_graphdb_fgac_rules_add(client: GraphDBClient):
-    repo = client.repositories.get("test-repo")
-    assert repo.acl.list() == []
+def test_graphdb_fgac_rules_add(repository: Repository):
+    assert repository.acl.list() == []
     acl_rules_raw = [
         {
             "policy": "allow",
@@ -74,8 +72,8 @@ def test_graphdb_fgac_rules_add(client: GraphDBClient):
         },
     ]
     acl_rules = [AccessControlEntry.from_dict(x) for x in acl_rules_raw]
-    repo.acl.add(acl_rules)
-    assert repo.acl.list() == acl_rules
+    repository.acl.add(acl_rules)
+    assert repository.acl.list() == acl_rules
 
     acl_rule_2 = AccessControlEntry.from_dict(
         {
@@ -89,9 +87,9 @@ def test_graphdb_fgac_rules_add(client: GraphDBClient):
             "context": "<urn:graph:test2>",
         }
     )
-    repo.acl.add([acl_rule_2])
+    repository.acl.add([acl_rule_2])
     # Rule is added to the end.
-    assert repo.acl.list() == acl_rules + [acl_rule_2]
+    assert repository.acl.list() == acl_rules + [acl_rule_2]
 
     acl_rule_3 = AccessControlEntry.from_dict(
         {
@@ -105,15 +103,14 @@ def test_graphdb_fgac_rules_add(client: GraphDBClient):
             "context": "<urn:graph:test3>",
         }
     )
-    repo.acl.add([acl_rule_3], position=1)
+    repository.acl.add([acl_rule_3], position=1)
     # Rule is added to the specified position.
-    assert repo.acl.list() == [acl_rules[0], acl_rule_3, acl_rules[1], acl_rule_2]
+    assert repository.acl.list() == [acl_rules[0], acl_rule_3, acl_rules[1], acl_rule_2]
 
 
 @pytest.mark.testcontainer
-def test_graphdb_fgac_rules_delete(client: GraphDBClient):
-    repo = client.repositories.get("test-repo")
-    assert repo.acl.list() == []
+def test_graphdb_fgac_rules_delete(repository: Repository):
+    assert repository.acl.list() == []
     acl_rules_raw = [
         {
             "policy": "allow",
@@ -137,8 +134,8 @@ def test_graphdb_fgac_rules_delete(client: GraphDBClient):
         },
     ]
     acl_rules = [AccessControlEntry.from_dict(x) for x in acl_rules_raw]
-    repo.acl.set(acl_rules)
-    assert repo.acl.list() == acl_rules
+    repository.acl.set(acl_rules)
+    assert repository.acl.list() == acl_rules
     # Delete the first rule.
-    repo.acl.delete([acl_rules[0]])
-    assert repo.acl.list() == acl_rules[1:]
+    repository.acl.delete([acl_rules[0]])
+    assert repository.acl.list() == acl_rules[1:]
