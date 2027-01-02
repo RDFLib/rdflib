@@ -1,4 +1,4 @@
-name: Check coverage selection and benchmark reports
+name: Isolate report selection from run variation
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
@@ -7,34 +7,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  checks:
-    runs-on: blacksmith-2vcpu-ubuntu-2604
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 3691087b7ce50692c3ef8d2b0af1c19149107f0a
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: false
-      - uses: go-task/setup-task@v2
-        with:
-          version: 3.54.0
-      - name: Coverage helper and CI gate tests
-        run: |
-          uv lock --check
-          uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_coverage_artifacts.py
-          uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_ci_gate.py
-      - name: Static validation
-        if: always()
-        run: task validate:static
-      - name: Show formatting differences
-        if: failure()
-        run: uv run --frozen ruff format --diff devtools
   compare:
     runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 8
@@ -66,10 +38,21 @@ jobs:
           from pathlib import Path
           import json,sys,subprocess
           import xml.etree.ElementTree as ET
-          def read(directory):
+          def read(directory, selected=False):
               root=Path(directory)
               reports={p.parent.name:sorted((t.get('classname'),t.get('name')) for t in ET.parse(p).iter('testcase')) for p in root.glob('*-pytest-junit-xml/*.xml')}
               files=sorted(root.glob('coverage-*/.coverage.*'))
+              if selected:
+                  names={p.parent.name for p in Path("after").glob("coverage-*/.coverage.*")}
+                  files=[p for p in files if p.parent.name in names]
+                  assert len(files)==9
+              from coverage import CoverageData
+              for path in files:
+                  cd=CoverageData(basename=str(path))
+                  cd.read()
+                  for f in cd.measured_files():
+                      if f.endswith("infixowl.py") and 879 in (cd.lines(f) or []):
+                          print("HIT",directory,selected,path.parent.name)
               def cov(*args):
                   subprocess.run([sys.executable,'-m','coverage',*args],check=True)
               Path('.coverage').unlink(missing_ok=True)
@@ -81,6 +64,9 @@ jobs:
               return reports,hits
           a,b=read('before')
           c,d=read('after')
+          _,subset=read('before',True)
+          print('WITHIN RUN',len(b-subset),sorted(b-subset)[:15])
+          print('BETWEEN RUNS',len(subset-d),sorted(subset-d)[:15])
           print('LOST',len(b-d),sorted(b-d)[:12])
           print('GAINED',len(d-b),sorted(d-b)[:12])
           print('CHANGED', [key for key in a if a[key]!=c.get(key)])
