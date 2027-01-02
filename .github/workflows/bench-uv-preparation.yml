@@ -1,4 +1,4 @@
-name: Linux and macOS coverage benchmark
+name: Specialised Linux coverage benchmark
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
@@ -11,18 +11,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.11', '3.12', '3.13', '3.14', '3.15']
-        os: [ubuntu-latest, macos-latest]
-        role: [matrix]
         include:
-          - os: ubuntu-latest
-            python: '3.11'
-            envsuffix: '-docs'
-          - os: ubuntu-latest
-            python: '3.11'
-            role: 'core'
-            envsuffix: ''
-    runs-on: ${{ matrix.os == 'macos-latest' && 'blacksmith-6vcpu-macos-latest' || 'blacksmith-4vcpu-ubuntu-2604' }}
+          - variant: '-extensive'
+            extensive: true
+          - variant: '-extensive-min'
+            extensive: true
+            suffix: '-min'
+          - variant: '-lxml'
+            suffix: '-lxml'
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,33 +27,38 @@ jobs:
           ref: 9a16730d549308b23c592a5aa3c62bd3c3069e70
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version: '3.11'
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
       - uses: go-task/setup-task@v2
         with:
           version: 3.54.0
+      - if: matrix.extensive
+        run: sudo apt-get update
+      - if: matrix.suffix == '-min'
+        run: sudo apt-get install -y libxml2-dev libxslt1-dev
       - name: Compare pytest with and without coverage
         shell: bash
         env:
-          PY: ${{ matrix.python }}
-          PLATFORM: ${{ matrix.os }}
-          ENV_SUFFIX: ${{ matrix.envsuffix }}
-          TOX_PYTEST_EXTRA_ARGS: >-
-            -n auto --dist=loadgroup
-            ${{ (matrix.os != 'ubuntu-latest' || matrix.envsuffix == '-docs') && '-m "not testcontainer"' || '' }}
+          PY: '3.11'
+          PLATFORM: ubuntu-latest
+          ENV_SUFFIX: ${{ matrix.suffix }}
+          VARIANT: ${{ matrix.variant }}
+          EXT: ${{ matrix.extensive || 'false' }}
+          TOX_EXTRA_COMMAND: ${{ matrix.suffix == '-lxml' && 'ruff format --check --diff ./rdflib' || '' }}
+          TOX_PYTEST_EXTRA_ARGS: '-n auto --dist=loadgroup'
         run: |
           set -eu
           for mode in first plain repeat; do
             echo "TRIAL $mode $PY $PLATFORM $ENV_SUFFIX"
             flags="--junit-xml=test_reports/$mode-pytest-junit.xml"
             if [ "$mode" != plain ]; then flags="$flags --cov --cov-report="; fi
-            rm -f ".coverage.$PLATFORM-$PY"
-            task OS="$PLATFORM" EXTENSIVE=false TOX_PYTHON_VERSION="$PY" TOXENV_SUFFIX="$ENV_SUFFIX" TOX_JUNIT_XML_PREFIX="$mode-" TOX_PYTEST_ARGS="$flags" gha:validate
+            rm -f ".coverage.$PLATFORM-$PY$VARIANT"
+            task OS="$PLATFORM" EXTENSIVE="$EXT" MATRIX_SUFFIX="$VARIANT" TOX_PYTHON_VERSION="$PY" TOXENV_SUFFIX="$ENV_SUFFIX" TOX_JUNIT_XML_PREFIX="$mode-" TOX_PYTEST_ARGS="$flags" gha:validate
             test -s "test_reports/$mode-pytest-junit.xml"
-            test -s "test_reports/$mode-mypy-junit.xml"
-            if [ "$mode" = plain ]; then test ! -e ".coverage.$PLATFORM-$PY"; else test -s ".coverage.$PLATFORM-$PY"; fi
+            if [ "$ENV_SUFFIX" != -min ]; then test -s "test_reports/$mode-mypy-junit.xml"; fi
+            if [ "$mode" = plain ]; then test ! -e ".coverage.$PLATFORM-$PY$VARIANT"; else test -s ".coverage.$PLATFORM-$PY$VARIANT"; fi
           done
           python - <<'PY'
           from xml.etree import ElementTree as ET
