@@ -36,7 +36,7 @@ jobs:
           MODE: ${{ matrix.mode }}
         run: |
           set -eu
-          du -sh /var/lib/apt/lists
+          apt-cache policy libdb-dev libxslt1-dev
           echo "START packages"
           if [[ "$MODE" == baseline ]]; then
             sudo apt-get update
