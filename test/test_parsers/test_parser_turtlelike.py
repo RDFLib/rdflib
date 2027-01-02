@@ -273,6 +273,46 @@ def test_prefixed_name_with_escaped_dot(
     assert list(g) == [(EGDC[local_name], EGDC.predicate, EGDC[local_name])]
 
 
+@pytest.mark.parametrize("format_name", ["turtle", "n3", "trig"])
+@pytest.mark.parametrize("prefix", ["a.b", "is.b", "has.b", "true.b", "false.b.c"])
+def test_prefix_starting_with_keyword_and_dot(format_name: str, prefix: str) -> None:
+    """A prefix can have a dot in it, also right after a keyword."""
+    data = f"@prefix {prefix}: <{EGDC}> .\n{prefix}:s {prefix}:p {prefix}:o ."
+    g = Graph().parse(data=data, format=format_name)
+    assert list(g) == [(EGDC.s, EGDC.p, EGDC.o)]
+
+    # The serializer writes such prefixes, so they have to be readable.
+    turtle = g.serialize(format="turtle")
+    assert f"{prefix}:p {prefix}:o" in turtle
+    assert list(Graph().parse(data=turtle, format="turtle")) == list(g)
+
+
+@pytest.mark.parametrize("format_name", ["turtle", "n3", "trig"])
+@pytest.mark.parametrize("end", [".", ".:s", ".eg:s"])
+def test_keyword_at_end_of_statement(format_name: str, end: str) -> None:
+    """A keyword ends at a dot that is not part of a declared prefix."""
+    data = f"@prefix : <{EGDC}> .\n@prefix eg: <{EGDC}> .\n:s :p true{end}"
+    if end != ".":
+        data += " :p false."
+    g = Graph().parse(data=data, format=format_name)
+    expected = {Literal(True)} if end == "." else {Literal(True), Literal(False)}
+    assert set(g.objects(EGDC.s, EGDC.p)) == expected
+
+
+@pytest.mark.parametrize("format_name", ["turtle", "n3", "trig"])
+@pytest.mark.parametrize("keyword, value", [("true", True), ("false", False)])
+def test_explicit_keyword_is_not_a_prefix(
+    format_name: str, keyword: str, value: bool
+) -> None:
+    """A keyword with an @ is never the start of a name."""
+    data = (
+        f"@prefix : <{EGDC}> .\n@prefix eg: <{EGDC}> .\n"
+        f"@prefix {keyword}.eg: <urn:x:> .\n:s :p @{keyword}.eg:s :o :o ."
+    )
+    g = Graph().parse(data=data, format=format_name)
+    assert set(g) == {(EGDC.s, EGDC.p, Literal(value)), (EGDC.s, EGDC.o, EGDC.o)}
+
+
 @pytest.mark.parametrize("format_name", ["turtle", "trig"])
 @pytest.mark.parametrize(
     "data",

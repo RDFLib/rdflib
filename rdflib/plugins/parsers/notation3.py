@@ -613,6 +613,13 @@ class SinkParser:
             if tok not in self.keywords:
                 return -1  # No, this has neither keywords declaration nor "@"
 
+            # In a.b:c, the dot is part of a declared prefix and doesn't end "a"
+            if argstr.startswith(tok + ".", i) and any(
+                pfx.startswith(tok + ".") and argstr.startswith(pfx + ":", i)
+                for pfx in self._bindings
+            ):
+                return -1
+
         i_plus_len_tok = i + len(tok)
         if i_plus_len_tok < len(argstr) and (
             (
