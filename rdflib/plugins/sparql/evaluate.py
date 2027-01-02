@@ -99,6 +99,13 @@ def evalBGP(
         else:
             c = ctx
 
+        if ctx._undef_vars:
+            bgp_vars = {t for t in (s, p, o) if isinstance(t, Variable)}
+            if ctx._undef_vars & bgp_vars:
+                if c is ctx:
+                    c = ctx.push()
+                c._undef_vars = c._undef_vars - bgp_vars
+
         if _s is None:
             # type error: Incompatible types in assignment (expression has type "Union[Node, Any]", target has type "Identifier")
             c[s] = ss  # type: ignore[assignment]
@@ -121,6 +128,15 @@ def evalBGP(
             yield x
 
 
+def _bound_vars_for_row(
+    vars_: set[Variable] | None, row: FrozenBindings
+) -> set[Variable] | None:
+    """Exclude outer bindings left UNDEF in this row from a part's static _vars."""
+    if vars_ is not None and row._undef_vars:
+        return vars_ - row._undef_vars
+    return vars_
+
+
 def evalExtend(
     ctx: QueryContext, extend: CompValue
 ) -> Generator[FrozenBindings, None, None]:
@@ -128,7 +144,9 @@ def evalExtend(
 
     for c in evalPart(ctx, extend.p):
         try:
-            e = _eval(extend.expr, c.forget(ctx, _except=extend._vars))
+            e = _eval(
+                extend.expr, c.forget(ctx, _except=_bound_vars_for_row(extend._vars, c))
+            )
             if isinstance(e, SPARQLError):
                 raise e
 
@@ -197,7 +215,7 @@ def evalLeftJoin(
             # before we yield a solution without the OPTIONAL part
             # check that we would have had no OPTIONAL matches
             # even without prior bindings...
-            p1_vars = join.p1._vars
+            p1_vars = _bound_vars_for_row(join.p1._vars, a)
             if p1_vars is None or not any(
                 _ebv(join.expr, b)
                 for b in evalPart(ctx.thaw(a.remember(p1_vars)), join.p2)
@@ -212,7 +230,11 @@ def evalFilter(
     for c in evalPart(ctx, part.p):
         if _ebv(
             part.expr,
-            c.forget(ctx, _except=part._vars) if not part.no_isolated_scope else c,
+            (
+                c.forget(ctx, _except=_bound_vars_for_row(part._vars, c))
+                if not part.no_isolated_scope
+                else c
+            ),
         ):
             yield c
 
@@ -257,12 +279,20 @@ def evalValues(
 ) -> Generator[FrozenBindings, None, None]:
     for r in part.p.res:
         c = ctx.push()
+        undef: set[Variable] = set()
         try:
             for k, v in r.items():
                 if v != "UNDEF":
                     c[k] = v
+                    if k in c._undef_vars:
+                        c._undef_vars = c._undef_vars - {k}
+                elif k in c.bindings and not (c.initBindings and k in c.initBindings):
+                    undef.add(k)
         except AlreadyBound:
             continue
+
+        if undef:
+            c._undef_vars = c._undef_vars | frozenset(undef)
 
         yield c.solution()
 
