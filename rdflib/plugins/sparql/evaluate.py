@@ -35,7 +35,7 @@ from rdflib import __version__
 from rdflib.graph import Graph
 from rdflib.plugins.sparql import CUSTOM_EVALS, parser
 from rdflib.plugins.sparql.aggregates import Aggregator
-from rdflib.plugins.sparql.algebra import traverse
+from rdflib.plugins.sparql.algebra import _boundVars, traverse
 from rdflib.plugins.sparql.evalutils import (
     _ebv,
     _eval,
@@ -47,12 +47,14 @@ from rdflib.plugins.sparql.evalutils import (
 from rdflib.plugins.sparql.parserutils import CompValue, value
 from rdflib.plugins.sparql.sparql import (
     AlreadyBound,
+    Bindings,
     FrozenBindings,
     FrozenDict,
     Prologue,
     Query,
     QueryContext,
     SPARQLError,
+    SubstitutedBindings,
 )
 from rdflib.term import BNode, Identifier, Literal, URIRef, Variable
 
@@ -177,7 +179,12 @@ def evalUnion(ctx: QueryContext, union: CompValue) -> list[Any]:
 def evalMinus(ctx: QueryContext, minus: CompValue) -> Generator[FrozenDict, None, None]:
     a = evalPart(ctx, minus.p1)
     b = set(evalPart(ctx, minus.p2))
-    return _minus(a, b)
+    # EXISTS turns the substituted variables into constants, so they are not
+    # variables the two sides share
+    constants: frozenset[Variable] = getattr(
+        ctx.initBindings, "substituted", frozenset()
+    )
+    return _minus(a, b, constants)
 
 
 def evalLeftJoin(
@@ -667,8 +674,37 @@ def evalDistinct(
 
 
 def evalProject(ctx: QueryContext, project: CompValue):
+    init = ctx.initBindings
+    if isinstance(init, SubstitutedBindings) and init.substituted:
+        return _evalSubstitutedProject(ctx, project, init)
     res = evalPart(ctx, project.p)
     return (row.project(project.PV) for row in res)
+
+
+def _evalSubstitutedProject(
+    ctx: QueryContext, project: CompValue, init: SubstitutedBindings
+) -> Generator[FrozenBindings, None, None]:
+    # A subquery in an EXISTS pattern gets the substituted values of the
+    # variables it projects; the others are its own variables. Its results
+    # must agree with those values, and take them where they leave them
+    # unbound.
+    projected = _boundVars(project)
+    outer = {k: init[k] for k in projected if k in init.substituted}
+    hidden = init.substituted.difference(outer)
+    sub = ctx
+    if hidden:
+        sub = ctx.clone()
+        sub._now = ctx.now
+        sub.initBindings = init.without(hidden)
+        sub.bindings = Bindings(
+            d=((k, v) for k, v in ctx.bindings.items() if k not in hidden)
+        )
+    for row in evalPart(sub, project.p):
+        row = row.project(project.PV)
+        if all(row.get(k) in (None, v) for k, v in outer.items()):
+            # leave the subquery on ctx, as sub hides values that the rest of
+            # the enclosing pattern can see
+            yield FrozenBindings(ctx, row.merge(outer).items())
 
 
 def evalSelectQuery(

@@ -1,4 +1,4 @@
-from rdflib import Dataset, Literal, URIRef, Variable
+from rdflib import Dataset, Graph, Literal, URIRef, Variable
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID
 from rdflib.plugins.sparql import prepareQuery
 from test.utils.namespace import EGDC
@@ -344,3 +344,12 @@ def test_filter():
         )
     )
     assert len(results) == 1, results
+
+
+def test_update_drops_solution_that_conflicts():
+    graph = Graph()
+    graph.update(
+        "INSERT { <urn:s> <urn:p> ?x } WHERE { { BIND(2 AS ?x) } }",
+        initBindings={"x": Literal(1)},
+    )
+    assert len(graph) == 0

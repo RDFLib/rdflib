@@ -236,6 +236,37 @@ class FrozenBindings(FrozenDict):
         return FrozenBindings(self.ctx, (x for x in self.items() if x[0] in these))
 
 
+class SubstitutedBindings(dict):
+    """
+    The initial bindings of the context an ``EXISTS`` pattern is evaluated
+    in: the query's own initial bindings plus the solution being tested.
+
+    ``substituted`` holds the variables that come from that solution, and from
+    those of enclosing ``EXISTS`` patterns.
+    """
+
+    def __init__(
+        self,
+        initBindings: Mapping[Any, Identifier],
+        solution: Mapping[Any, Identifier],
+    ):
+        super().__init__(initBindings)
+        self.update(solution)
+        outer: frozenset[Variable] = getattr(initBindings, "substituted", frozenset())
+        self.substituted: frozenset[Variable] = outer | frozenset(
+            k for k in solution if k not in initBindings or k in outer
+        )
+
+    def without(self, hidden: Container[Variable]) -> SubstitutedBindings:
+        """
+        A copy without the given substituted variables.
+        """
+        res = SubstitutedBindings({}, {})
+        res.update((k, v) for k, v in self.items() if k not in hidden)
+        res.substituted = frozenset(k for k in self.substituted if k not in hidden)
+        return res
+
+
 class QueryContext:
     """
     Query context - passed along when evaluating the query
@@ -250,7 +281,12 @@ class QueryContext:
     ):
         self.initBindings = initBindings
         self.bindings = Bindings(d=bindings or [])
-        if initBindings:
+        if isinstance(initBindings, SubstitutedBindings):
+            # the pattern may have bound a substituted variable again
+            for k, v in initBindings.items():
+                if k not in self.bindings:
+                    self.bindings[k] = v
+        elif initBindings:
             self.bindings.update(initBindings)
 
         self.graph: Graph | None

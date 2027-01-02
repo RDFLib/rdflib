@@ -257,10 +257,17 @@ def translateExists(
     http://www.w3.org/TR/sparql11-query/#sparqlCollectFilters
     """
 
+    def _markStar(n):
+        # PV of SELECT * also holds variables only used in expressions, which
+        # the subquery must not get from the outer solution
+        if isinstance(n, CompValue) and n.name == "Project":
+            n["_star"] = n._inScope is not None
+
     def _c(n):
         if isinstance(n, CompValue):
             if n.name in ("Builtin_EXISTS", "Builtin_NOTEXISTS"):
                 n.graph = translateGroupGraphPattern(n.graph)
+                traverse(n.graph, visitPre=_markStar)
                 if n.graph.name == "Filter":
                     # filters inside (NOT) EXISTS can see vars bound outside
                     n.graph.no_isolated_scope = True
@@ -395,6 +402,51 @@ def _inScopeVars(part: CompValue) -> set[Variable]:
             return set(inner.PV or ()) & inner._inScope
         return set(inner.PV or ())
     return set()
+
+
+def _boundVars(part: Any) -> set[Variable]:
+    """
+    The variables a graph pattern can bind, leaving out those only used in
+    its expressions or on the right of MINUS.
+    """
+    if not isinstance(part, CompValue):
+        return set()
+    name = part.name
+    if name == "BGP":
+        return {t for triple in part.triples for t in triple if isinstance(t, Variable)}
+    if name == "Extend":
+        return _boundVars(part.p) | {part.var}
+    if name in ("Join", "LeftJoin", "Union"):
+        return _boundVars(part.p1) | _boundVars(part.p2)
+    if name == "Minus":
+        return _boundVars(part.p1)
+    if name == "Graph":
+        bound = _boundVars(part.p)
+        if isinstance(part.term, Variable):
+            bound.add(part.term)
+        return bound
+    if name == "ToMultiSet":
+        # set for VALUES
+        return _boundVars(part.p) if part._inScope is None else set(part._inScope)
+    if name == "Project":
+        return _boundVars(part.p) if part._star else set(part.PV)
+    if name in ("Filter", "OrderBy", "Distinct", "Reduced", "Slice"):
+        return _boundVars(part.p)
+    # anything else, e.g. SERVICE: count every variable in it
+    res: set[Variable] = set()
+
+    def collect(x: Any) -> None:
+        if isinstance(x, Variable):
+            res.add(x)
+        elif isinstance(x, CompValue):
+            for v in x.values():
+                collect(v)
+        elif isinstance(x, (list, tuple, ParseResults)):
+            for v in x:
+                collect(v)
+
+    collect(part)
+    return res
 
 
 def translateGroupGraphPattern(graphPattern: CompValue) -> CompValue:
@@ -1564,7 +1616,12 @@ class _AlgebraTranslator:
                     )
                 project_variables = []
                 expressions = []
+                bound = _boundVars(node)
                 for var in node.PV:
+                    if var not in bound:
+                        # Listing it would let the EXISTS around this
+                        # SELECT * substitute it into the subquery.
+                        continue
                     if isinstance(var, Identifier):
                         extend = select_expression_of.pop(var, None)
                         if extend is None:
