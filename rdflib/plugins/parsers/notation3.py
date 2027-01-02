@@ -613,10 +613,14 @@ class SinkParser:
             if tok not in self.keywords:
                 return -1  # No, this has neither keywords declaration nor "@"
 
-        i_plus_len_tok = i + len(tok)
-        if argstr.startswith(tok + ".", i) and self._startsWithPrefix(argstr, i):
-            return -1  # A name such as a.b:c, not "a" and the end of a statement
+            # In a.b:c, the dot is part of a declared prefix and doesn't end "a"
+            if argstr.startswith(tok + ".", i) and any(
+                pfx.startswith(tok + ".") and argstr.startswith(pfx + ":", i)
+                for pfx in self._bindings
+            ):
+                return -1
 
+        i_plus_len_tok = i + len(tok)
         if i_plus_len_tok < len(argstr) and (
             (
                 argstr[i:i_plus_len_tok] == tok
@@ -627,13 +631,6 @@ class SinkParser:
             return i_plus_len_tok
         else:
             return -1
-
-    def _startsWithPrefix(self, argstr: str, i: int) -> bool:
-        """Check for a prefixed name whose prefix has been declared."""
-        j = i
-        while j < len(argstr) and argstr[j] not in _notNameChars:
-            j += 1
-        return argstr.startswith(":", j) and argstr[i:j] in self._bindings
 
     def sparqlTok(self, tok: str, argstr: str, i: int) -> int:
         """Check for SPARQL keyword.  Space must have been stripped on entry

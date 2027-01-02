@@ -299,6 +299,20 @@ def test_keyword_at_end_of_statement(format_name: str, end: str) -> None:
     assert set(g.objects(EGDC.s, EGDC.p)) == expected
 
 
+@pytest.mark.parametrize("format_name", ["turtle", "n3", "trig"])
+@pytest.mark.parametrize("keyword, value", [("true", True), ("false", False)])
+def test_explicit_keyword_is_not_a_prefix(
+    format_name: str, keyword: str, value: bool
+) -> None:
+    """A keyword with an @ is never the start of a name."""
+    data = (
+        f"@prefix : <{EGDC}> .\n@prefix eg: <{EGDC}> .\n"
+        f"@prefix {keyword}.eg: <urn:x:> .\n:s :p @{keyword}.eg:s :o :o ."
+    )
+    g = Graph().parse(data=data, format=format_name)
+    assert set(g) == {(EGDC.s, EGDC.p, Literal(value)), (EGDC.s, EGDC.o, EGDC.o)}
+
+
 @pytest.mark.parametrize("format_name", ["turtle", "trig"])
 @pytest.mark.parametrize(
     "data",
