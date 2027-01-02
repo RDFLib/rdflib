@@ -354,3 +354,22 @@ def test_unshortenable_predicate_raises_in_both_serializers(rdf_format):
     )
     with pytest.raises(ValueError, match="Cannot serialize predicate"):
         g.serialize(format=rdf_format)
+
+
+@pytest.mark.parametrize("rdf_format", ["xml", "pretty-xml"])
+def test_ampersand_in_attribute_iris_round_trips(rdf_format):
+    """An ``&`` in a namespace, datatype or base IRI is escaped in the attribute
+    that holds it, so the output is well-formed XML that parses back."""
+    g = Graph()
+    g.add(
+        (
+            URIRef("http://example.org/s"),
+            URIRef("http://example.org/q?x=1&y=p"),
+            Literal("v", datatype=URIRef("http://example.org/dt?a=1&b=2")),
+        )
+    )
+
+    serialized = g.serialize(format=rdf_format, base="http://example.org/?a&b")
+
+    assert 'xml:base="http://example.org/?a&amp;b"' in serialized
+    assert isomorphic(g, Graph().parse(data=serialized, format="xml"))

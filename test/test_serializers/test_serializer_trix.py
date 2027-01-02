@@ -108,3 +108,19 @@ def test_issue_250():
     sg = graph.serialize(format="trix")
     assert 'xmlns="http://defaultnamespace"' not in sg, sg
     assert 'xmlns="http://www.w3.org/2004/03/trix/trix-1/' in sg, sg
+
+
+def test_ampersand_in_bound_namespace():
+    """A bound namespace with an ``&`` is escaped in its ``xmlns`` attribute."""
+    g = Graph()
+    g.bind("q", "http://example.org/q?x=1&y=")
+    triple = (
+        URIRef("http://example.org/s"),
+        URIRef("http://example.org/p"),
+        Literal("v"),
+    )
+    g.add(triple)
+
+    ds = Dataset().parse(data=g.serialize(format="trix"), format="trix")
+
+    assert [t for t, _ in ds.store.triples((None, None, None))] == [triple]
