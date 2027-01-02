@@ -225,20 +225,22 @@ class W3CNTriplesParser:
                 return None
             self.buffer = buffer
 
+        # Chunks of this line read so far. Searching only the newest chunk for the
+        # line end keeps the cost of a long line linear.
+        parts: list[str] = []
         while True:
             m = r_line.match(self.buffer)
             if m:  # the more likely prospect
                 self.buffer = self.buffer[m.end() :]
-                return m.group(1)
-            else:
-                # type error: Item "None" of "Union[TextIO, StreamReader, None]" has no attribute "read"
-                buffer = self.file.read(bufsiz)  # type: ignore[union-attr]
-                if not buffer and not self.buffer.isspace():
-                    # Last line does not need to be terminated with a newline
-                    buffer += "\n"
-                elif not buffer:
-                    return None
-                self.buffer += buffer
+                parts.append(m.group(1))
+                return "".join(parts)
+            parts.append(self.buffer)
+            # type error: Item "None" of "Union[TextIO, StreamReader, None]" has no attribute "read"
+            self.buffer = self.file.read(bufsiz)  # type: ignore[union-attr]
+            if not self.buffer:
+                # Last line does not need to be terminated with a newline
+                line = "".join(parts)
+                return None if line.isspace() else line
 
     def parseline(self, bnode_context: _BNodeContextType | None = None) -> None:
         self.eat(r_wspace)
