@@ -132,7 +132,9 @@ class XMLWriter:
 
     def text(self, text: str) -> None:
         self.__close_start_tag()
-        if "<" in text and ">" in text and "]]>" not in text:
+        # A CDATA section can't hold an escaped carriage return, and XML parsers
+        # turn an unescaped one into a line feed.
+        if "<" in text and ">" in text and "]]>" not in text and "\r" not in text:
             self.stream.write("<![CDATA[")
             self.stream.write(text)
             self.stream.write("]]>")

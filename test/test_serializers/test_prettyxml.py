@@ -373,3 +373,15 @@ def test_ampersand_in_attribute_iris_round_trips(rdf_format):
 
     assert 'xml:base="http://example.org/?a&amp;b"' in serialized
     assert isomorphic(g, Graph().parse(data=serialized, format="xml"))
+
+
+@pytest.mark.parametrize("rdf_format", ["xml", "pretty-xml"])
+def test_carriage_return_round_trips(rdf_format):
+    """XML parsers turn a literal carriage return into a line feed, so it has to be escaped: https://www.w3.org/TR/xml/#sec-line-ends"""
+    g = Graph()
+    g.add((BNode(), RDFS.comment, Literal("<p>a</p>\r\n<p>b</p>")))
+
+    serialized = g.serialize(format=rdf_format)
+
+    assert "&#13;" in serialized
+    assert isomorphic(g, Graph().parse(data=serialized, format="xml"))

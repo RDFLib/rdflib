@@ -24,9 +24,10 @@ from typing import (
     cast,
 )
 from xml.dom import XML_NAMESPACE
-from xml.sax.saxutils import XMLGenerator
+from xml.sax.saxutils import XMLGenerator, escape
 from xml.sax.xmlreader import AttributesNSImpl
 
+from rdflib.plugins.serializers.xmlwriter import ESCAPE_ENTITIES
 from rdflib.query import Result, ResultException, ResultParser, ResultSerializer
 from rdflib.term import BNode, Identifier, Literal, URIRef, Variable
 
@@ -287,7 +288,13 @@ class SPARQLXMLWriter:
                 # type error: Argument 2 to "AttributesNSImpl" has incompatible type "dict[tuple[Optional[str], str], str]"; expected "Mapping[tuple[str, str], str]"
                 AttributesNSImpl(attr_vals, attr_qnames),  # type: ignore[arg-type, unused-ignore]
             )
-            self.writer.characters(str(val))
+            text = str(val)
+            if "\r" in text:
+                # characters() would escape the ampersand in &#13;. Only pass
+                # fully escaped text to this verbatim SAX output method.
+                self.writer.ignorableWhitespace(escape(text, ESCAPE_ENTITIES))
+            else:
+                self.writer.characters(text)
             self.writer.endElementNS((SPARQL_XML_NAMESPACE, "literal"), "literal")
 
         else:

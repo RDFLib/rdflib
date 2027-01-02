@@ -124,3 +124,15 @@ def test_ampersand_in_bound_namespace():
     ds = Dataset().parse(data=g.serialize(format="trix"), format="trix")
 
     assert [t for t, _ in ds.store.triples((None, None, None))] == [triple]
+
+
+def test_carriage_return_round_trips():
+    """XML parsers turn a literal carriage return into a line feed, so it has to be escaped: https://www.w3.org/TR/xml/#sec-line-ends"""
+    triple = (URIRef("urn:s"), URIRef("urn:p"), Literal("<p>a</p>\r\n<p>b</p>"))
+    graph = Dataset()
+    graph.add(triple)
+
+    serialized = graph.serialize(format="trix")
+
+    assert "&#13;" in serialized
+    assert triple in Dataset().parse(data=serialized, format="trix")

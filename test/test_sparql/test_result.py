@@ -113,6 +113,28 @@ def test_xsv_serialize(
         assert expected_result.match(result_lines[1])
 
 
+@pytest.mark.parametrize(
+    ("text", "escaped"),
+    [
+        ("<p>&#13;</p>", b"&lt;p&gt;&amp;#13;&lt;/p&gt;"),
+        ("&#13;\r", b"&amp;#13;&#13;"),
+        ("a < b &\r\n", b"a &lt; b &amp;&#13;\n"),
+    ],
+)
+def test_xml_carriage_return_round_trips(text: str, escaped: bytes) -> None:
+    """XML normalizes raw carriage returns https://www.w3.org/TR/xml/#sec-line-ends"""
+    x = Variable("x")
+    result = Result("SELECT")
+    result.vars = [x]
+    result.bindings = [{x: Literal(text)}]
+
+    serialized = result.serialize(format="xml")
+    assert serialized is not None
+    assert b"<literal>" + escaped + b"</literal>" in serialized
+    parsed = Result.parse(BytesIO(serialized), format="xml")
+    assert parsed.bindings == result.bindings
+
+
 def test_xml_serialize_false_literal_value() -> None:
     price = Variable("price")
     result = Result("SELECT")
