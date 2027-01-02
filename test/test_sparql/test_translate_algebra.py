@@ -1217,3 +1217,44 @@ def test_function_arguments(query_text: str) -> None:
     )
 
     assert list(graph.query(query_from_algebra)) == list(graph.query(query_text))
+
+
+@pytest.mark.parametrize(
+    ("query_text", "expected_length", "expected_value"),
+    [
+        pytest.param(
+            'SELECT (SUBSTR("abc", 1, 0) AS ?x) WHERE {}',
+            0,
+            "",
+            id="zero_length",
+        ),
+        pytest.param(
+            'SELECT (SUBSTR("abc", 1, 2) AS ?x) WHERE {}',
+            2,
+            "ab",
+            id="non_zero_length",
+        ),
+        pytest.param(
+            'SELECT (SUBSTR("abc", 1) AS ?x) WHERE {}',
+            None,
+            "abc",
+            id="omitted_length",
+        ),
+    ],
+)
+def test_substr_optional_length_round_trip(
+    query_text: str, expected_length: int | None, expected_value: str
+) -> None:
+    """SUBSTR keeps an explicit length, including zero, and omits an absent one."""
+    query_from_algebra = translateAlgebra(
+        algebra.translateQuery(parser.parseQuery(query_text))
+    )
+
+    assert [str(row[0]) for row in Graph().query(query_from_algebra)] == [
+        expected_value
+    ]
+    assert query_from_algebra.count(", ") == (1 if expected_length is None else 2)
+    assert (
+        translateAlgebra(algebra.translateQuery(parser.parseQuery(query_from_algebra)))
+        == query_from_algebra
+    )
