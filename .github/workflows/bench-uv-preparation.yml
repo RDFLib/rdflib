@@ -13,10 +13,14 @@ jobs:
     strategy:
       matrix:
         include:
-          - run: '53171718781'
-            revision: 9a16730d549308b23c592a5aa3c62bd3c3069e70
-          - run: '53169578322'
-            revision: 4fbe802007e520d725281f81fa6c3c9d098ed5b2
+          - run: '53103432351'
+            revision: 6af3c0ed00035059931fb5bb568ee0ba5e5777df
+          - run: '53077206188'
+            revision: e8babb5e6307068101b2348c51c3d3b0a8c5f6f6
+          - run: '52995091666'
+            revision: b6b06181598296ae9b8e6cfba682c59f998b58e4
+          - run: '52928679561'
+            revision: ac8805b20a6d70c1e2cb44766b466393482de653
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,16 +45,18 @@ jobs:
           import sys, subprocess, json
           from pathlib import Path
           paths=sorted(Path('artifacts').glob('coverage-*/.coverage.*'))
-          assert len(paths)==18, paths
+          assert len(paths) in (18,19), paths
           def measure(label, files):
               def cov(*args):
                   subprocess.run([sys.executable,'-m','coverage',*args],check=True)
+              Path('.coverage').unlink(missing_ok=True)
               cov('combine','--keep',*map(str,files))
               cov('json','-o','report.json')
               report=json.loads(Path('report.json').read_text())
               print('RESULT',label,len(files),report['totals'],flush=True)
               return {(f,k,str(v)) for f,d in report['files'].items() for k in ('executed_lines','executed_branches') for v in d[k]}
           all_hits=measure('full',paths)
+          print('CONTROL',len(all_hits-measure('one',[paths[0]])),flush=True)
           for label,oses in [('windows',['windows']),('windows-macos',['windows','macos']),('all-old',['windows','macos','ubuntu'])]:
               selected=[p for p in paths if not any(p.parent.name == f'coverage-3.{v}-{os}-latest' for os in oses for v in (11,12,13))]
               hits=measure(label,selected)
