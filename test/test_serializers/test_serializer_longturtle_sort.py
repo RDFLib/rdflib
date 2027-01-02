@@ -18,13 +18,18 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
+from contextlib import nullcontext
+
+import pytest
 
 from rdflib import RDFS, BNode, Graph, Literal, Namespace, URIRef
 
 EX = Namespace("http://example.org/ex/")
 
 
-def test_sort_semiblank_graph() -> None:
+@pytest.mark.filterwarnings("error:RGDA1:DeprecationWarning")
+@pytest.mark.parametrize("algorithm", ["RDFC-1.0", "RGDA1"])
+def test_sort_semiblank_graph(algorithm: str) -> None:
     """
     This test reviews whether the output of the Turtle form is
     consistent when involving repeated generates with blank nodes.
@@ -61,7 +66,12 @@ def test_sort_semiblank_graph() -> None:
             graph.add((outer_node, EX.has, inner_node))
             graph.add((inner_node, RDFS.seeAlso, nested))
 
-        graph_text = graph.serialize(canon=True)
+        with (
+            pytest.warns(DeprecationWarning, match="RGDA1.*RDFLib 9")
+            if algorithm == "RGDA1"
+            else nullcontext()
+        ):
+            graph_text = graph.serialize(canon=True, algorithm=algorithm)
         if first_graph_text == "":
             first_graph_text = graph_text
 
@@ -115,5 +125,9 @@ ex:B
 
 """
 
-    assert expected_serialization.strip() == first_graph_text.strip()
+    if algorithm == "RGDA1":
+        assert expected_serialization.strip() == first_graph_text.strip()
+    else:
+        assert first_graph_text == graph.serialize(canon=True)
+        assert graph.isomorphic(Graph().parse(data=first_graph_text, format="turtle"))
     assert 1 == len(serialization_counter)

@@ -11,6 +11,124 @@ RDFLib 8 requires Python 3.11 or later. Python 3.10 reached end of life on
 The optional `lxml` dependency now requires version 4.9.1 or later for
 Python 3.11 compatibility.
 
+## Graph and dataset canonicalization
+
+RDFLib now uses [RDFC-1.0](https://www.w3.org/TR/rdf-canon/) by default in
+`rdflib.compare` and for `canon=True` in N-Triples, Turtle and LongTurtle.
+Ordinary serialization still skips canonicalization. `Graph.isomorphic()`
+now checks whether a single renaming of blank nodes makes all statements
+match. Previously, two graphs of the same size with identical statements
+about named resources could compare equal even when their blank nodes had
+different properties. The separate `similar()` function remains an approximation.
+
+Blank node labels, statement order and integer graph digests can change.
+RDFC labels start at `_:c14n0` and may shift even for unrelated edits.
+`graph_diff()` matches whole groups of statements connected by blank nodes.
+Adding a separate blank node leaves existing groups in the common result.
+Changing a property of a blank node reports its entire group as removed and
+the replacement group as added. Each copy of a repeated group matches once.
+Labels are local to the three results of a single diff.
+
+### Replacing isomorphic graph wrappers
+
+RDFLib 8 removes `rdflib.compare.IsomorphicGraph` and `to_isomorphic()`.
+Remove their imports and use ordinary graphs directly. Graph equality
+(`g1 == g2`) still compares graph identifiers.
+
+| RDFLib 7 | RDFLib 8 |
+| --- | --- |
+| `to_isomorphic(g1) == to_isomorphic(g2)` | `g1.isomorphic(g2)` |
+| `graph_diff(to_isomorphic(g1), to_isomorphic(g2))` | `graph_diff(g1, g2)` |
+| `to_isomorphic(g).graph_digest(stats)` | `graph_digest(g, stats)` |
+| `to_isomorphic(g).internal_hash()` | `graph_digest(g)` |
+
+Code supporting both major versions can use `rdflib.compare.isomorphic(g1, g2)`.
+Use `Graph()` for direct construction, parsing and mutation. For an independent
+mutable snapshot of a single graph, use `copy = Graph(identifier=g.identifier)`
+followed by `copy += g`. If a set, dictionary or dataclass previously relied on
+content equality, use `canonical_nquads(g)` as an immutable content key. Take
+a new snapshot after changes to the graph.
+
+A `Graph` over a shared store reads its own context. To compare the old
+wrapper's union of asserted triples, explicitly project a dataset's quads
+into a graph. To retain graph names during comparison or serialization,
+use the dataset itself. In particular, ordinary N-Quads serialization of
+a plain graph omits its identifier.
+
+### Digests and legacy compatibility
+
+[`graph_digest()`][rdflib.compare.graph_digest] returns the SHA-256 digest of
+UTF-8 canonical N-Quads as an unsigned big-endian integer. The default digest
+includes dataset graph names. Store the algorithm with persisted digests.
+
+**RGDA1 is deprecated in RDFLib 8 and will be removed in RDFLib 9.**
+For migration, pass `algorithm="RGDA1"` to `Graph.isomorphic()`, `isomorphic()`,
+`graph_diff()`, `to_canonical_graph()`, `graph_digest()` or a canonical N-Triples,
+Turtle or LongTurtle serializer. This emits a `DeprecationWarning`.
+RGDA1 operates on triples and has no computational work limit. Canonical
+N-Quads supports RDFC-1.0 only.
+
+Verify stored digests against the original RDF before migrating them.
+RGDA1 uses RDFLib's term serialization, so changes to literal escaping
+or normalization between versions can affect the result even with the
+legacy algorithm selected.
+
+```python
+from rdflib import BNode, Dataset, Graph, URIRef
+from rdflib.compare import (
+    canonical_bnode_map, canonical_nquads, graph_digest, to_canonical_dataset,
+)
+
+data = Dataset()
+node = BNode()
+data.add((node, URIRef("urn:p"), URIRef("urn:o")))
+data.graph(node).add((node, URIRef("urn:p"), URIRef("urn:o")))
+assert canonical_bnode_map(data)[node] == BNode("c14n0")
+assert canonical_nquads(data) == data.serialize(format="nquads", canon=True)
+assert data.isomorphic(to_canonical_dataset(data))
+assert graph_digest(data) == graph_digest(to_canonical_dataset(data))
+
+union = Graph()
+union += ((s, p, o) for s, p, o, name in data.quads())
+assert len(union) == 1
+assert graph_digest(union) == graph_digest(data.default_graph)
+legacy = graph_digest(union, algorithm="RGDA1")
+```
+
+### Datasets and work limits
+
+Use `Dataset` to preserve named graphs and blank nodes shared across graphs.
+`to_canonical_dataset()` returns a new dataset. `to_canonical_graph()` still
+returns a read-only graph. If either input to `graph_diff()` is a dataset,
+all three results are datasets. As in N-Quads, empty named graphs are
+omitted. RGDA1 only supports graphs. Comparison functions treat a legacy
+`ConjunctiveGraph` as its union of triples, including when calling
+`canonical_nquads()`. Its N-Quads serializer preserves the original contexts.
+Use a `Dataset` for consistent graph names across both APIs.
+
+RDFC-1.0 operates on RDF 1.1 terms. RDFLib lowercases language tags in
+canonical N-Quads and N-Triples and preserves the lexical forms present in
+the store. Turtle and LongTurtle retain the original language tag spelling
+and namespace bindings. Use canonical N-Quads for byte comparisons.
+To retain source spellings such as `"007"^^xsd:integer`, set
+`rdflib.NORMALIZE_LITERALS = False` before parsing, or construct the literal
+with `normalize=False`. The parser setting is process-wide.
+
+Highly symmetric data can require factorial work. By default, RDFLib raises
+`rdflib.compare.CanonicalizationError` after a budget of 100,000 N-degree
+calls and distinct permutations in searches with competing neighbors per
+input. Pass `max_work` to comparison,
+digest and canonicalization functions or canonical serializers to adjust that
+budget. Long chains of indistinguishable blank nodes can also exhaust the
+budget because each starting point may require walking the entire chain.
+The order in which statements are read can affect how much work the search
+requires. Near the limit, one ordering may succeed while another raises
+`CanonicalizationError`. Successful runs produce the same canonical output.
+Only use `max_work=None` for trusted data. The canonical N-Triples
+and N-Quads serializers, `canonical_nquads()` and `canonical_bnode_map()`
+accept `hash_algorithm` with `"sha256"` (default), `"sha384"`
+or `"sha512"`. All parties must use the same hash algorithm to compare output.
+
 ## Dataset.contexts
 
 `Dataset.contexts()` was deprecated in RDFLib 7 and is now removed. Use

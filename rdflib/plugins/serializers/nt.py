@@ -6,8 +6,7 @@ import warnings
 from json.encoder import encode_basestring
 from typing import IO, TYPE_CHECKING, Any
 
-from rdflib.compare import to_canonical_graph
-from rdflib.graph import Graph
+from rdflib.graph import _DEFAULT_MAX_WORK, ConjunctiveGraph, Graph
 from rdflib.serializer import Serializer
 from rdflib.term import Literal
 
@@ -40,14 +39,11 @@ class NTSerializer(Serializer):
 
         When the optional parameter `canon` is set to `True`, the graph is
         canonicalized and the statements are written in sorted order, so
-        isomorphic graphs serialize to identical bytes. This is the `canon`
-        parameter of the longturtle serializer, with the same canonicalization
-        (RGDA1, `rdflib.compare.to_canonical_graph`) and the same cost. It is
-        not RDFC-1.0, and the blank node labels it produces may change between
-        rdflib versions. Its time grows faster than linearly with the number of
-        blank nodes, and the statements are held in memory to be sorted, so it
-        is off by default and ordinary serialization still streams statement
-        by statement.
+        isomorphic graphs serialize to identical bytes. The default is
+        RDFC-1.0. The legacy `algorithm="RGDA1"` option is deprecated in
+        RDFLib 8 and will be removed in RDFLib 9.
+        Canonicalization buffers statements for sorting. Ordinary output
+        still streams statement by statement.
 
         A `Dataset` or `ConjunctiveGraph` is written as the statements of all
         of its graphs, with or without `canon`: N-Triples has no graph names.
@@ -61,10 +57,17 @@ class NTSerializer(Serializer):
             )
 
         if kwargs.get("canon", False):
-            # The statements the default path below writes. A Dataset iterates
-            # quads, which the canonicalizer does not accept.
-            triples = Graph()
-            triples += (statement[:3] for statement in self.store)
+            from rdflib.compare import to_canonical_graph
+
+            triples = self.store
+            if isinstance(triples, ConjunctiveGraph):
+                # Project the union before assigning labels and drop duplicates.
+                triples = Graph()
+                triples += (statement[:3] for statement in self.store)
+            algorithm = kwargs.get("algorithm", "RDFC-1.0")
+            if algorithm == "RDFC-1.0":
+                stream.write(_canonical_bytes(triples, kwargs))
+                return
             # Sort the rendered rows rather than the triples: two distinct
             # terms can have the same str(), which would leave their relative
             # order down to the store's iteration order, whereas identical
@@ -73,7 +76,7 @@ class NTSerializer(Serializer):
             # (unencodable in UTF-8) as \uXXXX escapes instead of raising.
             rows = (
                 _nt_row(t).encode("utf-8", "_rdflib_nt_escape")
-                for t in to_canonical_graph(triples)
+                for t in to_canonical_graph(triples, algorithm=algorithm)
             )
             for row in sorted(rows):
                 stream.write(row)
@@ -93,6 +96,16 @@ class NT11Serializer(NTSerializer):
         Serializer.__init__(self, store)  # default to utf-8
 
 
+def _canonical_bytes(graph: Graph, options: dict[str, Any]) -> bytes:
+    from rdflib.compare import canonical_nquads
+
+    return canonical_nquads(
+        graph,
+        hash_algorithm=options.get("hash_algorithm", "sha256"),
+        max_work=options.get("max_work", _DEFAULT_MAX_WORK),
+    ).encode("utf-8", "_rdflib_nt_escape")
+
+
 def _nt_row(triple: _TripleType) -> str:
     if isinstance(triple[2], Literal):
         return f"{triple[0].n3()} {triple[1].n3()} {_quoteLiteral(triple[2])} .\n"
@@ -100,19 +113,19 @@ def _nt_row(triple: _TripleType) -> str:
         return f"{triple[0].n3()} {triple[1].n3()} {triple[2].n3()} .\n"
 
 
-def _quoteLiteral(l_: Literal) -> str:  # noqa: N802
+def _quoteLiteral(l_: Literal, *, lowercase_lang: bool = False) -> str:  # noqa: N802
     """A simpler version of term.Literal.n3()"""
 
     encoded = _quote_encode(l_)
 
-    if l_.language:
-        return "%s@%s" % (encoded, l_.language)
-    elif l_._written_datatype:
-        return "%s^^<%s>" % (encoded, l_._written_datatype)
+    if lang := l_.language:
+        return f"{encoded}@{lang.lower() if lowercase_lang else lang}"
+    elif dtype := l_._written_datatype:
+        return f"{encoded}^^<{dtype}>"
     else:
         # An xsd:string literal is written as a simple literal (N-Triples
         # 1.1, section 4, canonical N-Triples).
-        return "%s" % encoded
+        return encoded
 
 
 # JSON string quoting matches N-Triples except for controls without short

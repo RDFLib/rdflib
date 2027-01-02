@@ -407,10 +407,10 @@ The runner compares one workload area at a time. It finishes both revisions
 of an area before starting the next. Each step runs in a fresh Python
 process on the same machine. Read each round from left to right.
 
-| Round | First | Second | Third | Fourth |
-| --- | --- | --- | --- | --- |
-| Odd | Stores, base | Stores, candidate | Serializers, base | Serializers, candidate |
-| Even | Stores, candidate | Stores, base | Serializers, candidate | Serializers, base |
+| Round | Stores | Serializers | Canonicalization |
+| --- | --- | --- | --- |
+| Odd | Base then candidate | Base then candidate | Base then candidate |
+| Even | Candidate then base | Candidate then base | Candidate then base |
 
 Pairing by area brings equivalent measurements closer together and isolates
 each area's setup and memory use. It adds Python startup time and cannot
@@ -421,8 +421,8 @@ Each workload gets six pairs. Within each process, pyperf calibrates the loop
 count, warms up and collects five timed values. The runner compares the two
 medians in each pair and reports the median percentage change across pairs.
 Positive values mean the candidate took longer. A median slowdown of at least
-10% anywhere triggers two more rounds for **all** areas. The current two areas
-use 24 processes, or 32 with retries.
+10% anywhere triggers two more rounds for **all** areas. The current three areas
+use 36 processes, or 48 with retries.
 
 Check the spread and rerun inconclusive results before attributing a slowdown
 to the change. The workflow warns about consistent slowdowns of at least 10%
@@ -436,10 +436,13 @@ for the exact thresholds, input sizes and isolated reproduction command.
 
 #### Add a workload
 
-The suite covers in-memory stores and datasets in `benchmarks/workloads/stores.py`
-and serialization in `benchmarks/workloads/serializers.py`. Add a case to the
-appropriate module's `register(runner)` function. For a new area, create a module
-under `benchmarks/workloads/` with a `register(runner)` function. Add the module
+The suite covers in-memory stores and datasets, serialization and canonicalization
+in `benchmarks/workloads/stores.py`, `serializers.py` and `canonicalization.py`.
+Canonicalization measures the default canonical N-Triples output on pre-built
+graphs with no blank nodes, distinct blank nodes and related blank nodes.
+Add a case to the appropriate module's `register(runner)` function.
+For a new area, create a module under `benchmarks/workloads/` with a
+`register(runner)` function. Add the module
 name without `.py` to `AREAS` in `benchmarks/__init__.py`. This tuple defines
 the execution order for local runs and CI. Keep benchmark names unique across
 areas so the runner can combine the results into one table.

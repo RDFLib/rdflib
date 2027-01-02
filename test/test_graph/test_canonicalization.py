@@ -6,7 +6,7 @@ import pytest
 
 import rdflib
 from rdflib import RDF, BNode, ConjunctiveGraph, Graph, Literal, Namespace, URIRef
-from rdflib.compare import to_canonical_graph, to_isomorphic
+from rdflib.compare import graph_digest, to_canonical_graph
 from rdflib.namespace import FOAF
 from rdflib.plugins.stores.memory import Memory
 from test.utils import GraphHelper
@@ -19,8 +19,7 @@ def get_digest_value(rdf, mimetype):
     graph = Graph()
     graph.parse(StringIO(rdf), format=mimetype)
     stats = {}
-    ig = to_isomorphic(graph)
-    result = ig.graph_digest(stats)
+    result = graph_digest(graph, stats)
     print(stats)
     return result
 
@@ -284,13 +283,10 @@ def test_issue682_signing_named_graphs():
     gjohn = Graph(store=store, identifier=cjohn)
     gjohn.add((john, ns["hasName"], Literal("John")))
 
-    ig = to_isomorphic(g)
-    igmary = to_isomorphic(gmary)
-
-    assert len(igmary) == len(gmary)
-    assert len(ig) == len(g)
-    assert len(igmary) < len(ig)
-    assert ig.graph_digest() != igmary.graph_digest()
+    assert len(gmary) == 2
+    assert len(g) == 3
+    assert graph_digest(g) != graph_digest(gmary)
+    assert graph_digest(gmary) == graph_digest(g.get_context(cmary))
 
 
 def test_issue725_collapsing_bnodes_2():
