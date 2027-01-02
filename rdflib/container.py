@@ -62,8 +62,9 @@ class Container:
 
         Args:
             graph: a Graph instance
-            uri: URI or Blank Node of the Container
-            seq: the elements of the Container
+            uri: URI or Blank Node of the Container. Members it already has in
+                the graph are kept
+            seq: the elements of the Container, added after any existing members
             rtype: the type of Container, one of "Bag", "Seq" or "Alt"
         """
 
@@ -121,7 +122,7 @@ class Container:
         if key <= 0 or key > len(self):
             raise KeyError(key)
         v = self.graph.value(c, URIRef(elem_uri))
-        if v:
+        if v is not None:
             return v
         else:
             raise KeyError(key)
@@ -200,7 +201,7 @@ class Container:
         elem_uri = str(RDF) + "_" + str(end + 1)
         container = self.uri
         self.graph.add((container, URIRef(elem_uri), item))
-        self._len += 1
+        self._len = end + 1
 
         return self
 
@@ -208,6 +209,7 @@ class Container:
         """Adding multiple elements to the container to the end which are in python list other"""
 
         end = self.end()  # it should return the last index
+        self._len = end  # the graph may already hold members
 
         container = self.uri
         for item in other:
