@@ -2942,7 +2942,7 @@ class Dataset(ConjunctiveGraph):
             default |= c.identifier == DATASET_DEFAULT_GRAPH_ID
             yield c
         if not default:
-            yield self.graph(DATASET_DEFAULT_GRAPH_ID)
+            yield self.get_context(DATASET_DEFAULT_GRAPH_ID)
 
     # type error: Return type "Generator[tuple[Node, Node, Node, Optional[Node]], None, None]" of "quads" incompatible with return type "Generator[tuple[Node, Node, Node, Optional[Graph]], None, None]" in supertype "ConjunctiveGraph"
     def quads(  # type: ignore[override]
