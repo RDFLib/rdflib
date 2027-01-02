@@ -1,4 +1,4 @@
-name: Full validation baseline
+name: Full validation selective coverage
 on:
   push:
     branches: [bench/windows-uv-preparation-11]
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: 9a16730d549308b23c592a5aa3c62bd3c3069e70
+          ref: 247c4af1212150fcf2070b68e84c971956e30b1a
       - name: Include the regression from PR 3996
         shell: python
         run: |
@@ -75,16 +75,27 @@ jobs:
         shell: bash
         run: |
           ${{ matrix.PREPARATION }}
+      - name: Select coverage
+        id: coverage
+        shell: bash
+        run: |
+          python devtools/coverage_policy.py "${{ github.job }}" "${{ matrix.python-version }}" "${{ matrix.suffix }}" >> "$GITHUB_OUTPUT"
       - name: Run validation
         shell: bash
         run: |
+          prefix="${{ matrix.python-version }}-${{ matrix.os }}${{ matrix.suffix }}-"
+          pytest_args=""
+          if [[ "${{ steps.coverage.outputs.enabled }}" == false ]]; then
+            pytest_args="--junit-xml=test_reports/${prefix}pytest-junit.xml"
+          fi
           task \
             OS=${{ matrix.os }} \
             MATRIX_SUFFIX=${{ matrix.suffix }} \
             EXTENSIVE=${{ matrix.extensive-tests || 'false' }} \
             TOX_PYTHON_VERSION=${{ matrix.python-version }} \
             TOXENV_SUFFIX=${{ matrix.TOXENV_SUFFIX }} \
-            TOX_JUNIT_XML_PREFIX=${{ matrix.python-version }}-${{ matrix.os }}${{matrix.suffix}}- \
+            TOX_JUNIT_XML_PREFIX="$prefix" \
+            TOX_PYTEST_ARGS="$pytest_args" \
             gha:validate
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -95,7 +106,7 @@ jobs:
                 && '-m "not testcontainer"' || '' }}
           TOX_EXTRA_COMMAND: ${{ matrix.TOX_EXTRA_COMMAND }}
       - name: Upload coverage data
-        if: ${{ github.job == 'validate' }}
+        if: ${{ steps.coverage.outputs.enabled == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ matrix.python-version }}-${{ matrix.os }}${{ matrix.suffix }}
@@ -127,7 +138,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: 9a16730d549308b23c592a5aa3c62bd3c3069e70
+          ref: 247c4af1212150fcf2070b68e84c971956e30b1a
       - name: Include the regression from PR 3996
         shell: python
         run: |
@@ -157,3 +168,31 @@ jobs:
           uv run --frozen --only-group coverage coverage report
           uv run --frozen --only-group coverage coverage json -o totals.json
           python -c "import json; print('TOTALS',json.load(open('totals.json'))['totals'])"
+  checks:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 247c4af1212150fcf2070b68e84c971956e30b1a
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.54.0
+      - name: Coverage helper and CI gate tests
+        run: |
+          uv lock --check
+          uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_coverage_artifacts.py
+          uv run --frozen --only-group coverage python -m unittest discover -v -s devtools -p test_ci_gate.py
+      - name: Static validation
+        if: always()
+        run: task validate:static
+      - name: Show formatting differences
+        if: failure()
+        run: uv run --frozen ruff format --diff devtools
