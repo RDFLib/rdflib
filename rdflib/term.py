@@ -1911,6 +1911,11 @@ def _unhexlify(value: str | bytes | Literal) -> bytes:
     # In Python 3.2, unhexlify does not support str (only bytes)
     if isinstance(value, str):
         value = value.encode()
+    # Some producers prefix hexBinary with '#' (e.g. CSS color values).
+    # '#' is not a hex digit, so strip a single leading '#' so the value
+    # can still be decoded instead of warning and returning None.
+    if value.startswith(b"#"):
+        value = value[1:]
     return unhexlify(value)
 
 
@@ -2287,8 +2292,22 @@ if html5rdf is not None:
 else:
     _XML_COMPARABLE = (_RDF_XMLLITERAL,)
 
+
+def _well_formed_hexbinary(lexical: str | bytes, value: Any) -> bool:
+    """
+    The xsd:hexBinary lexical space is pairs of hex digits only. A value
+    decoded leniently (for example with a leading '#') is still ill-typed.
+    """
+    if isinstance(lexical, bytes):
+        lexical = lexical.decode("ascii", errors="replace")
+    return value is not None and _HEXBINARY_RE.fullmatch(lexical.strip()) is not None
+
+
+_HEXBINARY_RE = re.compile(r"(?:[0-9A-Fa-f]{2})*")
+
 _check_well_formed_types: dict[URIRef, Callable[[str | bytes, Any], bool]] = {
     URIRef(_XSD_PFX + "boolean"): _well_formed_boolean,
+    URIRef(_XSD_PFX + "hexBinary"): _well_formed_hexbinary,
     URIRef(_XSD_PFX + "nonPositiveInteger"): _well_formed_non_positive_integer,
     URIRef(_XSD_PFX + "nonNegativeInteger"): _well_formed_non_negative_integer,
     URIRef(_XSD_PFX + "negativeInteger"): _well_formed_negative_integer,
